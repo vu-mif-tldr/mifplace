@@ -15,7 +15,7 @@ function dock(props: Partial<InstanceType<typeof PaletteDock>['$props']> = {}) {
       palette,
       selectedId: 7,
       hint: 'Pick a cell',
-      longestHint: 'The longest hint of all',
+      hintsToFit: ['Short', 'The longest hint of all'],
       error: '',
       placeLabel: 'Place',
       canPlace: true,
@@ -46,11 +46,11 @@ describe('PaletteDock', () => {
     expect(failed.text()).not.toContain('Pick a cell');
   });
 
-  it('keeps the height of the longest hint under the hint, hidden from everyone', () => {
+  it('keeps the height of the longest hints under the hint, hidden from everyone', () => {
     for (const wrapper of [dock(), dock({ error: 'Failed' })]) {
-      const reserve = wrapper.get('.reserve');
-      expect(reserve.text()).toBe('The longest hint of all');
-      expect(reserve.attributes('aria-hidden')).toBe('true');
+      const reserves = wrapper.findAll('.reserve');
+      expect(reserves.map((r) => r.text())).toEqual(['Short', 'The longest hint of all']);
+      expect(reserves.map((r) => r.attributes('aria-hidden'))).toEqual(['true', 'true']);
     }
   });
 
