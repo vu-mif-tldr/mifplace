@@ -67,7 +67,8 @@ const canvasSize = ref<CanvasSize | null>(null);
 const selectedColor = ref<PaletteColor | null>(null);
 
 // The cell the next pixel goes to: picked with a click, placed with a second click on it,
-// the button or Enter (FR-7)
+// the button or Enter (FR-7). Once the pixel is placed it is let go, so the ring and the
+// loupe close; after a failure it stays, to try again.
 const selectedCell = ref<Cell | null>(null);
 
 const canvasView = ref<InstanceType<typeof CanvasView> | null>(null);
@@ -203,6 +204,8 @@ async function place() {
     await placePixel(toPosition(size, cell.x, cell.y), color.id);
     pixelError.value = '';
     canvasView.value?.paint(cell, color.color);
+    // Placed: let go of the cell, unless another one was picked while the request was out
+    if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
   } catch (error) {
     if (sessionGone(error)) return;
     console.error(error);

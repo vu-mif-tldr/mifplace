@@ -150,6 +150,9 @@ describe('CanvasPage', () => {
     await flushPromises();
     // pos = y * width + x, and the palette id, not the index
     expect(placePixel).toHaveBeenCalledWith(3, 9);
+    // Placed: the cell is let go, so the ring and the loupe close
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
+    expect(wrapper.getComponent(PaletteDock).props('canPlace')).toBe(false);
     wrapper.unmount();
   });
 
@@ -159,10 +162,28 @@ describe('CanvasPage', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await flushPromises();
     expect(placePixel).toHaveBeenCalledWith(2, 0);
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
 
+    await pick(wrapper, 1, 0);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await flushPromises();
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
+    expect(placePixel).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('keeps the cell picked while the pixel was on its way', async () => {
+    let answer = () => {};
+    vi.mocked(placePixel).mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined)))
+    );
+    const wrapper = await page();
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 1, 1);
+    answer();
+    await flushPromises();
+    expect(wrapper.getComponent(SelectionRing).props('label')).toBe('1, 1');
     wrapper.unmount();
   });
 
@@ -185,6 +206,8 @@ describe('CanvasPage', () => {
     await pick(wrapper, 0, 0);
     await flushPromises();
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.placeFailed);
+    // Not placed: the cell stays picked, to try again
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
     wrapper.unmount();
   });
 
