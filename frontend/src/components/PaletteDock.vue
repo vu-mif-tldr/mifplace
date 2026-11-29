@@ -8,10 +8,16 @@ import ConfirmButton from './ConfirmButton.vue';
 // the error of the last pixel), the progress bar of the cooldown, then the palette in one row
 // with the button that places the pixel. On a narrow screen the palette wraps into two rows and
 // the button goes under it.
+//
+// The hint keeps one height: under it, hidden, lies the longest hint the page may show, so the
+// bar does not grow or shrink when the hint changes. Otherwise the canvas above would move with
+// it, and on a phone the cell just picked would slide from under the finger.
 defineProps<{
   palette: PaletteColor[];
   selectedId: number | undefined;
   hint: string;
+  // The longest hint the page may show, for the height of the hint
+  longestHint: string;
   error: string;
   placeLabel: string;
   canPlace: boolean;
@@ -25,8 +31,11 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
     <section class="card">
       <div class="status">
         <span class="dot" :class="{ ready: canPlace }"></span>
-        <p v-if="error" class="message error">{{ error }}</p>
-        <p v-else class="message">{{ hint }}</p>
+        <div class="messages">
+          <p class="message reserve" aria-hidden="true">{{ longestHint }}</p>
+          <p v-if="error" class="message error">{{ error }}</p>
+          <p v-else class="message">{{ hint }}</p>
+        </div>
       </div>
       <div class="progress"><span class="fill"></span></div>
       <div class="controls">
@@ -106,6 +115,18 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   background: var(--ok);
 }
 
+/* The hint over the hidden longest one, in one cell: as high as the higher of the two */
+.messages {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.messages > * {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
 .message {
   margin: 0;
   font-size: 14px;
@@ -113,7 +134,14 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   line-height: 1.35;
 }
 
+/* As high as an error, which has a frame around it */
+.reserve {
+  visibility: hidden;
+  padding: 4px 0;
+}
+
 .error {
+  justify-self: start;
   padding: 4px 10px;
   border-radius: 8px;
   background: rgb(255 179 192 / 16%);

@@ -156,6 +156,16 @@ describe('CanvasPage', () => {
     wrapper.unmount();
   });
 
+  it('gives the dock the longest hint, so the bar under the canvas keeps its height', async () => {
+    const wrapper = await page();
+    const dock = wrapper.getComponent(PaletteDock);
+    // Juoda and Žydra are as long, the first is kept; on a 2x2 canvas the widest coordinate is 8
+    expect(dock.props('longestHint')).toBe(texts.confirmHint('Juoda', 8, 8));
+    await pick(wrapper, 1, 1);
+    expect(dock.props('hint').length).toBe(dock.props('longestHint').length);
+    wrapper.unmount();
+  });
+
   it('places with Enter and lets go of the cell with Escape', async () => {
     const wrapper = await page();
     await pick(wrapper, 0, 1);
