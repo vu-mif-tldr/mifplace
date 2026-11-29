@@ -243,6 +243,16 @@ const hint = computed(() => {
   if (!cell || !selectedColor.value) return texts.pickCell;
   return texts.confirmHint(colorName(selectedColor.value.color), cell.x, cell.y);
 });
+// The longest hint, so the bar under the canvas keeps its height (PaletteDock): the longest
+// colour name and the widest coordinates, 8 in every digit
+const longestHint = computed(() => {
+  const names = palette.value.map((c) => colorName(c.color));
+  const name = names.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const widest = (n: number) => Number(String(Math.max(0, n - 1)).replace(/\d/g, '8'));
+  const size = canvasSize.value ?? { width: 0, height: 0 };
+  const confirm = texts.confirmHint(name, widest(size.width), widest(size.height));
+  return confirm.length > texts.pickCell.length ? confirm : texts.pickCell;
+});
 const placeLabel = computed(() =>
   selectedCell.value ? texts.place(selectedCell.value.x, selectedCell.value.y) : texts.placeNothing
 );
@@ -286,6 +296,7 @@ const placeLabel = computed(() =>
       :palette="palette"
       :selected-id="selectedColor?.id"
       :hint="hint"
+      :longest-hint="longestHint"
       :error="pixelError"
       :place-label="placeLabel"
       :can-place="selectedCell !== null && !placing"
