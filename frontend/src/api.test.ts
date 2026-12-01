@@ -1,5 +1,6 @@
 import {
   CooldownError,
+  PLACE_PIXEL_RETRY_DELAYS_MS,
   SignedOutError,
   getCanvas,
   getCanvasSize,
@@ -7,6 +8,7 @@ import {
   getPalette,
   placePixel,
 } from './api';
+import { PlacePixelRequestSchema } from '@mifplace/shared';
 
 describe('api', () => {
   const fetchMock = vi.fn();
@@ -156,17 +158,54 @@ describe('api', () => {
   });
 
   describe('placePixel', () => {
-    it('posts the position and the palette color id to /api/pixels', async () => {
-      fetchMock.mockResolvedValue({ ok: true, status: 200 });
+    const placed = {
+      success: true,
+      eventId: 7,
+      cooldownMs: 60_000,
+      nextPlacementAt: 1_000_060_000,
+      retryAfterMs: 60_000,
+    };
+    const created = () => ({ ok: true, status: 201, json: async () => placed });
+    const failed = (status: number) => ({
+      ok: false,
+      status,
+      json: async () => ({ success: false, error: 'x' }),
+    });
+    const sentBodies = () =>
+      fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
 
-      await placePixel(6, 5);
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('posts the position, the palette color id and a request id, and returns the answer', async () => {
+      fetchMock.mockResolvedValue(created());
+
+      await expect(placePixel(6, 5)).resolves.toEqual(placed);
 
       expect(fetchMock).toHaveBeenCalledOnce();
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe('/api/pixels');
       expect(init.method).toBe('POST');
       expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
-      expect(JSON.parse(init.body)).toEqual({ pos: 6, colorIndex: 5 });
+      const body = JSON.parse(init.body);
+      expect(body).toEqual({ pos: 6, colorIndex: 5, requestId: expect.any(String) });
+      expect(PlacePixelRequestSchema.safeParse(body).success).toBe(true);
+    });
+
+    it('gives every placement its own request id', async () => {
+      fetchMock.mockResolvedValue(created());
+      await placePixel(1, 1);
+      await placePixel(1, 1);
+      const [first, second] = sentBodies();
+      expect(first.requestId).not.toBe(second.requestId);
+    });
+
+    it('makes a valid request id without crypto.randomUUID (plain HTTP on a LAN address)', async () => {
+      vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+      fetchMock.mockResolvedValue(created());
+      await placePixel(1, 1);
+      expect(PlacePixelRequestSchema.safeParse(sentBodies()[0]).success).toBe(true);
     });
 
     it('throws when the server rejects the pixel', async () => {
@@ -175,7 +214,13 @@ describe('api', () => {
       await expect(placePixel(0, 0)).rejects.toThrow();
     });
 
-    it('throws CooldownError with the wait when the cooldown runs', async () => {
+    it('throws when the answer to the pixel is not what the API says', async () => {
+      fetchMock.mockResolvedValue({ ok: true, status: 201, json: async () => ({ success: true }) });
+
+      await expect(placePixel(0, 0)).rejects.toThrow('The answer to the pixel is invalid');
+    });
+
+    it('throws CooldownError with the wait and the whole cooldown when it runs', async () => {
       fetchMock.mockResolvedValue({
         ok: false,
         status: 429,
@@ -192,6 +237,12 @@ describe('api', () => {
       const error = await placePixel(0, 0).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(CooldownError);
       expect((error as CooldownError).retryAfterMs).toBe(44_500);
+      expect((error as CooldownError).state).toEqual({
+        cooldownMs: 60_000,
+        nextPlacementAt: 1_000_060_000,
+        retryAfterMs: 44_500,
+      });
+      expect(fetchMock).toHaveBeenCalledOnce();
     });
 
     it('treats the per-IP 429, which has no code, as a plain failure', async () => {
@@ -206,10 +257,55 @@ describe('api', () => {
       expect(error).not.toBeInstanceOf(CooldownError);
     });
 
-    it('lets network errors through to the caller', async () => {
-      fetchMock.mockRejectedValue(new Error('network down'));
+    it('retries with the same request id when no answer comes, and returns the answer', async () => {
+      vi.useFakeTimers();
+      fetchMock
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce(failed(503))
+        .mockResolvedValueOnce(created());
 
-      await expect(placePixel(0, 0)).rejects.toThrow('network down');
+      const result = placePixel(3, 4);
+      await vi.runAllTimersAsync();
+
+      await expect(result).resolves.toEqual(placed);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      const [first, ...retries] = sentBodies();
+      expect(first).toEqual({ pos: 3, colorIndex: 4, requestId: expect.any(String) });
+      for (const retry of retries) expect(retry).toEqual(first);
+    });
+
+    it('waits before each retry', async () => {
+      vi.useFakeTimers();
+      fetchMock.mockResolvedValueOnce(failed(500)).mockResolvedValueOnce(created());
+
+      const result = placePixel(0, 0);
+      await vi.advanceTimersByTimeAsync(PLACE_PIXEL_RETRY_DELAYS_MS[0]! - 1);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await expect(result).resolves.toEqual(placed);
+    });
+
+    it('gives up after the last retry with the network error or the server error', async () => {
+      vi.useFakeTimers();
+      fetchMock.mockRejectedValue(new Error('network down'));
+      const offline = placePixel(0, 0).catch((e: unknown) => e);
+      await vi.runAllTimersAsync();
+      expect(await offline).toEqual(new Error('network down'));
+      expect(fetchMock).toHaveBeenCalledTimes(PLACE_PIXEL_RETRY_DELAYS_MS.length + 1);
+
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValue(failed(502));
+      const down = placePixel(0, 0).catch((e: unknown) => e);
+      await vi.runAllTimersAsync();
+      expect(await down).toEqual(new Error('Could not place the pixel'));
+      expect(fetchMock).toHaveBeenCalledTimes(PLACE_PIXEL_RETRY_DELAYS_MS.length + 1);
+    });
+
+    it.each([400, 401, 403, 413, 422, 429])('does not retry a %i', async (status) => {
+      fetchMock.mockResolvedValue(failed(status));
+      await expect(placePixel(0, 0)).rejects.toThrow();
+      expect(fetchMock).toHaveBeenCalledOnce();
     });
   });
 });

@@ -132,10 +132,10 @@ The frontend computes `pos` using the canvas width obtained from `GET /api/canva
 **Request:** `Content-Type: application/json`
 
 ```json
-{ "pos": 4, "colorIndex": 12 }
+{ "pos": 4, "colorIndex": 12, "requestId": "3b241101-e2bb-4255-8caf-4136c566a962" }
 ```
 
-The backend validates that `pos` is an integer in `0 <= pos < width * height`, and that `colorIndex` is an integer matching an existing palette ID. The server must not trust client-side calculations without validation.
+The backend validates that `pos` is an integer in `0 <= pos < width * height`, and that `colorIndex` is an integer matching an existing palette ID. The server must not trust client-side calculations without validation. `requestId` is optional, see [Retries](#retries-requestid).
 
 **201 Created:** the event id and the [cooldown](#cooldown) that starts with this pixel.
 
@@ -158,11 +158,21 @@ The backend validates that `pos` is an integer in `0 <= pos < width * height`, a
 | `413`  | Body larger than 1 KiB                           | `{"success":false,"error":"Request body too large"}`                                        |
 | `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`             |
 | `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                          |
+| `422`  | `requestId` used before for another pixel        | `{"success":false,"code":"request_id_reused","error":"This requestId was already used..."}` |
 | `429`  | The user's cooldown still runs                   | `{"success":false,"code":"cooldown","error":"Wait 45 s before placing another pixel.",...}` |
 | `429`  | Per-IP or per-user limit reached (no `code`)     | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
 | `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                                 |
 
 The body is checked with the request schema from `@mifplace/shared` (`PlacePixelRequestSchema`, then the position check `positionSchema`). A `400` from that check carries the schema's message as one line, `field: message`, several problems joined with `; ` (`zodErrorMessage`). The exact wording comes from the schema and may change with it; clients show it, they do not parse it. `Color not in palette` and `Insert failed` are fixed strings of the backend.
+
+### Retries: `requestId`
+
+When the answer to `POST /api/pixels` is lost (the network dropped, a `5xx`, the server restarted), the client cannot know whether the pixel was placed. It sends the request again, with the same `requestId` (MP-71, NFR-4):
+
+- **`requestId`:** a string the client makes for one placement, 16 to 64 letters, digits, `-` or `_` (`RequestIdSchema` in `@mifplace/shared`); the page sends `crypto.randomUUID()`. It goes in the body, not in a header such as `Idempotency-Key`: the request schema checks it with the other fields, and a client cannot send the id without the body it belongs to. Optional: without it every request is a new pixel, as for older pages, `dev:pixel-rain` and `curl`. A wrong format is a `400` like any other field.
+- **A repeat** (the user already has a pixel with this `requestId`, same `pos` and `colorIndex`): `201` with the `eventId` of the first pixel and the [cooldown](#cooldown) state of now, measured from that pixel. Nothing is stored, the cooldown is not checked (the repeat is the pixel that started it) and nothing goes out on the [WebSocket](#2-websocket--apiws) again. This holds after a restart of the server and with no time limit: the id is kept with the event in the log (`events.request_id`, migration 010), and a unique index on `(user_id, request_id)` lets the database refuse a second pixel with the same id. The ids of different users do not meet.
+- **The same `requestId` with another `pos` or `colorIndex`:** `422` with `code` `request_id_reused`, nothing is stored. A new pixel needs a new id.
+- **The page** (`placePixel` in `frontend/src/api.ts`) retries when no answer comes or the answer is a `5xx`: twice, after 0.5 s and 1.5 s, always with the same `requestId`. It never retries a `4xx`: a `400`, a `401` or a `429` will not change by asking again.
 
 ### Cooldown
 
@@ -198,7 +208,7 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 { "success": true, "cooldownMs": 60000, "nextPlacementAt": 1760000060000, "retryAfterMs": 44500 }
 ```
 
-**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It asks `GET /api/cooldown` when it opens, after every answer to a pixel, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
+**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It takes the state from every answer to a pixel (the `201` and the cooldown `429`) and asks `GET /api/cooldown` when it opens, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
 
 ### Waitlist: `POST /api/waitlist`, `/confirm`, `/unsubscribe`
 
@@ -417,7 +427,7 @@ The **backend starts a heartbeat timer for each WebSocket connection**. When no 
 
 1. **Initial page load:** frontend requests `GET /api/palette`, `GET /api/canvas/size` and `GET /api/canvas` once, stores the palette, dimensions, full flat color array, `eventId`, and `timestamp`.
 2. **Subscribe:** frontend opens `/api/ws?afterEventId=<eventId>&afterTimestamp=<timestamp>`; backend sends any events missed since the snapshot, then streams live updates.
-3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos` and `colorIndex`; backend validates, checks the cooldown, saves, and broadcasts the event to all connected clients. The answer carries the cooldown that starts; after a reload the page asks `GET /api/cooldown`.
+3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos`, `colorIndex` and a new `requestId` (the same one again on a retry); backend validates, answers a repeat with the first pixel, checks the cooldown, saves, and broadcasts the event to all connected clients. The answer carries the cooldown that starts; after a reload the page asks `GET /api/cooldown`.
 4. **Apply updates:** frontend changes only the positions specified by incoming `pixels` events; it does not fetch the full canvas again after each update.
 5. **Recover:** after a disconnect, frontend reconnects using its last applied checkpoint. If it receives `reset`, it fetches a new full canvas snapshot and subscribes again. It keeps the existing palette and canvas size unless it needs a full reinitialization.
 6. **Connection health:** backend sends WebSocket ping frames after 15 seconds of inactivity; clients respond with pong; dead connections are closed to free server resources.

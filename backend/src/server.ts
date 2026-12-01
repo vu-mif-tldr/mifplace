@@ -1,16 +1,9 @@
-import {
-  MifDb,
-  type NewEvent,
-  getDbVersion,
-  loadDotEnv,
-  openDb,
-  resolveDbPath,
-} from '@mifplace/db';
+import { MifDb, getDbVersion, loadDotEnv, openDb, resolveDbPath } from '@mifplace/db';
 import { createHttpServer } from './request-limits.js';
 import { createApp, listen } from './app.js';
 import { pixelCooldownFromEnv } from './cooldown.js';
 import type { CanvasStore } from './canvas-state.js';
-import { loadCanvas, placePixel } from './canvas-log.js';
+import { loadCanvas, pixelPlacer } from './canvas-log.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { devAccountFromEnv } from './auth/dev-account.js';
@@ -138,7 +131,8 @@ const app = createApp({
   palette,
   checkDbHealth: () => mifDb.checkHealth(),
   getCanvasState: () => canvas.snapshot(),
-  appendEvent: placeAndPublish,
+  // live is started below; a pixel cannot arrive before the server listens
+  appendEvent: pixelPlacer(mifDb, canvas, (placed) => live.publish(placed)),
   getLiveStats: () => live.stats(),
   rateLimits,
   trustProxy,
@@ -146,15 +140,6 @@ const app = createApp({
   auth: authOptions(),
   pixelCooldownMs,
 });
-
-// The log, memory and the live stream get the same event with the same timestamp, in one
-// synchronous step: nothing can read memory or connect between the three. A pixel within the
-// cooldown throws (CooldownError) before any of them changes.
-function placeAndPublish(event: NewEvent, cooldownMs: number): number {
-  const placed = placePixel(mifDb, canvas, event, Date.now(), cooldownMs);
-  live.publish(placed);
-  return placed.eventId;
-}
 
 function waitlistOptions(): WaitlistOptions | undefined {
   if (!waitlistOn) {

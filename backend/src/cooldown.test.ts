@@ -8,6 +8,8 @@ import { createApp } from './app.js';
 import { ConsoleMailer } from './mailer.js';
 import { PasswordHasher } from './auth/password.js';
 import { PixelCooldown, cooldownState, pixelCooldownFromEnv } from './cooldown.js';
+import { pixelPlacer } from './canvas-log.js';
+import { CanvasStore, type CanvasEvent } from './canvas-state.js';
 
 // The cooldown between two pixels (FR-8, FR-14, FR-16): the settings, then the whole app with
 // a real database, where the check runs in the transaction of the insert.
@@ -119,13 +121,21 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
   const db = (mif = new MifDb(raw));
   const mailer = new ConsoleMailer(() => {});
   const clock = { now: START };
+  // What would go to the open pages
+  const published: CanvasEvent[] = [];
+  const canvas = new CanvasStore({ width: 4, height: 4 });
   const app = createApp({
     canvasSize: { width: 4, height: 4 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
     getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
-    // The real check, on the clock of the test
-    appendEvent: (event, cooldownMs) => db.appendEvent(event, clock.now, cooldownMs),
+    // The real check and the real placing, as server.ts wires them, on the clock of the test
+    appendEvent: pixelPlacer(
+      db,
+      canvas,
+      (event) => published.push(event),
+      () => clock.now
+    ),
     rateLimits: { pixelsPerMinute: 1000 },
     pixelCooldownMs,
     auth: {
@@ -181,7 +191,7 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
   const place = (cookie: string, pos = 0) =>
     call('POST', '/api/pixels', { cookie, body: { pos, colorIndex: 0 } });
 
-  return { call, signIn, signUp, place, clock, db };
+  return { call, signIn, signUp, place, clock, db, canvas, published };
 }
 
 describe('POST /api/pixels with a cooldown', () => {
@@ -376,4 +386,101 @@ describe('/api/admin/cooldown', () => {
     assert.equal(db.getPixelCooldownMs(), null);
     assert.equal(db.getAdminLog(10).length, 0);
   });
+});
+
+describe('POST /api/pixels repeated with the same requestId (MP-71)', () => {
+  const REQUEST = '6f9619ff-8b86-d011-b42d-00c04fc964ff';
+
+  it('answers a retry with the first pixel, even within the cooldown, and sends it once', async () => {
+    const { call, signUp, clock, db, canvas, published } = await start();
+    const jonas = await signUp(USER);
+    const body = { pos: 5, colorIndex: 0, requestId: REQUEST };
+
+    const first = await call('POST', '/api/pixels', { cookie: jonas, body });
+    assert.equal(first.status, 201);
+    assert.equal(first.body.eventId, 1);
+
+    // The answer was lost; the client sends the same request 3 s later
+    clock.now = START + 3000;
+    const retry = await call('POST', '/api/pixels', { cookie: jonas, body });
+    assert.equal(retry.status, 201);
+    assert.deepEqual(retry.body, {
+      success: true,
+      eventId: 1,
+      // Where the user stands now, measured from the first pixel
+      cooldownMs: MINUTE,
+      nextPlacementAt: START + MINUTE,
+      retryAfterMs: MINUTE - 3000,
+    });
+    assert.equal(db.getLastEventId(), 1);
+    assert.deepEqual(
+      published.map((event) => event.eventId),
+      [1]
+    );
+    assert.equal(canvas.snapshot().eventId, 1);
+
+    // A new pixel with a new id still waits for the cooldown
+    const next = await call('POST', '/api/pixels', {
+      cookie: jonas,
+      body: { ...body, requestId: crypto.randomUUID() },
+    });
+    assert.equal(next.status, 429);
+    assert.equal(next.body.code, 'cooldown');
+  });
+
+  it('still recognises the retry once the cooldown is over', async () => {
+    const { call, signUp, clock, db } = await start();
+    const jonas = await signUp(USER);
+    const body = { pos: 1, colorIndex: 0, requestId: REQUEST };
+    await call('POST', '/api/pixels', { cookie: jonas, body });
+
+    clock.now = START + 2 * MINUTE;
+    const late = await call('POST', '/api/pixels', { cookie: jonas, body });
+    assert.equal(late.status, 201);
+    assert.equal(late.body.eventId, 1);
+    assert.equal(late.body.nextPlacementAt, null);
+    assert.equal(db.getLastEventId(), 1);
+  });
+
+  it('refuses the id for another pixel and keeps ids apart per account', async () => {
+    const { call, signUp, db, published } = await start({ pixelCooldownMs: 0 });
+    const jonas = await signUp(USER);
+    const ona = await signUp('ona@mif.stud.vu.lt');
+    const body = { pos: 1, colorIndex: 0, requestId: REQUEST };
+    assert.equal((await call('POST', '/api/pixels', { cookie: jonas, body })).status, 201);
+
+    const moved = await call('POST', '/api/pixels', { cookie: jonas, body: { ...body, pos: 2 } });
+    assert.equal(moved.status, 422);
+    assert.equal(moved.body.code, 'request_id_reused');
+    assert.equal(db.getLastEventId(), 1);
+
+    // The same id from someone else is their own pixel
+    const other = await call('POST', '/api/pixels', { cookie: ona, body });
+    assert.equal(other.status, 201);
+    assert.equal(other.body.eventId, 2);
+    assert.equal(published.length, 2);
+  });
+
+  it('places every request without an id, as before', async () => {
+    const { call, signUp } = await start({ pixelCooldownMs: 0 });
+    const jonas = await signUp(USER);
+    const body = { pos: 1, colorIndex: 0 };
+    assert.equal((await call('POST', '/api/pixels', { cookie: jonas, body })).body.eventId, 1);
+    assert.equal((await call('POST', '/api/pixels', { cookie: jonas, body })).body.eventId, 2);
+  });
+
+  it.each(['short', 'x'.repeat(65), 'not a valid id at all', 42, null])(
+    'rejects the requestId %j with 400',
+    async (requestId) => {
+      const { call, signUp, db } = await start();
+      const jonas = await signUp(USER);
+      const bad = await call('POST', '/api/pixels', {
+        cookie: jonas,
+        body: { pos: 1, colorIndex: 0, requestId },
+      });
+      assert.equal(bad.status, 400);
+      assert.match(bad.body.error!, /^requestId: /);
+      assert.equal(db.getLastEventId(), 0);
+    }
+  );
 });

@@ -4,12 +4,14 @@ import {
   CooldownErrorResponseSchema,
   CooldownResponseSchema,
   PaletteSchema,
+  PlacePixelResponseSchema,
   zodErrorMessage,
   type CanvasSize,
   type CanvasState,
   type CooldownState,
   type PaletteColor,
   type PlacePixelRequest,
+  type PlacePixelResponse,
 } from '@mifplace/shared';
 
 // TypeScript types are not checked at runtime, so every response is checked with the schema
@@ -24,10 +26,22 @@ export class SignedOutError extends Error {
 }
 
 // The server refused the pixel because the user placed one less than the cooldown ago (FR-8).
-// retryAfterMs is how long is left from the moment of the answer.
+// retryAfterMs is how long is left from the moment of the answer; state is the whole cooldown
+// of the answer (its length and when the next pixel is accepted). Without a state, as in tests,
+// it is the wait alone.
 export class CooldownError extends Error {
-  constructor(readonly retryAfterMs: number) {
+  readonly state: CooldownState;
+
+  constructor(
+    readonly retryAfterMs: number,
+    state?: CooldownState
+  ) {
     super(`Cooldown: ${retryAfterMs} ms left`);
+    this.state = state ?? {
+      cooldownMs: retryAfterMs,
+      nextPlacementAt: Date.now() + retryAfterMs,
+      retryAfterMs,
+    };
   }
 }
 
@@ -83,18 +97,70 @@ export async function getCooldown(): Promise<CooldownState> {
   return { cooldownMs, nextPlacementAt, retryAfterMs };
 }
 
-// Save one pixel on the server (pos = toPosition(size, x, y), colorIndex = palette color id)
-export async function placePixel(pos: number, colorIndex: number) {
-  const response = await fetch('/api/pixels', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pos, colorIndex } satisfies PlacePixelRequest),
-  });
+// How long placePixel waits before each retry: two retries, then it gives up
+export const PLACE_PIXEL_RETRY_DELAYS_MS: readonly number[] = [500, 1500];
+
+// The id of one placement, sent again with each of its retries (MP-71). crypto.randomUUID exists
+// only on HTTPS and localhost; a phone on the dev server's network address has
+// getRandomValues alone.
+function newRequestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// Save one pixel on the server (pos = toPosition(size, x, y), colorIndex = palette color id) and
+// return the answer: the event id and the cooldown that starts with it.
+// When no answer comes (the network failed) or the server failed (5xx, also a restart behind the
+// proxy), the same request goes again, with the same request id: if the first one was placed
+// after all, the server answers with that pixel instead of placing a second one or refusing it
+// for the cooldown (docs/api.md). Any other answer (4xx) is final.
+export async function placePixel(pos: number, colorIndex: number): Promise<PlacePixelResponse> {
+  const body = JSON.stringify({
+    pos,
+    colorIndex,
+    requestId: newRequestId(),
+  } satisfies PlacePixelRequest);
+  for (let attempt = 0; ; attempt += 1) {
+    // undefined: this is the last try
+    const delay: number | undefined = PLACE_PIXEL_RETRY_DELAYS_MS[attempt];
+    let response: Response;
+    try {
+      response = await fetch('/api/pixels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+    } catch (error) {
+      if (delay === undefined) throw error;
+      await wait(delay);
+      continue;
+    }
+    if (response.status >= 500 && delay !== undefined) {
+      await wait(delay);
+      continue;
+    }
+    return placedOrThrow(response);
+  }
+}
+
+async function placedOrThrow(response: Response): Promise<PlacePixelResponse> {
   // A 429 is either the cooldown (with its code) or the per-IP or per-user limit (without);
   // only the first says how long to wait
   if (response.status === 429) {
     const body = CooldownErrorResponseSchema.safeParse(await response.json().catch(() => null));
-    if (body.success) throw new CooldownError(body.data.retryAfterMs);
+    if (body.success) {
+      const { cooldownMs, nextPlacementAt, retryAfterMs } = body.data;
+      throw new CooldownError(retryAfterMs, { cooldownMs, nextPlacementAt, retryAfterMs });
+    }
   }
   check(response, 'Could not place the pixel');
+  const placed = PlacePixelResponseSchema.safeParse(await response.json());
+  if (!placed.success) {
+    throw new Error(`The answer to the pixel is invalid: ${zodErrorMessage(placed.error)}`);
+  }
+  return placed.data;
 }
