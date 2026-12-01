@@ -41,11 +41,20 @@ export const PaletteSchema = z
     error: 'palette color ids must be unique',
   });
 
+// The id a client gives one placement and sends again with every retry of it (MP-71): the
+// server answers a repeat with the pixel of the first request. Any string of 16 to 64 letters,
+// digits, "-" and "_"; a UUID (crypto.randomUUID()) is what the page sends.
+export const RequestIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{16,64}$/, 'requestId must be 16 to 64 letters, digits, - or _');
+
 // Body of POST /api/pixels (pos = position = y * width + x, see toPosition; colorIndex = palette color id).
 // Only the shape is checked here: whether the position is on the canvas is positionSchema.
+// requestId is optional: without it every request is a new pixel (scripts, older pages).
 export const PlacePixelRequestSchema = z.object({
   pos: z.int(),
   colorIndex: z.int(),
+  requestId: RequestIdSchema.optional(),
 });
 export type PlacePixelRequest = z.infer<typeof PlacePixelRequestSchema>;
 
@@ -128,6 +137,13 @@ export const CooldownErrorResponseSchema = ErrorResponseSchema.extend({
   retryAfterMs: z.int().positive(),
 });
 export type CooldownErrorResponse = z.infer<typeof CooldownErrorResponseSchema>;
+
+// 422 of POST /api/pixels: the requestId was sent before with another pos or colorIndex. A
+// retry must repeat the request as it was; a new pixel needs a new id (MP-71).
+export const RequestIdReusedResponseSchema = ErrorResponseSchema.extend({
+  code: z.literal('request_id_reused'),
+});
+export type RequestIdReusedResponse = z.infer<typeof RequestIdReusedResponseSchema>;
 
 // A failed check as one line for an error response or an MCP tool result,
 // e.g. "x: x must be less than canvas width (128)". Issues are joined with "; ".

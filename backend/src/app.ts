@@ -12,8 +12,9 @@ import {
   type ErrorResponse,
   type PaletteColor,
   type PlacePixelResponse,
+  type RequestIdReusedResponse,
 } from '@mifplace/shared';
-import { CooldownError, type NewEvent } from '@mifplace/db';
+import { CooldownError, RequestIdReusedError, type NewEvent } from '@mifplace/db';
 import { createAdminRouter, requireAdmin } from './auth/admin.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { createAuthRouter, type AuthOptions } from './auth/router.js';
@@ -38,7 +39,9 @@ export interface AppConfig {
   checkDbHealth: () => void;
   // Saves a new pixel, sends it to the open pages and returns its event id. With a cooldown
   // (milliseconds) it throws CooldownError instead when the user placed a pixel less than that
-  // ago: the check and the insert are one transaction (MifDb.appendEvent).
+  // ago: the check and the insert are one transaction (MifDb.appendEvent). An event with a
+  // request_id the user has used before is a repeat: the id of the first event comes back,
+  // nothing is saved or sent, and there is no cooldown check (or RequestIdReusedError).
   appendEvent: (event: NewEvent, cooldownMs: number) => number;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
@@ -231,7 +234,12 @@ export function createApp({
     '/api/pixels',
     pixelLimiter,
     express.json(),
-    (req, res: Response<PlacePixelResponse | CooldownErrorResponse | ErrorResponse>) => {
+    (
+      req,
+      res: Response<
+        PlacePixelResponse | CooldownErrorResponse | RequestIdReusedResponse | ErrorResponse
+      >
+    ) => {
       // A missing or non-JSON body leaves req.body undefined, the schema rejects it too
       const body = PlacePixelRequestSchema.safeParse(req.body);
       if (!body.success) {
@@ -242,7 +250,7 @@ export function createApp({
       if (!position.success) {
         return res.status(400).json({ success: false, error: zodErrorMessage(position.error) });
       }
-      const { colorIndex } = body.data;
+      const { colorIndex, requestId } = body.data;
       // Which colors exist is a rule of the server, not of the request shape
       if (!paletteIds.has(colorIndex)) {
         return res.status(400).json({ success: false, error: 'Color not in palette' });
@@ -259,6 +267,8 @@ export function createApp({
             user_id: user?.id ?? SYSTEM_USER_ID,
             color_id: colorIndex,
             position: position.data,
+            // A retry of a request whose answer was lost sends the same id (MP-71)
+            ...(requestId === undefined ? {} : { request_id: requestId }),
           },
           cooldownMs
         );
@@ -267,9 +277,21 @@ export function createApp({
         return res.status(201).json({
           success: true,
           eventId,
-          ...cooldownState(cooldownMs, placedAt + cooldownMs, placedAt),
+          // With a request id this may be a repeat, whose pixel was placed some time ago: the
+          // state is then read from the log, as GET /api/cooldown does. Without one the pixel is
+          // new and its cooldown starts now.
+          ...(requestId && user && cooldown
+            ? cooldown.stateOf(user, placedAt)
+            : cooldownState(cooldownMs, placedAt + cooldownMs, placedAt)),
         });
       } catch (error) {
+        if (error instanceof RequestIdReusedError) {
+          return res.status(422).json({
+            success: false,
+            code: 'request_id_reused',
+            error: 'This requestId was already used for another pixel.',
+          });
+        }
         if (error instanceof CooldownError) {
           // At least 1: the database has just said it is not over yet
           const retryAfterMs = Math.max(1, error.nextPlacementAt - now());

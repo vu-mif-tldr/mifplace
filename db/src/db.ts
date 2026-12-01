@@ -47,6 +47,16 @@ export class CooldownError extends Error {
   }
 }
 
+// Thrown by appendEvent when the user already has an event with this request_id, but for
+// another position or color: the id was reused for a different pixel. Nothing was written.
+// eventId is the event of the first request.
+export class RequestIdReusedError extends Error {
+  constructor(readonly eventId: number) {
+    super(`Request id already used for event ${eventId}`);
+    this.name = 'RequestIdReusedError';
+  }
+}
+
 // What a token from an email is for
 export type EmailTokenPurpose = 'verify' | 'reset';
 
@@ -62,7 +72,22 @@ export interface NewEvent {
   user_id: number;
   color_id: number;
   position: number;
+  // The id the client gave this placement (POST /api/pixels, MP-71). A second event of the
+  // same user with the same id is never written: see appendEventOnce. Left out: no check.
+  request_id?: string | null;
 }
+
+// What appendEventOnce did: id and timestamp of the event in the log; repeated is true when
+// the request was a repeat and the event is the one of the first request (nothing written).
+export interface AppendedEvent {
+  id: number;
+  timestamp: number;
+  repeated: boolean;
+}
+
+// The columns of EventRow. The request id stays inside the database: it is not part of the
+// canvas, the live stream or the history.
+const EVENT_COLUMNS = 'id, user_id, color_id, position, timestamp';
 
 export interface WaitlistRow {
   id: number;
@@ -154,21 +179,24 @@ export class MifDb {
   private readonly deleteAccountTx;
   private readonly selectAdminLog;
   private readonly selectLastPlacement;
+  private readonly selectEventByRequest;
   private readonly selectPixelCooldown;
   private readonly setPixelCooldownTx;
 
   constructor(private readonly db: Db) {
     this.insertEvent = db.prepare(
-      `INSERT INTO events (user_id, color_id, position, timestamp) 
-            VALUES (?, ?, ?, ?)`
+      `INSERT INTO events (user_id, color_id, position, timestamp, request_id)
+            VALUES (?, ?, ?, ?, ?)`
     );
-    this.selectEventsAfter = db.prepare(`SELECT * FROM events WHERE id > ? ORDER BY id`);
+    this.selectEventsAfter = db.prepare(
+      `SELECT ${EVENT_COLUMNS} FROM events WHERE id > ? ORDER BY id`
+    );
     this.selectEventsBetween = db.prepare(
-      `SELECT * FROM events WHERE id > ? AND id <= ? ORDER BY id`
+      `SELECT ${EVENT_COLUMNS} FROM events WHERE id > ? AND id <= ? ORDER BY id`
     );
     this.selectEventTimestamp = db.prepare(`SELECT timestamp FROM events WHERE id = ?`);
     this.selectPixelHistory = db.prepare(
-      'SELECT * FROM events WHERE position = ? ORDER BY id DESC LIMIT ?'
+      `SELECT ${EVENT_COLUMNS} FROM events WHERE position = ? ORDER BY id DESC LIMIT ?`
     );
     this.selectLastEventId = db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM events`);
     this.selectCanvasSize = db.prepare('SELECT width, height FROM canvas');
@@ -392,21 +420,50 @@ export class MifDb {
       'SELECT timestamp FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 1'
     );
 
+    // The event of a user with a request id (MP-71). Uses events_user_request_id.
+    this.selectEventByRequest = db.prepare(
+      `SELECT id, color_id, position, timestamp FROM events
+        WHERE user_id = ? AND request_id = ?`
+    );
+
     // The check of the cooldown and the event are one transaction: two requests at once (two
     // tabs, a script) cannot both see "no pixel yet" and both insert. Node runs one request
     // at a time, but the transaction also holds against another process writing (appendEvent
     // starts it IMMEDIATE, so the write lock is taken before the read).
-    this.appendTx = db.transaction((event: NewEvent, now: number, cooldownMs: number): number => {
-      if (cooldownMs > 0) {
-        const last = this.selectLastPlacement.get(event.user_id) as
-          { timestamp: number } | undefined;
-        if (last && now < last.timestamp + cooldownMs) {
-          throw new CooldownError(last.timestamp + cooldownMs);
+    // A repeated request id is looked up first, in the same transaction: the repeat of a pixel
+    // that was placed is answered with that pixel, not refused for the cooldown it started.
+    // The unique index events_user_request_id backs this up: a second insert with the same id
+    // fails in the database even if this lookup were skipped.
+    this.appendTx = db.transaction(
+      (event: NewEvent, now: number, cooldownMs: number): AppendedEvent => {
+        const requestId = event.request_id ?? null;
+        if (requestId !== null) {
+          const first = this.selectEventByRequest.get(event.user_id, requestId) as
+            Pick<EventRow, 'id' | 'color_id' | 'position' | 'timestamp'> | undefined;
+          if (first) {
+            if (first.position !== event.position || first.color_id !== event.color_id) {
+              throw new RequestIdReusedError(first.id);
+            }
+            return { id: first.id, timestamp: first.timestamp, repeated: true };
+          }
         }
+        if (cooldownMs > 0) {
+          const last = this.selectLastPlacement.get(event.user_id) as
+            { timestamp: number } | undefined;
+          if (last && now < last.timestamp + cooldownMs) {
+            throw new CooldownError(last.timestamp + cooldownMs);
+          }
+        }
+        const result = this.insertEvent.run(
+          event.user_id,
+          event.color_id,
+          event.position,
+          now,
+          requestId
+        );
+        return { id: Number(result.lastInsertRowid), timestamp: now, repeated: false };
       }
-      const result = this.insertEvent.run(event.user_id, event.color_id, event.position, now);
-      return Number(result.lastInsertRowid);
-    });
+    );
 
     this.selectPixelCooldown = db.prepare('SELECT pixel_cooldown_ms FROM settings WHERE id = 0');
     const updatePixelCooldown = db.prepare(
@@ -445,7 +502,20 @@ export class MifDb {
   // checks the user's last event and throws CooldownError if that is less than the cooldown
   // ago; 0 (the seed scripts, administrators) places without a check.
   // Throws if entry violates the schema constraints.
+  // With a request_id see appendEventOnce; this returns the id of the first event then.
   appendEvent(event: NewEvent, now: number = Date.now(), cooldownMs: number = 0): number {
+    return this.appendEventOnce(event, now, cooldownMs).id;
+  }
+
+  // appendEvent that also says whether anything was written. When the user already has an
+  // event with event.request_id, nothing is written and that event comes back with
+  // repeated = true, without a cooldown check: the request is a repeat of one that was placed.
+  // It throws RequestIdReusedError instead when that event has another position or color.
+  appendEventOnce(
+    event: NewEvent,
+    now: number = Date.now(),
+    cooldownMs: number = 0
+  ): AppendedEvent {
     return this.appendTx.immediate(event, now, cooldownMs);
   }
 
