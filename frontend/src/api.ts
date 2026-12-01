@@ -2,6 +2,7 @@ import {
   CanvasSizeSchema,
   CanvasStateSchema,
   CooldownErrorResponseSchema,
+  CooldownResponseSchema,
   PaletteSchema,
   PlacePixelResponseSchema,
   zodErrorMessage,
@@ -81,6 +82,19 @@ export async function getCanvas(): Promise<CanvasState> {
     throw new Error(`The canvas from the server is invalid: ${zodErrorMessage(state.error)}`);
   }
   return state.data;
+}
+
+// The cooldown of the signed-in user now (FR-10): read when the page opens or comes back, so
+// the countdown survives a reload. retryAfterMs is the wait from the moment of the answer.
+export async function getCooldown(): Promise<CooldownState> {
+  const response = await fetch('/api/cooldown');
+  check(response, 'Could not load the cooldown');
+  const body = CooldownResponseSchema.safeParse(await response.json());
+  if (!body.success) {
+    throw new Error(`The cooldown from the server is invalid: ${zodErrorMessage(body.error)}`);
+  }
+  const { cooldownMs, nextPlacementAt, retryAfterMs } = body.data;
+  return { cooldownMs, nextPlacementAt, retryAfterMs };
 }
 
 // How long placePixel waits before each retry: two retries, then it gives up

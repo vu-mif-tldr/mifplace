@@ -208,6 +208,8 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 { "success": true, "cooldownMs": 60000, "nextPlacementAt": 1760000060000, "retryAfterMs": 44500 }
 ```
 
+**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It asks `GET /api/cooldown` when it opens, after every answer to a pixel, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
+
 ### Waitlist: `POST /api/waitlist`, `/confirm`, `/unsubscribe`
 
 Collects addresses of people who want to play, before launch, with double opt-in. The routes exist where `WAITLIST_ENABLED` is `true` (production on vu.place) and in development unless it is `false`. The landing pages that call them are in [`deploy/landing/`](../deploy/landing/).

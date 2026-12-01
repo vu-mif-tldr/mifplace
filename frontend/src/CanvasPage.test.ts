@@ -6,6 +6,7 @@ import {
   SignedOutError,
   getCanvas,
   getCanvasSize,
+  getCooldown,
   getPalette,
   placePixel,
 } from './api';
@@ -28,6 +29,7 @@ vi.mock('./api', async (original) => ({
   getPalette: vi.fn(),
   getCanvasSize: vi.fn(),
   getCanvas: vi.fn(),
+  getCooldown: vi.fn(),
   placePixel: vi.fn(),
 }));
 vi.mock('./auth', () => ({ getSession: vi.fn() }));
@@ -48,6 +50,12 @@ const placed = {
   nextPlacementAt: null,
   retryAfterMs: 0,
 };
+// The state of GET /api/cooldown: a cooldown of `cooldownMs`, `retryAfterMs` of it left
+const cooldown = (cooldownMs: number, retryAfterMs: number) => ({
+  cooldownMs,
+  retryAfterMs,
+  nextPlacementAt: retryAfterMs > 0 ? 1_760_000_000_000 : null,
+});
 
 let handlers: LiveHandlers;
 const close = vi.fn();
@@ -63,6 +71,7 @@ beforeEach(() => {
   vi.mocked(getCanvasSize).mockResolvedValue({ width: 2, height: 2 });
   vi.mocked(getCanvas).mockResolvedValue(snapshot);
   vi.mocked(placePixel).mockResolvedValue(placed);
+  vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 0));
   vi.mocked(connectLive).mockImplementation((_checkpoint, given) => {
     handlers = given;
     given.onState?.('connecting');
@@ -236,15 +245,149 @@ describe('CanvasPage', () => {
     wrapper.unmount();
   });
 
-  it('says how long to wait when the cooldown runs', async () => {
-    vi.mocked(placePixel).mockRejectedValueOnce(new CooldownError(30_000));
-    const wrapper = await page();
-    await pick(wrapper, 0, 0);
-    await pick(wrapper, 0, 0);
-    await flushPromises();
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.cooldown(30_000));
-    expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
-    wrapper.unmount();
+  describe('the countdown to the next pixel', () => {
+    // The countdown runs on performance.now(); here it follows the fake clock
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      vi.spyOn(window.performance, 'now').mockImplementation(() => Date.now());
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    const dockOf = (wrapper: Awaited<ReturnType<typeof page>>) => wrapper.getComponent(PaletteDock);
+
+    it('is read on load, so a reload keeps it, and waits with placing until it ends', async () => {
+      vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 45_000));
+      const wrapper = await page();
+      const dock = dockOf(wrapper);
+      expect(getCooldown).toHaveBeenCalledTimes(1);
+      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(45_000));
+      expect(dock.props('cooldown')).toMatchObject({ fromPercent: 25, durationMs: 45_000 });
+      expect(dock.props('announcement')).toBe(texts.cooldown(45_000));
+
+      // Cells can still be picked, but not placed: not with a second click, nor with Enter
+      await pick(wrapper, 1, 1);
+      expect(wrapper.getComponent(SelectionRing).props('label')).toBe('1, 1');
+      expect(dock.props('canPlace')).toBe(false);
+      expect(dock.props('hint')).toBe(texts.waitHint('Juoda', 1, 1));
+      await pick(wrapper, 1, 1);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      dock.vm.$emit('place');
+      await flushPromises();
+      expect(placePixel).not.toHaveBeenCalled();
+
+      // The button counts down
+      vi.advanceTimersByTime(1_000);
+      await flushPromises();
+      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(44_000));
+
+      // Over: the button places again, and screen readers hear it
+      vi.advanceTimersByTime(44_000);
+      await flushPromises();
+      expect(dock.props('canPlace')).toBe(true);
+      expect(dock.props('placeLabel')).toBe(texts.place(1, 1));
+      expect(dock.props('hint')).toBe(texts.confirmHint('Juoda', 1, 1));
+      expect(dock.props('cooldown')).toBeNull();
+      expect(dock.props('announcement')).toBe(texts.cooldownOver);
+      await pick(wrapper, 1, 1);
+      await flushPromises();
+      expect(placePixel).toHaveBeenCalledWith(3, 0);
+      wrapper.unmount();
+    });
+
+    it('starts when the pixel is placed and is corrected by the server', async () => {
+      const wrapper = await page();
+      const dock = dockOf(wrapper);
+      expect(dock.props('cooldown')).toBeNull();
+
+      let answer: (state: ReturnType<typeof cooldown>) => void = () => {};
+      vi.mocked(getCooldown).mockImplementationOnce(
+        () => new Promise((resolve) => (answer = resolve))
+      );
+      await pick(wrapper, 0, 0);
+      await pick(wrapper, 0, 0);
+      await flushPromises();
+      // At once, from the length the server gave on load
+      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(60_000));
+      expect(getCooldown).toHaveBeenCalledTimes(2);
+
+      answer(cooldown(60_000, 59_200));
+      await flushPromises();
+      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(59_200));
+      wrapper.unmount();
+    });
+
+    it('has no countdown for an administrator', async () => {
+      vi.mocked(getCooldown).mockResolvedValue(cooldown(0, 0));
+      const wrapper = await page();
+      await pick(wrapper, 0, 0);
+      await pick(wrapper, 0, 0);
+      await flushPromises();
+      await pick(wrapper, 1, 0);
+      expect(dockOf(wrapper).props('canPlace')).toBe(true);
+      expect(dockOf(wrapper).props('cooldown')).toBeNull();
+      wrapper.unmount();
+    });
+
+    it('counts down instead of an error when the server refuses the pixel for it', async () => {
+      vi.mocked(placePixel).mockRejectedValueOnce(new CooldownError(30_000));
+      const wrapper = await page();
+      vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 29_500));
+      await pick(wrapper, 0, 0);
+      await pick(wrapper, 0, 0);
+      await flushPromises();
+      const dock = dockOf(wrapper);
+      expect(dock.props('error')).toBe('');
+      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(29_500));
+      // Not placed: the cell stays picked for when the countdown ends
+      expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('asks the server again when the tab comes back and after a reconnect', async () => {
+      const wrapper = await page();
+      const dock = dockOf(wrapper);
+      // Placed in another tab meanwhile
+      vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 20_000));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(getCooldown).toHaveBeenCalledTimes(2);
+      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(20_000));
+
+      // The first connection does not ask; coming back after a break does
+      handlers.onState?.('connected');
+      await flushPromises();
+      expect(getCooldown).toHaveBeenCalledTimes(2);
+      vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 0));
+      handlers.onState?.('reconnecting');
+      handlers.onState?.('connected');
+      await flushPromises();
+      expect(getCooldown).toHaveBeenCalledTimes(3);
+      expect(dock.props('cooldown')).toBeNull();
+
+      // A hidden tab does not ask
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(getCooldown).toHaveBeenCalledTimes(3);
+      wrapper.unmount();
+    });
+
+    it('shows the canvas when the cooldown cannot be read, and tells a 401', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(getCooldown).mockRejectedValueOnce(new Error('offline'));
+      const wrapper = await page();
+      expect(wrapper.findComponent(LoadState).exists()).toBe(false);
+      expect(wrapper.emitted('signedOut')).toBeUndefined();
+
+      vi.mocked(getCooldown).mockRejectedValueOnce(new SignedOutError());
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(wrapper.emitted('signedOut')).toHaveLength(1);
+      wrapper.unmount();
+    });
   });
 
   it('blooms where live pixels arrive and dims while reconnecting', async () => {
