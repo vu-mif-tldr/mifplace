@@ -15,9 +15,9 @@ export interface CooldownRun {
 // not the remaining time, so a late timer or a tab in the background does not make it drift:
 // every tick works the remaining time out again.
 //
-// apply() takes a state from the server, started() is a placed pixel whose state is not known
-// yet (the last known length then), refused() is a 429 cooldown with its wait. refresh() asks
-// the server; an answer that comes after a newer change is dropped.
+// apply() takes a state from the server: the answer to a pixel (201, or the cooldown 429), or
+// GET /api/cooldown. refresh() asks the server; an answer that comes after a newer change is
+// dropped.
 export function useCooldown(now: () => number = () => window.performance.now()) {
   // The length of the cooldown for this user as last heard; null until the server says
   let lengthMs: number | null = null;
@@ -66,18 +66,6 @@ export function useCooldown(now: () => number = () => window.performance.now()) 
     count(state.retryAfterMs);
   }
 
-  // The pixel was placed: a whole cooldown of the last known length starts. 0 or unknown: no
-  // countdown, the next refresh() tells.
-  function started() {
-    count(lengthMs ?? 0);
-  }
-
-  // The server refused the pixel for the cooldown: wait what it says
-  function refused(retryAfterMs: number) {
-    lengthMs = Math.max(lengthMs ?? 0, retryAfterMs);
-    count(retryAfterMs);
-  }
-
   // Asks the server and applies its answer, unless something newer came in meanwhile. Errors
   // go to the caller; the countdown stays as it was.
   async function refresh(load: () => Promise<CooldownState>) {
@@ -93,5 +81,5 @@ export function useCooldown(now: () => number = () => window.performance.now()) 
 
   onScopeDispose(() => clearTimeout(timer));
 
-  return { remainingMs, waiting, run, apply, started, refused, refresh, sync };
+  return { remainingMs, waiting, run, apply, refresh, sync };
 }

@@ -66,31 +66,8 @@ describe('useCooldown', () => {
   it('has no countdown for an administrator or when the cooldown is off', () => {
     const cooldown = countdown();
     cooldown.apply(state(0, 0));
-    cooldown.started();
     expect(cooldown.waiting.value).toBe(false);
     expect(cooldown.run.value).toBeNull();
-    cooldown.stop();
-  });
-
-  it('starts a whole cooldown of the last known length after a pixel', () => {
-    const cooldown = countdown();
-    // Not known yet: nothing until the server tells
-    cooldown.started();
-    expect(cooldown.waiting.value).toBe(false);
-
-    cooldown.apply(state(30_000, 0));
-    expect(cooldown.waiting.value).toBe(false);
-    cooldown.started();
-    expect(cooldown.remainingMs.value).toBe(30_000);
-    expect(cooldown.run.value).toMatchObject({ fromPercent: 0, durationMs: 30_000 });
-    cooldown.stop();
-  });
-
-  it('waits what a refusal says, also before the length is known', () => {
-    const cooldown = countdown();
-    cooldown.refused(20_000);
-    expect(cooldown.remainingMs.value).toBe(20_000);
-    expect(cooldown.run.value).toMatchObject({ fromPercent: 0 });
     cooldown.stop();
   });
 

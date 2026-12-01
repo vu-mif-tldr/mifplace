@@ -208,7 +208,7 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 { "success": true, "cooldownMs": 60000, "nextPlacementAt": 1760000060000, "retryAfterMs": 44500 }
 ```
 
-**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It asks `GET /api/cooldown` when it opens, after every answer to a pixel, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
+**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It takes the state from every answer to a pixel (the `201` and the cooldown `429`) and asks `GET /api/cooldown` when it opens, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
 
 ### Waitlist: `POST /api/waitlist`, `/confirm`, `/unsubscribe`
 

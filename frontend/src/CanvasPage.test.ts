@@ -297,25 +297,23 @@ describe('CanvasPage', () => {
       wrapper.unmount();
     });
 
-    it('starts when the pixel is placed and is corrected by the server', async () => {
+    it('starts when the pixel is placed, from the answer to the pixel', async () => {
       const wrapper = await page();
       const dock = dockOf(wrapper);
       expect(dock.props('cooldown')).toBeNull();
 
-      let answer: (state: ReturnType<typeof cooldown>) => void = () => {};
-      vi.mocked(getCooldown).mockImplementationOnce(
-        () => new Promise((resolve) => (answer = resolve))
-      );
+      // A retried request answers with the first pixel: less than the whole cooldown left
+      vi.mocked(placePixel).mockResolvedValueOnce({
+        ...placed,
+        ...cooldown(60_000, 59_200),
+      });
       await pick(wrapper, 0, 0);
       await pick(wrapper, 0, 0);
-      await flushPromises();
-      // At once, from the length the server gave on load
-      expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(60_000));
-      expect(getCooldown).toHaveBeenCalledTimes(2);
-
-      answer(cooldown(60_000, 59_200));
       await flushPromises();
       expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(59_200));
+      expect(dock.props('cooldown')).toMatchObject({ durationMs: 59_200 });
+      // The answer has it all: no second question to the server
+      expect(getCooldown).toHaveBeenCalledTimes(1);
       wrapper.unmount();
     });
 
@@ -332,15 +330,19 @@ describe('CanvasPage', () => {
     });
 
     it('counts down instead of an error when the server refuses the pixel for it', async () => {
-      vi.mocked(placePixel).mockRejectedValueOnce(new CooldownError(30_000));
+      vi.mocked(placePixel).mockRejectedValueOnce(
+        new CooldownError(29_500, cooldown(60_000, 29_500))
+      );
       const wrapper = await page();
-      vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 29_500));
       await pick(wrapper, 0, 0);
       await pick(wrapper, 0, 0);
       await flushPromises();
       const dock = dockOf(wrapper);
       expect(dock.props('error')).toBe('');
       expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(29_500));
+      // The bar starts where the whole cooldown of 60 s has got to
+      expect(dock.props('cooldown')?.fromPercent).toBeCloseTo(50.83);
+      expect(getCooldown).toHaveBeenCalledTimes(1);
       // Not placed: the cell stays picked for when the countdown ends
       expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
       wrapper.unmount();

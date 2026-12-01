@@ -245,22 +245,19 @@ async function place() {
   placing.value = true;
   try {
     // The server checks the position again, it does not trust the client
-    await placePixel(toPosition(size, cell.x, cell.y), color.id);
+    const placed = await placePixel(toPosition(size, cell.x, cell.y), color.id);
     pixelError.value = '';
     canvasView.value?.paint(cell, color.color);
     // Placed: let go of the cell, unless another one was picked while the request was out
     if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
-    // The cooldown starts: count down from the last known length at once, then take the
-    // exact state from the server
-    cooldown.started();
-    void refreshCooldown();
+    // The cooldown starts: the answer says how long
+    cooldown.apply(placed);
   } catch (error) {
     if (sessionGone(error)) return;
     // Not a failure: a pixel from another tab started the cooldown. The button counts down.
     if (error instanceof CooldownError) {
       pixelError.value = '';
-      cooldown.refused(error.retryAfterMs);
-      void refreshCooldown();
+      cooldown.apply(error.state);
       return;
     }
     console.error(error);
