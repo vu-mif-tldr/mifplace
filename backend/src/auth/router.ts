@@ -15,6 +15,7 @@ import {
   type AuthErrorResponse,
   type AuthUserResponse,
 } from '@mifplace/shared';
+import type { CooldownStore } from '../cooldown.js';
 import { EmailBudget, type HourlyQuota } from '../email-budget.js';
 import type { Mail, Mailer } from '../mailer.js';
 import { limiter, perHour, type RateLimits } from '../rate-limits.js';
@@ -67,8 +68,8 @@ export interface AuthStore extends SessionStore {
 }
 
 export interface AuthOptions {
-  // The database, for the account routes and the admin routes (MifDb is both)
-  store: AuthStore & AdminStore;
+  // The database, for the account routes, the admin routes and the cooldown (MifDb is all)
+  store: AuthStore & AdminStore & CooldownStore;
   mailer: Mailer;
   // Where the page is, e.g. https://vu.place: the email links point there. https turns on
   // the Secure cookie.

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CanvasSizeSchema,
   CanvasStateSchema,
+  CooldownErrorResponseSchema,
+  CooldownResponseSchema,
+  ErrorResponseSchema,
   LiveMessageSchema,
   PaletteSchema,
   PixelsMessageSchema,
@@ -120,5 +123,36 @@ describe('LiveMessageSchema', () => {
     ['an online message without a count', { type: 'online' }],
   ])('rejects %s', (_case, data) => {
     expect(LiveMessageSchema.safeParse(data).success).toBe(false);
+  });
+});
+
+describe('the cooldown answers', () => {
+  it('accept a running and a finished cooldown', () => {
+    const running = { cooldownMs: 60_000, nextPlacementAt: 1_000_060_000, retryAfterMs: 59_000 };
+    expect(CooldownResponseSchema.parse({ success: true, ...running })).toBeTruthy();
+    const free = { success: true, cooldownMs: 0, nextPlacementAt: null, retryAfterMs: 0 };
+    expect(CooldownResponseSchema.parse(free)).toEqual(free);
+  });
+
+  it('tell the cooldown 429 from the rate limit 429 by the code', () => {
+    const cooldown = {
+      success: false,
+      code: 'cooldown',
+      error: 'Wait 59 s before placing another pixel.',
+      cooldownMs: 60_000,
+      nextPlacementAt: 1_000_060_000,
+      retryAfterMs: 59_000,
+    };
+    expect(CooldownErrorResponseSchema.parse(cooldown)).toEqual(cooldown);
+    const rateLimit = { success: false, error: 'Too many pixel submissions' };
+    expect(ErrorResponseSchema.safeParse(rateLimit).success).toBe(true);
+    expect(CooldownErrorResponseSchema.safeParse(rateLimit).success).toBe(false);
+    // A rejection always says when
+    expect(
+      CooldownErrorResponseSchema.safeParse({ ...cooldown, nextPlacementAt: null }).success
+    ).toBe(false);
+    expect(CooldownErrorResponseSchema.safeParse({ ...cooldown, retryAfterMs: 0 }).success).toBe(
+      false
+    );
   });
 });

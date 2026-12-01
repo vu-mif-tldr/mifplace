@@ -1,4 +1,11 @@
-import { SignedOutError, getCanvas, getCanvasSize, getPalette, placePixel } from './api';
+import {
+  CooldownError,
+  SignedOutError,
+  getCanvas,
+  getCanvasSize,
+  getPalette,
+  placePixel,
+} from './api';
 
 describe('api', () => {
   const fetchMock = vi.fn();
@@ -134,6 +141,37 @@ describe('api', () => {
       fetchMock.mockResolvedValue({ ok: false, status: 400 });
 
       await expect(placePixel(0, 0)).rejects.toThrow();
+    });
+
+    it('throws CooldownError with the wait when the cooldown runs', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: async () => ({
+          success: false,
+          code: 'cooldown',
+          error: 'Wait 45 s before placing another pixel.',
+          cooldownMs: 60_000,
+          nextPlacementAt: 1_000_060_000,
+          retryAfterMs: 44_500,
+        }),
+      });
+
+      const error = await placePixel(0, 0).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(CooldownError);
+      expect((error as CooldownError).retryAfterMs).toBe(44_500);
+    });
+
+    it('treats the per-IP 429, which has no code, as a plain failure', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: async () => ({ success: false, error: 'Too many pixel submissions' }),
+      });
+
+      const error = await placePixel(0, 0).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(CooldownError);
     });
 
     it('lets network errors through to the caller', async () => {

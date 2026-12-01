@@ -71,14 +71,15 @@ Frontend tests run in Node. A test of a Vue component (`frontend/src/**/*.vue`) 
 
 There is one `.env` in the root (copy of `.env.example`). The backend, `db:setup`, the tools and the MCP server all read it. Variables from the shell, Docker or `.mcp.json` win over the file.
 
-| Variable  | Default     | Meaning                                                                  |
-| --------- | ----------- | ------------------------------------------------------------------------ |
-| `DB_PATH` | none        | SQLite file, required. A relative path is taken from the repository root |
-| `PORT`    | `3000`      | Backend port                                                             |
-| `HOST`    | `127.0.0.1` | Backend address; `0.0.0.0` in Docker                                     |
-| `WS_*`    | see below   | Live updates over WebSocket                                              |
+| Variable                 | Default     | Meaning                                                                  |
+| ------------------------ | ----------- | ------------------------------------------------------------------------ |
+| `DB_PATH`                | none        | SQLite file, required. A relative path is taken from the repository root |
+| `PORT`                   | `3000`      | Backend port                                                             |
+| `HOST`                   | `127.0.0.1` | Backend address; `0.0.0.0` in Docker                                     |
+| `PIXEL_COOLDOWN_SECONDS` | `60`        | One pixel per person per this many seconds; `0` turns the cooldown off   |
+| `WS_*`                   | see below   | Live updates over WebSocket                                              |
 
-The WebSocket settings (`WS_BATCH_MS`, `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS`, `WS_LIVENESS_CHECK_MS`, `WS_MAX_CONNECTIONS`, `WS_MAX_BACKLOG`, `WS_MAX_BUFFERED_BYTES`, `WS_ALLOWED_ORIGINS`) are described in `.env.example`; the defaults are those of [api.md](api.md). A value that is not a positive integer stops the server at start. `TRUST_PROXY`, `PUBLIC_URL`, `ALLOWED_EMAIL_DOMAINS`, `MAIL_PER_HOUR` and the SMTP settings are described there too.
+The WebSocket settings (`WS_BATCH_MS`, `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS`, `WS_LIVENESS_CHECK_MS`, `WS_MAX_CONNECTIONS`, `WS_MAX_BACKLOG`, `WS_MAX_BUFFERED_BYTES`, `WS_ALLOWED_ORIGINS`) are described in `.env.example`; the defaults are those of [api.md](api.md). A value that is not a positive integer stops the server at start. `PIXEL_COOLDOWN_SECONDS` takes a whole number from 0 to 86400; anything else stops the server too. It is the cooldown until an administrator sets another one (`POST /api/admin/cooldown` in [api.md](api.md)), which is stored in the database and wins from then on. `TRUST_PROXY`, `PUBLIC_URL`, `ALLOWED_EMAIL_DOMAINS`, `MAIL_PER_HOUR` and the SMTP settings are described there too.
 
 ## Accounts
 
@@ -89,7 +90,8 @@ Sign-in with an email address and a password, `/api/auth/*` in [api.md](api.md).
 - **The link points to the backend** (`http://localhost:3000/#/verify/...`), which serves the built frontend. With `npm run dev` either open the same address on port 5173, or set `PUBLIC_URL=http://127.0.0.1:5173` in `.env`.
 - **The page** (`frontend/src/App.vue`) asks `GET /api/auth/me` and shows the sign-in screens (`components/AuthScreen.vue`) or the canvas (`CanvasPage.vue`). The request code is in `auth.ts`, the links of the emails in `route.ts`, the Lithuanian texts in `texts.ts`.
 - **Everything needs a session:** every `/api` route except `/api/auth/*` and `/api/waitlist/*`, and the WebSocket. A new route is closed without saying so (`requireSession` in `backend/src/app.ts`); the user of a request is `sessionUser(res)`. `curl` and scripts sign in first, as `tools/src/pixel-rain.ts` does.
-- **Administrators** are the verified accounts whose addresses are in `ADMIN_EMAILS` (to try the admin routes locally: `ADMIN_EMAILS=dev@vu.lt`, restart the backend). The routes are `/api/admin/*` in [api.md](api.md), the code is `backend/src/auth/admin.ts`, every action goes to the table `admin_log` (migration 008). There are no admin screens yet.
+- **Administrators** are the verified accounts whose addresses are in `ADMIN_EMAILS` (to try the admin routes locally: `ADMIN_EMAILS=dev@vu.lt`, restart the backend). The routes are `/api/admin/*` in [api.md](api.md), the code is `backend/src/auth/admin.ts`, every action goes to the table `admin_log` (migrations 008, 009). There are no admin screens yet.
+- **The cooldown** (one pixel per person per `PIXEL_COOLDOWN_SECONDS`, FR-8) is checked by the server in the transaction that stores the pixel (`appendEvent` in `db/src/db.ts`), measured from the user's last event in the log; `backend/src/cooldown.ts` has its length and the state of a user. Administrators have none (FR-14). `dev:pixel-rain` places many pixels a second, so it needs the development account to be an administrator (`ADMIN_EMAILS=dev@vu.lt`) or `PIXEL_COOLDOWN_SECONDS=0`, then a restart of the backend; it checks this and stops with a hint otherwise. There is no other way around the cooldown.
 - **Production** needs `PUBLIC_URL` and the SMTP settings, or it does not start. The waitlist is on only with `WAITLIST_ENABLED=true`.
 - **User 0** is a system user for the seed scripts: it has no email and no password, so nobody can sign in as it.
 - **No addresses in the logs:** the account code logs user ids only.

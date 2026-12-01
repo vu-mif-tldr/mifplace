@@ -107,6 +107,7 @@ describe('rateLimitsFromEnv', () => {
         RATE_LIMIT_AUTH_PER_MINUTE: '12',
         RATE_LIMIT_ADMIN_PER_MINUTE: '13',
         RATE_LIMIT_SESSION_PER_MINUTE: '14',
+        RATE_LIMIT_COOLDOWN_PER_MINUTE: '15',
       })
     ).toEqual({
       palettePerMinute: 1,
@@ -123,6 +124,7 @@ describe('rateLimitsFromEnv', () => {
       authPerMinute: 12,
       adminPerMinute: 13,
       sessionPerMinute: 14,
+      cooldownPerMinute: 15,
     });
   });
 

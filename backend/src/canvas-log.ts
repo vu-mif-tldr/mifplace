@@ -18,13 +18,16 @@ export function loadCanvas(mifDb: MifDb, size: CanvasSize): CanvasStore {
 // throws, memory is not changed and still matches the log. There is no rollback the other
 // way: the log is append-only, and apply cannot fail for a position already on the canvas;
 // if it ever did, memory would be rebuilt from the log at the next start.
+// With a cooldown (milliseconds) a pixel of a user still cooling down throws CooldownError
+// from the database, before anything is written or applied.
 export function placePixel(
   mifDb: MifDb,
   canvas: CanvasStore,
   event: NewEvent,
-  now: number = Date.now()
+  now: number = Date.now(),
+  cooldownMs: number = 0
 ): CanvasEvent {
-  const id = mifDb.appendEvent(event, now);
+  const id = mifDb.appendEvent(event, now, cooldownMs);
   const placed = toCanvasEvent({ ...event, id, timestamp: now });
   canvas.apply(placed);
   return placed;

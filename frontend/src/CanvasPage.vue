@@ -8,7 +8,14 @@ import {
   type CanvasState,
   type PaletteColor,
 } from '@mifplace/shared';
-import { SignedOutError, getCanvas, getCanvasSize, getPalette, placePixel } from './api';
+import {
+  CooldownError,
+  SignedOutError,
+  getCanvas,
+  getCanvasSize,
+  getPalette,
+  placePixel,
+} from './api';
 import { getSession } from './auth';
 import type { NewBloom } from './blooms';
 import { glowColor } from './glow';
@@ -208,6 +215,11 @@ async function place() {
     if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
   } catch (error) {
     if (sessionGone(error)) return;
+    // Not a failure: the server says how long to wait
+    if (error instanceof CooldownError) {
+      pixelError.value = texts.cooldown(error.retryAfterMs);
+      return;
+    }
     console.error(error);
     pixelError.value = texts.placeFailed;
   } finally {
