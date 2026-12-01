@@ -10,20 +10,35 @@ function wait(ms: number): string {
   return seconds === 0 ? `${minutes} min.` : `${minutes} min. ${seconds} s`;
 }
 
+// A wait as a clock, whole seconds rounded up: "0:45", "1:05", "1:00:00"
+function clock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, '0');
+  if (hours === 0) return `${minutes}:${seconds}`;
+  return `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`;
+}
+
 export const texts = {
   loading: 'Kraunama drobė…',
   loadFailed: 'Nepavyko užkrauti drobės',
   loadFailedHint: 'Patikrink interneto ryšį ir bandyk dar kartą.',
   retry: 'Bandyti dar kartą',
   placeFailed: 'Pikselio padėti nepavyko. Bandyk dar kartą.',
-  // The server's cooldown (FR-8); the countdown itself is MP-41
+  // The cooldown (FR-8, FR-10): said to screen readers when it starts and ends, while the
+  // button counts down
   cooldown: (ms: number) => `Kitą pikselį galėsi padėti po ${wait(ms)}.`,
+  cooldownOver: 'Jau gali dėti kitą pikselį.',
+  nextPixelIn: (ms: number) => `Kitas pikselis po ${clock(ms)}`,
   live: 'Gyvai',
   connecting: 'Jungiamasi…',
   reconnecting: 'Ryšys nutrūko, jungiamasi iš naujo…',
   pickCell: 'Spustelk drobę ten, kur nori piešti',
   confirmHint: (color: string, x: number, y: number) =>
     `${color} į (${x}, ${y}). Spustelk žiedą dar kartą, mygtuką arba Enter.`,
+  waitHint: (color: string, x: number, y: number) =>
+    `${color} į (${x}, ${y}). Padėsi, kai baigsis laikas.`,
   place: (x: number, y: number) => `Dėti pikselį į (${x}, ${y})`,
   placeNothing: 'Pirma pasirink langelį',
   coordinates: (x: number, y: number) => `${x}, ${y}`,
