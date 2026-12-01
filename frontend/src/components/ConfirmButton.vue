@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The button that places the pixel: a wide white button with the label and an arrow. Dimmed
-// while there is nothing to place.
+// while there is nothing to place or the cooldown runs (then the label counts down).
 defineProps<{ label: string; disabled: boolean }>();
 defineEmits<{ press: [] }>();
 </script>
@@ -38,6 +38,8 @@ defineEmits<{ press: [] }>();
   color: var(--stage);
   font-size: 16px;
   font-weight: 700;
+  /* Digits of one width, so the countdown does not make the button twitch */
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   box-shadow: 0 8px 22px rgb(0 0 0 / 20%);
   transition:

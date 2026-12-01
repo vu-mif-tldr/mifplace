@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { MifDb, openDb, resolveDbPath } from './db.js';
+import { CooldownError, MifDb, RequestIdReusedError, openDb, resolveDbPath } from './db.js';
 import { REPO_ROOT } from './env.js';
 import { MIGRATIONS_DIR, loadMigrations, migrate } from './migrate.js';
 
@@ -601,5 +601,234 @@ describe('MifDb accounts', () => {
     assert.throws(() => insert('email, password_hash, role', `'a@vu.lt', 'h', 'root'`), /CHECK/);
     insert('email, password_hash, role', `'a@vu.lt', 'h', 'admin'`);
     assert.throws(() => insert('email, password_hash', `'a@vu.lt', 'h'`), /UNIQUE constraint/);
+  });
+});
+
+describe('MifDb cooldown', () => {
+  function cooldownDb(): { mif: MifDb; db: Database.Database } {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    migrate(db, loadMigrations(MIGRATIONS_DIR));
+    return { mif: new MifDb(db), db };
+  }
+  const pixel = (user_id: number, position = 0) => ({ user_id, color_id: 0, position });
+
+  it('rejects a pixel within the cooldown of the same user and writes nothing', () => {
+    const { mif } = cooldownDb();
+    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
+    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000).id;
+
+    const first = mif.appendEvent(pixel(jonas), 10_000, 60_000);
+    assert.equal(mif.getLastPlacementAt(jonas), 10_000);
+    assert.throws(
+      () => mif.appendEvent(pixel(jonas, 1), 69_999, 60_000),
+      (error: unknown) => error instanceof CooldownError && error.nextPlacementAt === 70_000
+    );
+    assert.equal(mif.getLastEventId(), first);
+    // Someone else is not held back by it
+    mif.appendEvent(pixel(ona), 20_000, 60_000);
+    // Exactly the cooldown later is fine
+    assert.equal(mif.appendEvent(pixel(jonas, 2), 70_000, 60_000), first + 2);
+    assert.equal(mif.getLastPlacementAt(jonas), 70_000);
+  });
+
+  it('places without a check when the cooldown is 0', () => {
+    const { mif } = cooldownDb();
+    mif.appendEvent(pixel(0), 1000, 60_000);
+    mif.appendEvent(pixel(0), 1001);
+    mif.appendEvent(pixel(0), 1002, 0);
+    assert.equal(mif.getLastEventId(), 3);
+    assert.equal(mif.getLastPlacementAt(0), 1002);
+    assert.equal(mif.getLastPlacementAt(99), undefined);
+  });
+
+  it('measures from the newest event, even when the clock went back', () => {
+    const { mif } = cooldownDb();
+    mif.appendEvent(pixel(0), 50_000);
+    mif.appendEvent(pixel(0), 40_000);
+    assert.equal(mif.getLastPlacementAt(0), 40_000);
+    assert.throws(() => mif.appendEvent(pixel(0), 45_000, 10_000), CooldownError);
+    mif.appendEvent(pixel(0), 50_000, 10_000);
+  });
+
+  it('finds the last pixel of a user through the index', () => {
+    const { db } = cooldownDb();
+    const plan = db
+      .prepare(
+        'EXPLAIN QUERY PLAN SELECT timestamp FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 1'
+      )
+      .all(1) as { detail: string }[];
+    assert.match(plan.map((row) => row.detail).join(' '), /USING INDEX events_user_id/);
+  });
+
+  it('stores the cooldown an administrator sets and logs every change', () => {
+    const { mif, db } = cooldownDb();
+    const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
+    assert.equal(mif.getPixelCooldownMs(), null);
+
+    mif.setPixelCooldownMs(admin.id, 30_000, 2000);
+    assert.equal(mif.getPixelCooldownMs(), 30_000);
+    mif.setPixelCooldownMs(admin.id, 0, 3000);
+    assert.equal(mif.getPixelCooldownMs(), 0);
+    mif.setPixelCooldownMs(admin.id, null, 4000);
+    assert.equal(mif.getPixelCooldownMs(), null);
+
+    assert.deepEqual(
+      mif
+        .getAdminLog(10)
+        .map((row) => [row.admin_id, row.action, row.target_user_id, row.details, row.timestamp]),
+      [
+        [admin.id, 'set_cooldown', null, null, 4000],
+        [admin.id, 'set_cooldown', null, '0', 3000],
+        [admin.id, 'set_cooldown', null, '30000', 2000],
+      ]
+    );
+    assert.throws(() => mif.setPixelCooldownMs(admin.id, -1, 5000), /CHECK constraint/);
+    // Account actions still need an account, a setting has none
+    const log = (action: string, target: number | null) =>
+      db
+        .prepare(
+          'INSERT INTO admin_log (admin_id, action, target_user_id, timestamp) VALUES (?, ?, ?, 1)'
+        )
+        .run(admin.id, action, target);
+    assert.throws(() => log('block', null), /CHECK constraint/);
+    assert.throws(() => log('set_cooldown', admin.id), /CHECK constraint/);
+  });
+
+  it('migration 009 keeps the admin log', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    const migrations = loadMigrations(MIGRATIONS_DIR);
+    migrate(
+      db,
+      migrations.filter((m) => m.version < 9)
+    );
+    // MifDb needs the new schema, so the rows of version 8 are written by hand
+    const account = db.prepare(
+      'INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, 1000) RETURNING id'
+    );
+    const admin = account.get('admin@vu.lt', 'h') as { id: number };
+    const user = account.get('jonas@vu.lt', 'h') as { id: number };
+    db.prepare(
+      `INSERT INTO admin_log (admin_id, action, target_user_id, details, timestamp)
+         VALUES (?, 'block', ?, 'spam', 2000)`
+    ).run(admin.id, user.id);
+    migrate(db, migrations);
+
+    assert.deepEqual(
+      db.prepare('SELECT id, admin_id, action, target_user_id, details FROM admin_log').all(),
+      [{ id: 1, admin_id: admin.id, action: 'block', target_user_id: user.id, details: 'spam' }]
+    );
+    assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
+    // The ids go on after the old rows
+    const mif = new MifDb(db);
+    mif.setPixelCooldownMs(admin.id, 1000, 3000);
+    assert.equal(mif.getAdminLog(1)[0]?.id, 2);
+  });
+});
+
+describe('MifDb request id (MP-71)', () => {
+  function requestDb(file = ':memory:'): { mif: MifDb; db: Database.Database } {
+    const db = new Database(file);
+    db.pragma('foreign_keys = ON');
+    migrate(db, loadMigrations(MIGRATIONS_DIR));
+    return { mif: new MifDb(db), db };
+  }
+  const ID = '3b241101-e2bb-4255-8caf-4136c566a962';
+  const pixel = (user_id: number, request_id?: string | null, position = 4, color_id = 2) => ({
+    user_id,
+    color_id,
+    position,
+    request_id,
+  });
+
+  it('answers a repeated id with the first event, without a cooldown check or a second row', () => {
+    const { mif } = requestDb();
+    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
+
+    const first = mif.appendEventOnce(pixel(jonas, ID), 10_000, 60_000);
+    assert.deepEqual(first, { id: first.id, timestamp: 10_000, repeated: false });
+    // Within the cooldown: the repeat is the same pixel, not a new one
+    assert.deepEqual(mif.appendEventOnce(pixel(jonas, ID), 12_000, 60_000), {
+      id: first.id,
+      timestamp: 10_000,
+      repeated: true,
+    });
+    assert.equal(mif.appendEvent(pixel(jonas, ID), 13_000, 60_000), first.id);
+    assert.equal(mif.getLastEventId(), first.id);
+    assert.equal(mif.getLastPlacementAt(jonas), 10_000);
+    // A new id is a new pixel, and the cooldown applies to it
+    assert.throws(
+      () => mif.appendEventOnce(pixel(jonas, 'another-id-0000001'), 14_000, 60_000),
+      CooldownError
+    );
+  });
+
+  it('refuses an id reused for another position or color and writes nothing', () => {
+    const { mif } = requestDb();
+    const first = mif.appendEvent(pixel(0, ID), 1000);
+    for (const other of [pixel(0, ID, 5), pixel(0, ID, 4, 3)]) {
+      assert.throws(
+        () => mif.appendEventOnce(other, 2000),
+        (error: unknown) => error instanceof RequestIdReusedError && error.eventId === first
+      );
+    }
+    assert.equal(mif.getLastEventId(), first);
+  });
+
+  it('keeps ids apart per user and leaves events without an id alone', () => {
+    const { mif } = requestDb();
+    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000).id;
+    const a = mif.appendEvent(pixel(0, ID), 1000);
+    const b = mif.appendEventOnce(pixel(ona, ID), 1000);
+    assert.equal(b.repeated, false);
+    assert.notEqual(a, b.id);
+    // Without an id every request is a new pixel, as before
+    const c = mif.appendEventOnce(pixel(0), 2000);
+    const d = mif.appendEventOnce(pixel(0, null), 2000);
+    assert.equal(c.repeated || d.repeated, false);
+    assert.equal(d.id, c.id + 1);
+    // The id is not part of what the rest of the code reads
+    assert.deepEqual(Object.keys(mif.getEventsAfter(0)[0]!).sort(), [
+      'color_id',
+      'id',
+      'position',
+      'timestamp',
+      'user_id',
+    ]);
+  });
+
+  it('lets the database refuse a second event with the same id', () => {
+    const { db } = requestDb();
+    const insert = db.prepare(
+      'INSERT INTO events (user_id, color_id, position, timestamp, request_id) VALUES (0, 0, 0, 1, ?)'
+    );
+    insert.run(ID);
+    assert.throws(() => insert.run(ID), /UNIQUE constraint/);
+    insert.run(null);
+    insert.run(null);
+    assert.throws(() => insert.run(''), /CHECK constraint/);
+    assert.throws(() => insert.run('x'.repeat(65)), /CHECK constraint/);
+    const plan = db
+      .prepare('EXPLAIN QUERY PLAN SELECT id FROM events WHERE user_id = ? AND request_id = ?')
+      .all(0, ID) as { detail: string }[];
+    assert.match(plan.map((row) => row.detail).join(' '), /events_user_request_id/);
+  });
+
+  it('recognises a repeat after a restart', () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 't.db');
+    const before = requestDb(file);
+    const first = before.mif.appendEvent(pixel(0, ID), 1000);
+    before.db.close();
+
+    const after = requestDb(file);
+    assert.deepEqual(after.mif.appendEventOnce(pixel(0, ID), 2000, 60_000), {
+      id: first,
+      timestamp: 1000,
+      repeated: true,
+    });
+    after.db.close();
+    fs.rmSync(dir, { recursive: true });
   });
 });

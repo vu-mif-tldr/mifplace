@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import express, { Router, type Response } from 'express';
+import { Router, type Response } from 'express';
 import {
   WaitlistSignupRequestSchema,
   WaitlistTokenRequestSchema,
@@ -8,6 +8,7 @@ import {
 } from '@mifplace/shared';
 import { EmailBudget, type HourlyQuota } from './email-budget.js';
 import type { Mailer } from './mailer.js';
+import { FORM_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { limiter, perHour, type RateLimits } from './rate-limits.js';
 
 // The waitlist on vu.place before launch: POST /api/waitlist (see docs/api.md).
@@ -109,11 +110,12 @@ export function createWaitlistRouter(
   const budget = new EmailBudget(emailIntervalMs, emailsPerAddressPerDay, quota ?? emailsPerHour);
 
   const signupLimiter = perHour(
+    'RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR',
     limits.waitlistSignupsPerHour,
     'Too many signups from your network, please try later.'
   );
   // Each limiter goes before the body is parsed
-  const json = express.json();
+  const json = jsonBody(FORM_BODY_LIMIT);
 
   // 202 for a new, a pending and an already confirmed address alike: the form must not tell
   // who is on the list. Only a bad address (400) and a used-up mail quota (503) differ.
@@ -163,7 +165,7 @@ export function createWaitlistRouter(
 
   router.post(
     '/confirm',
-    limiter(limits.waitlistConfirmPerMinute),
+    limiter('RATE_LIMIT_WAITLIST_CONFIRM_PER_MINUTE', limits.waitlistConfirmPerMinute),
     json,
     (req, res: Response<WaitlistResponse | ErrorResponse>) => {
       const body = WaitlistTokenRequestSchema.safeParse(req.body);
@@ -189,7 +191,7 @@ export function createWaitlistRouter(
   // Always 200 for a well-formed token: removing an address that is not there is not an error.
   router.post(
     '/unsubscribe',
-    limiter(limits.waitlistUnsubscribePerMinute),
+    limiter('RATE_LIMIT_WAITLIST_UNSUBSCRIBE_PER_MINUTE', limits.waitlistUnsubscribePerMinute),
     json,
     (req, res: Response<WaitlistResponse | ErrorResponse>) => {
       const body = WaitlistTokenRequestSchema.safeParse(req.body);

@@ -18,16 +18,39 @@ export function loadCanvas(mifDb: MifDb, size: CanvasSize): CanvasStore {
 // throws, memory is not changed and still matches the log. There is no rollback the other
 // way: the log is append-only, and apply cannot fail for a position already on the canvas;
 // if it ever did, memory would be rebuilt from the log at the next start.
+// With a cooldown (milliseconds) a pixel of a user still cooling down throws CooldownError
+// from the database, before anything is written or applied.
+// A repeated request id (MP-71) writes nothing: the event of the first request comes back
+// with repeated = true and memory is left alone, it has that event already.
 export function placePixel(
   mifDb: MifDb,
   canvas: CanvasStore,
   event: NewEvent,
-  now: number = Date.now()
-): CanvasEvent {
-  const id = mifDb.appendEvent(event, now);
-  const placed = toCanvasEvent({ ...event, id, timestamp: now });
-  canvas.apply(placed);
-  return placed;
+  now: number = Date.now(),
+  cooldownMs: number = 0
+): { event: CanvasEvent; repeated: boolean } {
+  const { id, timestamp, repeated } = mifDb.appendEventOnce(event, now, cooldownMs);
+  const placed = toCanvasEvent({ ...event, id, timestamp });
+  if (!repeated) canvas.apply(placed);
+  return { event: placed, repeated };
+}
+
+// POST /api/pixels saves a pixel with this (AppConfig.appendEvent): the log, memory and the
+// live stream get the same event with the same timestamp, in one synchronous step, so nothing
+// can read memory or connect between the three. A pixel within the cooldown throws
+// (CooldownError) before any of them changes. A repeat of a placed request (same request id,
+// MP-71) changes none of them and is not sent again: the pages have that pixel already.
+export function pixelPlacer(
+  mifDb: MifDb,
+  canvas: CanvasStore,
+  publish: (event: CanvasEvent) => void,
+  now: () => number = Date.now
+): (event: NewEvent, cooldownMs: number) => number {
+  return (event, cooldownMs) => {
+    const placed = placePixel(mifDb, canvas, event, now(), cooldownMs);
+    if (!placed.repeated) publish(placed.event);
+    return placed.event.eventId;
+  };
 }
 
 function toCanvasEvent(row: EventRow): CanvasEvent {

@@ -14,7 +14,7 @@ import {
 // and sends by itself, so nothing about it is stored here.
 
 // Why a request failed: the code of the server, or one of ours when the server gave none.
-// 'rate_limited' is the per-IP limit (429 without a code), 'network' means no answer at all.
+// 'rate_limited' is a per-IP or per-user limit (429 without a code), 'network' means no answer at all.
 export type AuthFailure = AuthErrorCode | 'rate_limited' | 'network';
 
 export type AuthResult<T = undefined> = { ok: true; value: T } | { ok: false; code: AuthFailure };

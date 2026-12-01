@@ -17,6 +17,22 @@ describe('texts', () => {
     expect(texts.place(4, 7)).toBe('Dėti pikselį į (4, 7)');
     expect(texts.coordinates(4, 7)).toBe('4, 7');
   });
+
+  it('says how long the cooldown still runs, rounded up to a second', () => {
+    expect(texts.cooldown(44_001)).toBe('Kitą pikselį galėsi padėti po 45 s.');
+    expect(texts.cooldown(1)).toContain('po 1 s.');
+    expect(texts.cooldown(120_000)).toContain('po 2 min.');
+    expect(texts.cooldown(65_000)).toContain('po 1 min. 5 s.');
+  });
+
+  it('counts down to the next pixel as a clock, rounded up to a second', () => {
+    expect(texts.nextPixelIn(44_001)).toBe('Kitas pikselis po 0:45');
+    expect(texts.nextPixelIn(60_000)).toBe('Kitas pikselis po 1:00');
+    expect(texts.nextPixelIn(65_000)).toBe('Kitas pikselis po 1:05');
+    expect(texts.nextPixelIn(3_600_000)).toBe('Kitas pikselis po 1:00:00');
+    expect(texts.nextPixelIn(3_661_000)).toBe('Kitas pikselis po 1:01:01');
+    expect(texts.waitHint('Žydra', 4, 7)).toContain('Žydra į (4, 7)');
+  });
 });
 
 describe('authTexts', () => {
