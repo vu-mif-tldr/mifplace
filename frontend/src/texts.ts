@@ -1,12 +1,23 @@
 // Every text of the canvas page in one place, so the Lithuanian can be proofread and the
 // English version (NFR-14) added next to it later.
 
+// A wait in whole seconds, rounded up: "45 s", "2 min.", "1 min. 5 s"
+function wait(ms: number): string {
+  const total = Math.max(1, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  if (minutes === 0) return `${seconds} s`;
+  return seconds === 0 ? `${minutes} min.` : `${minutes} min. ${seconds} s`;
+}
+
 export const texts = {
   loading: 'Kraunama drobė…',
   loadFailed: 'Nepavyko užkrauti drobės',
   loadFailedHint: 'Patikrink interneto ryšį ir bandyk dar kartą.',
   retry: 'Bandyti dar kartą',
   placeFailed: 'Pikselio padėti nepavyko. Bandyk dar kartą.',
+  // The server's cooldown (FR-8); the countdown itself is MP-41
+  cooldown: (ms: number) => `Kitą pikselį galėsi padėti po ${wait(ms)}.`,
   live: 'Gyvai',
   connecting: 'Jungiamasi…',
   reconnecting: 'Ryšys nutrūko, jungiamasi iš naujo…',

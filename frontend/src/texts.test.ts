@@ -17,6 +17,13 @@ describe('texts', () => {
     expect(texts.place(4, 7)).toBe('Dėti pikselį į (4, 7)');
     expect(texts.coordinates(4, 7)).toBe('4, 7');
   });
+
+  it('says how long the cooldown still runs, rounded up to a second', () => {
+    expect(texts.cooldown(44_001)).toBe('Kitą pikselį galėsi padėti po 45 s.');
+    expect(texts.cooldown(1)).toContain('po 1 s.');
+    expect(texts.cooldown(120_000)).toContain('po 2 min.');
+    expect(texts.cooldown(65_000)).toContain('po 1 min. 5 s.');
+  });
 });
 
 describe('authTexts', () => {
