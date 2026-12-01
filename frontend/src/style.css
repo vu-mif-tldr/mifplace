@@ -1,6 +1,6 @@
 /* Page-wide settings: colours, the fonts and base styles. Each component keeps its own styles.
-   App.vue sets --glow (the light, the colour the user holds) and --progress (how full the
-   progress bar is) for everything inside it. */
+   CanvasPage.vue sets --glow (the light, the colour the user holds) and --energy (how busy the
+   canvas is) for everything inside it. */
 
 /* Registered so the light fades from one colour to the next instead of jumping */
 @property --glow {

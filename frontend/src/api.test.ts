@@ -3,6 +3,7 @@ import {
   SignedOutError,
   getCanvas,
   getCanvasSize,
+  getCooldown,
   getPalette,
   placePixel,
 } from './api';
@@ -120,6 +121,37 @@ describe('api', () => {
       fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => body });
 
       await expect(getCanvas()).rejects.toThrow('The canvas from the server is invalid');
+    });
+  });
+
+  describe('getCooldown', () => {
+    it('returns the cooldown state from GET /api/cooldown', async () => {
+      const state = { cooldownMs: 60_000, nextPlacementAt: 1760000060000, retryAfterMs: 44_500 };
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, ...state }),
+      });
+
+      await expect(getCooldown()).resolves.toEqual(state);
+      expect(fetchMock).toHaveBeenCalledWith('/api/cooldown');
+    });
+
+    it('throws SignedOutError without a session and an Error on other failures', async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 401 });
+      await expect(getCooldown()).rejects.toBeInstanceOf(SignedOutError);
+      fetchMock.mockResolvedValue({ ok: false, status: 500 });
+      await expect(getCooldown()).rejects.not.toBeInstanceOf(SignedOutError);
+    });
+
+    it('rejects a state without the wait', async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, cooldownMs: 60_000, nextPlacementAt: null }),
+      });
+
+      await expect(getCooldown()).rejects.toThrow('The cooldown from the server is invalid');
     });
   });
 

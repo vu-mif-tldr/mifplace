@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   fromPosition,
   toPosition,
@@ -13,6 +13,7 @@ import {
   SignedOutError,
   getCanvas,
   getCanvasSize,
+  getCooldown,
   getPalette,
   placePixel,
 } from './api';
@@ -23,6 +24,7 @@ import { connectLive, type LiveConnection, type LivePixel, type LiveState } from
 import { colorName, texts } from './texts';
 import { useActivity } from './useActivity';
 import { useBlooms } from './useBlooms';
+import { useCooldown } from './useCooldown';
 import { useTopLights } from './useTopLights';
 import { clickAction, type Cell } from './view';
 import ActivityTicker from './components/ActivityTicker.vue';
@@ -88,9 +90,36 @@ const pixelError = ref('');
 const placing = ref(false);
 const ready = computed(() => !loading.value && !loadError.value);
 
-// Share of the cooldown that has passed, 0 to 100, or null when there is none. The server
-// has no cooldown yet (FR-8, MP-40/41), so the ring is always full.
-const cooldownProgress = ref<number | null>(null);
+// The countdown to the next pixel (FR-10). Selecting cells and looking around still work
+// while it runs; only placing waits. It is read from the server when the page opens (so a
+// reload keeps it), after every pixel, when the tab comes back and after a reconnect.
+const cooldown = useCooldown();
+
+// Said to screen readers when the countdown starts and ends, not every second
+const cooldownAnnouncement = ref('');
+watch(cooldown.waiting, (waiting) => {
+  cooldownAnnouncement.value = waiting
+    ? texts.cooldown(cooldown.remainingMs.value)
+    : texts.cooldownOver;
+});
+
+// Asks the server how long is left. Without an answer the countdown stays as it was: the
+// server checks every pixel anyway.
+async function refreshCooldown() {
+  try {
+    await cooldown.refresh(getCooldown);
+  } catch (error) {
+    if (sessionGone(error)) return;
+    console.error(error);
+  }
+}
+
+// Timers sleep in a background tab: when it comes back, work the time out again and ask
+function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return;
+  cooldown.sync();
+  void refreshCooldown();
+}
 
 // Flashes where other people's pixels have just arrived (MP-117)
 const { blooms, add: addBlooms } = useBlooms();
@@ -110,10 +139,12 @@ const liveState = ref<LiveState | null>(null);
 const online = ref<number | null>(null);
 
 // Get the palette, the canvas size (only the first time) and the pixels from the server
-// (all at once), draw the canvas and follow the live updates from its checkpoint
+// (all at once), draw the canvas and follow the live updates from its checkpoint. The
+// cooldown comes alongside, apart: the canvas shows without it.
 async function loadCanvas() {
   loading.value = true;
   loadError.value = false;
+  void refreshCooldown();
   try {
     const [colors, size, state] = await Promise.all([
       getPalette(),
@@ -157,7 +188,11 @@ function showSnapshot(size: CanvasSize, state: CanvasState) {
     {
       onPixels: paintLivePixels,
       onReset: reloadSnapshot,
-      onState: (state) => (liveState.value = state),
+      onState: (state) => {
+        // Back after a break (asleep, offline): the cooldown may have changed meanwhile
+        if (state === 'connected' && liveState.value === 'reconnecting') void refreshCooldown();
+        liveState.value = state;
+      },
       onOnline: (count) => (online.value = count),
       onRefused: () => void checkSession(),
     }
@@ -188,7 +223,8 @@ function paintLivePixels(pixels: LivePixel[]) {
   ticker.value?.announce(arrived);
 }
 
-// A click picks the cell; a second click on the picked cell places the pixel
+// A click picks the cell; a second click on the picked cell places the pixel (not while the
+// cooldown runs: place() waits, the cell stays picked)
 function onPick(cell: Cell) {
   if (clickAction(selectedCell.value, cell) === 'place') {
     void place();
@@ -198,12 +234,13 @@ function onPick(cell: Cell) {
   }
 }
 
-// Send the pixel to the server, draw it only if the server accepts it
+// Send the pixel to the server, draw it only if the server accepts it. Nothing while the
+// cooldown runs; the server would refuse it anyway.
 async function place() {
   const size = canvasSize.value;
   const cell = selectedCell.value;
   const color = selectedColor.value;
-  if (!size || !cell || !color || placing.value) return;
+  if (!size || !cell || !color || placing.value || cooldown.waiting.value) return;
 
   placing.value = true;
   try {
@@ -213,11 +250,17 @@ async function place() {
     canvasView.value?.paint(cell, color.color);
     // Placed: let go of the cell, unless another one was picked while the request was out
     if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
+    // The cooldown starts: count down from the last known length at once, then take the
+    // exact state from the server
+    cooldown.started();
+    void refreshCooldown();
   } catch (error) {
     if (sessionGone(error)) return;
-    // Not a failure: the server says how long to wait
+    // Not a failure: a pixel from another tab started the cooldown. The button counts down.
     if (error instanceof CooldownError) {
-      pixelError.value = texts.cooldown(error.retryAfterMs);
+      pixelError.value = '';
+      cooldown.refused(error.retryAfterMs);
+      void refreshCooldown();
       return;
     }
     console.error(error);
@@ -243,17 +286,21 @@ function letGo() {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   void loadCanvas();
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   live?.close();
 });
 
 const hint = computed(() => {
   const cell = selectedCell.value;
   if (!cell || !selectedColor.value) return texts.pickCell;
-  return texts.confirmHint(colorName(selectedColor.value.color), cell.x, cell.y);
+  const name = colorName(selectedColor.value.color);
+  if (cooldown.waiting.value) return texts.waitHint(name, cell.x, cell.y);
+  return texts.confirmHint(name, cell.x, cell.y);
 });
 // The longest hint, so the bar under the canvas keeps its height (PaletteDock): the longest
 // colour name and the widest coordinates, 8 in every digit
@@ -262,12 +309,16 @@ const longestHint = computed(() => {
   const name = names.reduce((a, b) => (b.length > a.length ? b : a), '');
   const widest = (n: number) => Number(String(Math.max(0, n - 1)).replace(/\d/g, '8'));
   const size = canvasSize.value ?? { width: 0, height: 0 };
-  const confirm = texts.confirmHint(name, widest(size.width), widest(size.height));
-  return confirm.length > texts.pickCell.length ? confirm : texts.pickCell;
+  const [x, y] = [widest(size.width), widest(size.height)];
+  const hints = [texts.pickCell, texts.confirmHint(name, x, y), texts.waitHint(name, x, y)];
+  return hints.reduce((a, b) => (b.length > a.length ? b : a));
 });
-const placeLabel = computed(() =>
-  selectedCell.value ? texts.place(selectedCell.value.x, selectedCell.value.y) : texts.placeNothing
-);
+// While the cooldown runs the button counts down; else it says where the pixel goes
+const placeLabel = computed(() => {
+  if (cooldown.waiting.value) return texts.nextPixelIn(cooldown.remainingMs.value);
+  const cell = selectedCell.value;
+  return cell ? texts.place(cell.x, cell.y) : texts.placeNothing;
+});
 </script>
 
 <template>
@@ -275,7 +326,6 @@ const placeLabel = computed(() =>
     class="page"
     :style="{
       '--glow': glowColor(selectedColor?.color),
-      '--progress': `${cooldownProgress ?? 100}%`,
       '--energy': activity.energy,
     }"
   >
@@ -311,7 +361,9 @@ const placeLabel = computed(() =>
       :longest-hint="longestHint"
       :error="pixelError"
       :place-label="placeLabel"
-      :can-place="selectedCell !== null && !placing"
+      :can-place="selectedCell !== null && !placing && !cooldown.waiting.value"
+      :cooldown="cooldown.run.value"
+      :announcement="cooldownAnnouncement"
       @select="selectedColor = $event"
       @place="place"
     />
