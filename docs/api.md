@@ -34,6 +34,14 @@ The routes that need a session (see "Sessions" below) also count together, befor
 
 The `401` is answered before the per-IP limit of the route is counted. The page shows the sign-in screens when it gets one. `POST /api/pixels` stores the pixel with the user of the session (FR-19).
 
+**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/waitlist/*`, `/api/auth/*`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/auth/*` and `/api/admin/*` add the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
+
+| Status | `error`                  | Case                                                 |
+| ------ | ------------------------ | ---------------------------------------------------- |
+| `400`  | `Malformed JSON body`    | `Content-Type: application/json`, but not valid JSON |
+| `413`  | `Request body too large` | The body is larger than 100 kB (`express.json()`)    |
+| `415`  | `Unsupported charset`    | A `charset` in `Content-Type` that is not `utf-*`    |
+
 ### `GET /api/palette`
 
 The frontend requests the palette **once during initial page load**. It keeps the palette locally and does not fetch it again for ordinary pixel updates. A page reload or an explicit full reinitialization may fetch it again.
@@ -126,6 +134,8 @@ The backend validates that `pos` is an integer in `0 <= pos < width * height`, a
 | Status | Case                                             | JSON response                                                                             |
 | ------ | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `400`  | Malformed body, a field missing or of wrong type | `{"success":false,"error":"colorIndex: Invalid input: expected number, received string"}` |
+| `400`  | Body is not valid JSON                           | `{"success":false,"error":"Malformed JSON body"}`                                         |
+| `413`  | Body larger than 100 kB                          | `{"success":false,"error":"Request body too large"}`                                      |
 | `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`           |
 | `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                        |
 | `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                               |
@@ -200,6 +210,8 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 | Status | `code`                | Case                                                                  |
 | ------ | --------------------- | --------------------------------------------------------------------- |
 | `400`  | `invalid_request`     | The body does not match the schema (schema message in `error`)        |
+| `400`  | `invalid_request`     | The body is not valid JSON (`Malformed JSON body`)                    |
+| `413`  | `invalid_request`     | The body is larger than 100 kB (`Request body too large`)             |
 | `400`  | `email_not_allowed`   | `register`: domain not allowed, or an address with `+`                |
 | `401`  | `invalid_credentials` | `login`: unknown address or wrong password                            |
 | `401`  | `unauthenticated`     | `me`, `password/change`: no session, or it expired                    |

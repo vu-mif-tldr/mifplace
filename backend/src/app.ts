@@ -17,6 +17,7 @@ import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { createAuthRouter, type AuthOptions } from './auth/router.js';
 import { createSessions } from './auth/sessions.js';
 import { createWaitlistRouter, type WaitlistOptions } from './waitlist.js';
+import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
 import { DEFAULT_RATE_LIMITS, limiter, type RateLimits } from './rate-limits.js';
 
@@ -97,7 +98,13 @@ export function createApp({
 
   if (auth) {
     const sessions = auth.sessions ?? createSessions(auth);
-    app.use('/api/auth', createAuthRouter({ ...auth, sessions }, limits));
+    // Their errors carry a code (docs/api.md), so a body that is not JSON is invalid_request
+    // here; the handler at the end answers for the other routes.
+    app.use(
+      '/api/auth',
+      createAuthRouter({ ...auth, sessions }, limits),
+      apiErrors({ codes: true })
+    );
     // Closed by default: everything under /api from here on needs a session, so a route
     // added below is protected without saying so. A request that changes something must
     // also come from our own page. The limiter goes first: without it a request without a
@@ -116,7 +123,8 @@ export function createApp({
       createAdminRouter(
         { store: auth.store, onSessionsEnded: auth.onSessionsEnded, now: auth.now },
         limits
-      )
+      ),
+      apiErrors({ codes: true })
     );
   }
 
@@ -237,6 +245,12 @@ export function createApp({
   app.use((_req, res) => {
     res.status(404).sendFile(path.join(STATIC_PATH, '404.html'));
   });
+
+  // Last: an error of any route above (a body that is not JSON, one above the size limit of
+  // express.json(), a throw in a handler) gets the API error body, never Express's HTML page
+  // with the stack trace. Requests without an error skip it, so the 404 page above still
+  // answers them.
+  app.use(apiErrors());
 
   return app;
 }

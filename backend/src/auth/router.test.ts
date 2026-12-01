@@ -94,7 +94,8 @@ async function start(
   const base = `http://127.0.0.1:${port}/api/auth`;
 
   async function answer(res: Response): Promise<Answer> {
-    // A body that is not JSON fails in express.json(), which answers with an HTML page
+    // Every answer of these routes is JSON (errors.ts); this keeps a test that gets something
+    // else from failing on parsing instead of on its assertion
     const json = res.headers.get('content-type')?.includes('json');
     const body = json ? ((await res.json()) as Json) : { success: false };
     const cookie = res.headers.getSetCookie()[0]?.split(';')[0];
