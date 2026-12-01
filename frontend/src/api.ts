@@ -1,6 +1,7 @@
 import {
   CanvasSizeSchema,
   CanvasStateSchema,
+  CooldownErrorResponseSchema,
   PaletteSchema,
   zodErrorMessage,
   type CanvasSize,
@@ -17,6 +18,14 @@ import {
 export class SignedOutError extends Error {
   constructor() {
     super('Not signed in');
+  }
+}
+
+// The server refused the pixel because the user placed one less than the cooldown ago (FR-8).
+// retryAfterMs is how long is left from the moment of the answer.
+export class CooldownError extends Error {
+  constructor(readonly retryAfterMs: number) {
+    super(`Cooldown: ${retryAfterMs} ms left`);
   }
 }
 
@@ -66,5 +75,11 @@ export async function placePixel(pos: number, colorIndex: number) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pos, colorIndex } satisfies PlacePixelRequest),
   });
+  // A 429 is either the cooldown (with its code) or the per-IP or per-user limit (without);
+  // only the first says how long to wait
+  if (response.status === 429) {
+    const body = CooldownErrorResponseSchema.safeParse(await response.json().catch(() => null));
+    if (body.success) throw new CooldownError(body.data.retryAfterMs);
+  }
   check(response, 'Could not place the pixel');
 }

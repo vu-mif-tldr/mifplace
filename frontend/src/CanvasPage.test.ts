@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import CanvasPage from './CanvasPage.vue';
-import { SignedOutError, getCanvas, getCanvasSize, getPalette, placePixel } from './api';
+import {
+  CooldownError,
+  SignedOutError,
+  getCanvas,
+  getCanvasSize,
+  getPalette,
+  placePixel,
+} from './api';
 import { getSession } from './auth';
 import { connectLive, type LiveHandlers } from './live';
 import { NEUTRAL_GLOW } from './glow';
@@ -16,7 +23,7 @@ import TopLights from './components/TopLights.vue';
 
 // The page against a fake server: the API calls and the live connection are mocked
 vi.mock('./api', async (original) => ({
-  // The real SignedOutError: the page tells it apart with instanceof
+  // The real SignedOutError and CooldownError: the page tells them apart with instanceof
   ...(await original<typeof import('./api')>()),
   getPalette: vi.fn(),
   getCanvasSize: vi.fn(),
@@ -217,6 +224,17 @@ describe('CanvasPage', () => {
     await flushPromises();
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.placeFailed);
     // Not placed: the cell stays picked, to try again
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says how long to wait when the cooldown runs', async () => {
+    vi.mocked(placePixel).mockRejectedValueOnce(new CooldownError(30_000));
+    const wrapper = await page();
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 0, 0);
+    await flushPromises();
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.cooldown(30_000));
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
     wrapper.unmount();
   });

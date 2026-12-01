@@ -31,6 +31,8 @@ export type RateLimits = {
   // and counts every request, also those the cooldown refuses. So it stays well above what
   // the cooldown allows, and a person clicking quickly never meets it.
   pixelsPerUserPerMinute: number;
+  // GET /api/cooldown: a page asks it when it opens
+  cooldownPerMinute: number;
   // POST /api/waitlist. Campus Wi-Fi and dorms share addresses, so it is generous: the email
   // limits of the waitlist are what protects the mail quota.
   waitlistSignupsPerHour: number;
@@ -64,6 +66,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   canvasPerMinute: 20,
   pixelsPerMinute: 300,
   pixelsPerUserPerMinute: 60,
+  cooldownPerMinute: 120,
   waitlistSignupsPerHour: 30,
   waitlistConfirmPerMinute: 120,
   waitlistUnsubscribePerMinute: 120,
@@ -94,6 +97,7 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
       'RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE',
       d.pixelsPerUserPerMinute
     ),
+    cooldownPerMinute: positiveInt(env, 'RATE_LIMIT_COOLDOWN_PER_MINUTE', d.cooldownPerMinute),
     waitlistSignupsPerHour: positiveInt(
       env,
       'RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR',

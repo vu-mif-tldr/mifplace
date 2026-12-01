@@ -130,6 +130,28 @@ export const AdminUserResponseSchema = z.object({
 });
 export type AdminUserResponse = z.infer<typeof AdminUserResponseSchema>;
 
+// The longest cooldown an administrator can set: a day. Longer is a typo, not a setting.
+export const MAX_PIXEL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+// Body of POST /api/admin/cooldown: the new cooldown in milliseconds, 0 turns it off; null goes
+// back to the server's setting (PIXEL_COOLDOWN_SECONDS)
+export const SetCooldownRequestSchema = z.object({
+  cooldownMs: z.int().min(0).max(MAX_PIXEL_COOLDOWN_MS).nullable(),
+});
+export type SetCooldownRequest = z.infer<typeof SetCooldownRequestSchema>;
+
+// 200 response of GET and POST /api/admin/cooldown
+export const AdminCooldownResponseSchema = z.object({
+  success: z.literal(true),
+  // The cooldown in force for everybody but the administrators, in milliseconds
+  cooldownMs: z.int().nonnegative(),
+  // The server's setting (PIXEL_COOLDOWN_SECONDS), in force while no administrator has set one
+  defaultCooldownMs: z.int().nonnegative(),
+  // Whether cooldownMs is an administrator's value
+  setByAdmin: z.boolean(),
+});
+export type AdminCooldownResponse = z.infer<typeof AdminCooldownResponseSchema>;
+
 // The signed-in user, as the page sees it
 export const AuthUserSchema = z.object({
   email: z.string(),

@@ -3,20 +3,24 @@ import type { AdminUserRow } from '@mifplace/db';
 import {
   AdminUsersQuerySchema,
   BlockUserRequestSchema,
+  SetCooldownRequestSchema,
   zodErrorMessage,
+  type AdminCooldownResponse,
   type AdminUser,
   type AdminUserResponse,
   type AdminUsersResponse,
   type AuthErrorCode,
   type AuthErrorResponse,
 } from '@mifplace/shared';
+import type { PixelCooldown } from '../cooldown.js';
 import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
 import { limiter, type RateLimits } from '../rate-limits.js';
 import { sessionUser } from './guard.js';
 import type { SessionsEnded } from './sessions.js';
 
-// What administrators can do to accounts: /api/admin (docs/api.md, "Administrators").
-// There are no admin screens yet; the routes are the whole feature (FR-13).
+// What administrators can do to accounts and to the cooldown: /api/admin (docs/api.md,
+// "Administrators"). There are no admin screens yet; the routes are the whole feature (FR-13,
+// FR-16).
 
 // How many accounts a search returns at most
 const SEARCH_LIMIT = 20;
@@ -32,12 +36,16 @@ export interface AdminStore {
 
 export interface AdminOptions {
   store: AdminStore;
+  // The cooldown between pixels, whose length an administrator changes (FR-16)
+  cooldown: PixelCooldown;
   // Told when sessions end, so open live connections can be closed
   onSessionsEnded?: (ended: SessionsEnded) => void;
   now?: () => number;
 }
 
-type AdminResponse = Response<AdminUserResponse | AdminUsersResponse | AuthErrorResponse>;
+type AdminResponse = Response<
+  AdminUserResponse | AdminUsersResponse | AdminCooldownResponse | AuthErrorResponse
+>;
 
 function fail(res: AdminResponse, status: number, code: AuthErrorCode, error: string) {
   return res.status(status).json({ success: false, code, error });
@@ -68,7 +76,7 @@ export function requireAdmin(): RequestHandler {
 }
 
 export function createAdminRouter(
-  { store, onSessionsEnded, now = Date.now }: AdminOptions,
+  { store, cooldown, onSessionsEnded, now = Date.now }: AdminOptions,
   limits: Pick<RateLimits, 'adminPerMinute'>
 ): Router {
   const router = Router();
@@ -140,6 +148,30 @@ export function createAdminRouter(
     onSessionsEnded?.({ userId: account.id });
     console.log(`Admin ${admin.id} ended ${ended} sessions of user ${account.id}`);
     return res.json({ success: true, user: publicAccount({ ...account, sessions: 0 }) });
+  });
+
+  const cooldownAnswer = (): AdminCooldownResponse => ({
+    success: true,
+    cooldownMs: cooldown.lengthMs(),
+    defaultCooldownMs: cooldown.defaultMs,
+    setByAdmin: cooldown.setByAdmin(),
+  });
+
+  // The cooldown between two pixels, for everybody but the administrators.
+  router.get('/cooldown', (_req, res: AdminResponse) => res.json(cooldownAnswer()));
+
+  // Changes it while the server runs (FR-16); the very next pixel is checked against it. The
+  // value is stored, so it outlives a restart; null goes back to PIXEL_COOLDOWN_SECONDS.
+  router.post('/cooldown', (req, res: AdminResponse) => {
+    const body = SetCooldownRequestSchema.safeParse(req.body);
+    if (!body.success) return fail(res, 400, 'invalid_request', zodErrorMessage(body.error));
+    const admin = sessionUser(res)!;
+    const { cooldownMs } = body.data;
+    cooldown.set(admin.id, cooldownMs, now());
+    console.log(
+      `Admin ${admin.id} set the pixel cooldown to ${cooldownMs === null ? `the default (${cooldown.defaultMs} ms)` : `${cooldownMs} ms`}`
+    );
+    return res.json(cooldownAnswer());
   });
 
   return router;

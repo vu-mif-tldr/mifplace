@@ -44,7 +44,7 @@ async function start(config: Partial<AppConfig> = {}) {
 
 // Accounts without a database: every request has the session of USER
 const accounts = (): AuthOptions => ({
-  store: {} as AuthOptions['store'],
+  store: { getPixelCooldownMs: () => null } as unknown as AuthOptions['store'],
   mailer: new ConsoleMailer(() => {}),
   publicUrl: 'http://localhost:3000/',
   emailDomains: ['vu.lt'],

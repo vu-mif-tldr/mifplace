@@ -104,7 +104,10 @@ async function startWithAccounts(rateLimits: Partial<RateLimits>): Promise<strin
   return start(rateLimits, {
     trustProxy: 'loopback',
     auth: {
-      store: {} as NonNullable<AppConfig['auth']>['store'],
+      // No cooldown set by an administrator; the stub appendEvent above never refuses a pixel
+      store: { getPixelCooldownMs: () => null } as unknown as NonNullable<
+        AppConfig['auth']
+      >['store'],
       mailer: new ConsoleMailer(() => {}),
       publicUrl: 'http://localhost:3000',
       emailDomains: ['vu.lt'],
@@ -224,6 +227,7 @@ describe('rateLimitsFromEnv', () => {
         RATE_LIMIT_SESSION_PER_MINUTE: '14',
         RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE: '15',
         RATE_LIMIT_SESSION_PER_USER_PER_MINUTE: '16',
+        RATE_LIMIT_COOLDOWN_PER_MINUTE: '17',
       })
     ).toEqual({
       palettePerMinute: 1,
@@ -242,6 +246,7 @@ describe('rateLimitsFromEnv', () => {
       sessionPerMinute: 14,
       pixelsPerUserPerMinute: 15,
       sessionPerUserPerMinute: 16,
+      cooldownPerMinute: 17,
     });
   });
 

@@ -7,15 +7,18 @@ import {
   zodErrorMessage,
   type CanvasSize,
   type CanvasState,
+  type CooldownErrorResponse,
+  type CooldownResponse,
   type ErrorResponse,
   type PaletteColor,
   type PlacePixelResponse,
 } from '@mifplace/shared';
-import type { NewEvent } from '@mifplace/db';
+import { CooldownError, type NewEvent } from '@mifplace/db';
 import { createAdminRouter, requireAdmin } from './auth/admin.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { createAuthRouter, type AuthOptions } from './auth/router.js';
 import { createSessions } from './auth/sessions.js';
+import { PixelCooldown, cooldownState } from './cooldown.js';
 import { createWaitlistRouter, type WaitlistOptions } from './waitlist.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
@@ -34,8 +37,10 @@ export interface AppConfig {
   commit?: string;
   // Throws if the database is not reachable. Injected so the app can be built without a database.
   checkDbHealth: () => void;
-  // Saves a new pixel, sends it to the open pages and returns its event id
-  appendEvent: (event: NewEvent) => number;
+  // Saves a new pixel, sends it to the open pages and returns its event id. With a cooldown
+  // (milliseconds) it throws CooldownError instead when the user placed a pixel less than that
+  // ago: the check and the insert are one transaction (MifDb.appendEvent).
+  appendEvent: (event: NewEvent, cooldownMs: number) => number;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
   // Requests per IP for every endpoint (rate-limits.ts); left out ones keep their defaults.
@@ -51,6 +56,9 @@ export interface AppConfig {
   // out (tests of single routes; the server always passes it), there are no accounts, the
   // routes are open and pixels belong to the system user.
   auth?: AuthOptions;
+  // The cooldown between two pixels of a user in milliseconds (PIXEL_COOLDOWN_SECONDS), until
+  // an administrator sets another. It needs accounts: without auth there is none. Left out, 0.
+  pixelCooldownMs?: number;
 }
 
 // User 0 of the database: it has no address and no password (migration 007). The seed
@@ -81,6 +89,7 @@ export function createApp({
   trustProxy = false,
   waitlist,
   auth,
+  pixelCooldownMs = 0,
 }: AppConfig) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -93,6 +102,10 @@ export function createApp({
   const paletteIds = new Set(palette.map(({ id }) => id));
   // The size does not change while the server runs, so the position check is built once
   const cell = positionSchema(canvasSize);
+
+  const now = auth?.now ?? Date.now;
+  // One person, one pixel per cooldown (FR-8). Counted per account, so only with accounts.
+  const cooldown = auth && new PixelCooldown(auth.store, pixelCooldownMs);
 
   // The public part of the API: the waitlist and the accounts.
   if (waitlist) app.use('/api/waitlist', createWaitlistRouter(waitlist, limits));
@@ -124,7 +137,12 @@ export function createApp({
       '/api/admin',
       requireAdmin(),
       createAdminRouter(
-        { store: auth.store, onSessionsEnded: auth.onSessionsEnded, now: auth.now },
+        {
+          store: auth.store,
+          cooldown: cooldown!,
+          onSessionsEnded: auth.onSessionsEnded,
+          now: auth.now,
+        },
         limits
       ),
       apiErrors({ codes: true })
@@ -195,6 +213,19 @@ export function createApp({
     }
   });
 
+  // The cooldown of the signed-in user, for a page that has just opened: placing tells the
+  // rest. Behind the session check like every route here.
+  if (cooldown) {
+    app.get(
+      '/api/cooldown',
+      limiter('RATE_LIMIT_COOLDOWN_PER_MINUTE', limits.cooldownPerMinute),
+      (_req, res: Response<CooldownResponse>) => {
+        res.set('Cache-Control', 'no-store');
+        res.json({ success: true, ...cooldown.stateOf(sessionUser(res)!, now()) });
+      }
+    );
+  }
+
   const pixelLimiter = limiter(
     'RATE_LIMIT_PIXELS_PER_MINUTE',
     limits.pixelsPerMinute,
@@ -213,7 +244,7 @@ export function createApp({
     pixelLimiter,
     pixelUserLimiter,
     jsonBody(PIXEL_BODY_LIMIT),
-    (req, res: Response<PlacePixelResponse | ErrorResponse>) => {
+    (req, res: Response<PlacePixelResponse | CooldownErrorResponse | ErrorResponse>) => {
       // A missing or non-JSON body leaves req.body undefined, the schema rejects it too
       const body = PlacePixelRequestSchema.safeParse(req.body);
       if (!body.success) {
@@ -229,16 +260,43 @@ export function createApp({
       if (!paletteIds.has(colorIndex)) {
         return res.status(400).json({ success: false, error: 'Color not in palette' });
       }
+      const user = sessionUser(res);
+      // The server is what enforces the cooldown, whatever the page shows (NFR-8): several
+      // tabs or a script calling the API share one account and one log. An administrator
+      // has none (FR-14).
+      const cooldownMs = user && cooldown ? cooldown.forUser(user) : 0;
       try {
-        const eventId = appendEvent({
-          // Without accounts (see AppConfig.auth) nobody is signed in
-          user_id: sessionUser(res)?.id ?? SYSTEM_USER_ID,
-          color_id: colorIndex,
-          position: position.data,
+        const eventId = appendEvent(
+          {
+            // Without accounts (see AppConfig.auth) nobody is signed in
+            user_id: user?.id ?? SYSTEM_USER_ID,
+            color_id: colorIndex,
+            position: position.data,
+          },
+          cooldownMs
+        );
+        // Taken after the insert, so it is never earlier than the time the log has
+        const placedAt = now();
+        return res.status(201).json({
+          success: true,
+          eventId,
+          ...cooldownState(cooldownMs, placedAt + cooldownMs, placedAt),
         });
-
-        return res.status(201).json({ success: true, eventId });
       } catch (error) {
+        if (error instanceof CooldownError) {
+          // At least 1: the database has just said it is not over yet
+          const retryAfterMs = Math.max(1, error.nextPlacementAt - now());
+          const seconds = Math.ceil(retryAfterMs / 1000);
+          res.set('Retry-After', String(seconds));
+          return res.status(429).json({
+            success: false,
+            code: 'cooldown',
+            error: `Wait ${seconds} s before placing another pixel.`,
+            cooldownMs,
+            nextPlacementAt: error.nextPlacementAt,
+            retryAfterMs,
+          });
+        }
         console.error('Insert failed:', error);
         return res.status(500).json({ success: false, error: 'Insert failed' });
       }
@@ -260,7 +318,7 @@ export function createApp({
   });
 
   // Last: an error of any route above (a body that is not JSON, one above the size limit of
-  // express.json(), a throw in a handler) gets the API error body, never Express's HTML page
+  // jsonBody(), a throw in a handler) gets the API error body, never Express's HTML page
   // with the stack trace. Requests without an error skip it, so the 404 page above still
   // answers them.
   app.use(apiErrors());

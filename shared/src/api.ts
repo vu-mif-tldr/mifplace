@@ -49,8 +49,29 @@ export const PlacePixelRequestSchema = z.object({
 });
 export type PlacePixelRequest = z.infer<typeof PlacePixelRequestSchema>;
 
-// 201 response of POST /api/pixels
-export const PlacePixelResponseSchema = z.object({
+// The cooldown of the signed-in user (FR-8, FR-10): how long one waits after a pixel and when
+// the next one is accepted. Every answer about placing carries it: GET /api/cooldown (after a
+// reload), the 201 and the cooldown 429 of POST /api/pixels.
+export const CooldownStateSchema = z.object({
+  // The length of the cooldown for this user now, in milliseconds (for a progress bar). 0: none,
+  // because the user is an administrator (FR-14) or the cooldown is off.
+  cooldownMs: z.int().nonnegative(),
+  // When the next pixel is accepted, Unix milliseconds by the server's clock; null: now
+  nextPlacementAt: z.int().nonnegative().nullable(),
+  // The same as a wait from the moment of the answer, so a client with a wrong clock can count
+  // down too; 0: now
+  retryAfterMs: z.int().nonnegative(),
+});
+export type CooldownState = z.infer<typeof CooldownStateSchema>;
+
+// 200 response of GET /api/cooldown
+export const CooldownResponseSchema = CooldownStateSchema.extend({
+  success: z.literal(true),
+});
+export type CooldownResponse = z.infer<typeof CooldownResponseSchema>;
+
+// 201 response of POST /api/pixels: the event id and the cooldown that starts with it
+export const PlacePixelResponseSchema = CooldownStateSchema.extend({
   success: z.literal(true),
   eventId: z.int(),
 });
@@ -97,6 +118,16 @@ export const ErrorResponseSchema = z.object({
   error: z.string(),
 });
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
+
+// 429 of POST /api/pixels while the user's cooldown runs. The per-IP rate limit answers 429 as
+// well, but without a code: the code tells the two apart.
+export const CooldownErrorResponseSchema = ErrorResponseSchema.extend({
+  code: z.literal('cooldown'),
+  ...CooldownStateSchema.shape,
+  nextPlacementAt: z.int().nonnegative(),
+  retryAfterMs: z.int().positive(),
+});
+export type CooldownErrorResponse = z.infer<typeof CooldownErrorResponseSchema>;
 
 // A failed check as one line for an error response or an MCP tool result,
 // e.g. "x: x must be less than canvas width (128)". Issues are joined with "; ".
