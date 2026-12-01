@@ -90,8 +90,8 @@ export async function placePixel(pos: number, colorIndex: number) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pos, colorIndex } satisfies PlacePixelRequest),
   });
-  // A 429 is either the cooldown (with its code) or the per-IP limit (without); only the
-  // first says how long to wait
+  // A 429 is either the cooldown (with its code) or the per-IP or per-user limit (without);
+  // only the first says how long to wait
   if (response.status === 429) {
     const body = CooldownErrorResponseSchema.safeParse(await response.json().catch(() => null));
     if (body.success) throw new CooldownError(body.data.retryAfterMs);

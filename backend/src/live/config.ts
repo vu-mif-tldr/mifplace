@@ -14,6 +14,9 @@ export function liveOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): LiveSe
     // The number of connected pages goes out at most this often
     onlineMs: positiveInt(env, 'WS_ONLINE_MS', 2000),
     maxConnections: positiveInt(env, 'WS_MAX_CONNECTIONS', 2000),
+    // One user's tabs and devices together; a page that lost its connection may hold a dead
+    // one until the liveness check drops it, so there is room for those too
+    maxConnectionsPerUser: positiveInt(env, 'WS_MAX_CONNECTIONS_PER_USER', 10),
     // A client more events behind than this reloads the snapshot instead of catching up
     maxBacklog: positiveInt(env, 'WS_MAX_BACKLOG', 10000),
     // A client that cannot keep up with this many unsent bytes is dropped (ADR-0003)
