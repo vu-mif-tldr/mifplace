@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 import type { AuthErrorResponse } from '@mifplace/shared';
+import { clientOf, rejections, requestPath } from './rejections.js';
 
 // The last word on an error no route answered itself: the API error body instead of the HTML
 // page of Express, which shows the stack trace with the server's paths.
@@ -28,7 +29,7 @@ export function clientError(err: unknown): { status: number; error: string } | u
 }
 
 // A client error keeps its status (400 for malformed JSON, 413 for a body above the limit of
-// express.json() ...), anything else is logged and answered with 500. codes: also send the
+// its route, request-limits.ts ...), anything else is logged and answered with 500. codes: also send the
 // `code` of the account routes (invalid_request, internal), for the routers whose errors
 // carry one (/api/auth, /api/admin).
 export function apiErrors({ codes = false }: { codes?: boolean } = {}): ErrorRequestHandler {
@@ -37,6 +38,12 @@ export function apiErrors({ codes = false }: { codes?: boolean } = {}): ErrorReq
     if (res.headersSent) return next(err);
     const known = clientError(err);
     if (known) {
+      // A body above the limit of its route: logged like a rate limit (rejections.ts)
+      if (known.status === 413) {
+        const { limit } = err as { limit?: unknown };
+        const name = typeof limit === 'number' ? `body limit ${limit} bytes` : 'body limit';
+        rejections.log(413, req.method, requestPath(req), name, clientOf(req, res));
+      }
       const code = codes ? { code: 'invalid_request' as const } : {};
       return res.status(known.status).json({ success: false, ...code, error: known.error });
     }

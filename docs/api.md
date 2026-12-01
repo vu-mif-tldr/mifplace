@@ -11,7 +11,7 @@
 | `GET /api/palette`                | `RATE_LIMIT_PALETTE_PER_MINUTE`              | 120/min  |
 | `GET /api/canvas/size`            | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE`          | 120/min  |
 | `GET /api/canvas`                 | `RATE_LIMIT_CANVAS_PER_MINUTE`               | 20/min   |
-| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`               | 10/min   |
+| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`               | 300/min  |
 | `GET /api/cooldown`               | `RATE_LIMIT_COOLDOWN_PER_MINUTE`             | 120/min  |
 | `POST /api/waitlist`              | `RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR`        | 30/hour  |
 | `POST /api/waitlist/confirm`      | `RATE_LIMIT_WAITLIST_CONFIRM_PER_MINUTE`     | 120/min  |
@@ -24,7 +24,20 @@
 | Every `/api` route with a session | `RATE_LIMIT_SESSION_PER_MINUTE`              | 600/min  |
 | The page, its files, the 404 page | `RATE_LIMIT_OTHER_PER_MINUTE`                | 120/min  |
 
-The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` instead.
+The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
+
+**Limits per user.** Many students share one address on campus Wi-Fi, and one person can change addresses, so the routes with a session are counted per signed-in user as well, on top of the per-IP limits above. The answer is the same `429`.
+
+| Endpoint                                    | Setting                                  | Default |
+| ------------------------------------------- | ---------------------------------------- | ------- |
+| `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | 60/min  |
+| Every `/api` route with a session, together | `RATE_LIMIT_SESSION_PER_USER_PER_MINUTE` | 600/min |
+
+These only stop a script that floods the API. They are not the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
+
+**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/auth/*`, `/api/waitlist/*` and `/api/admin/*`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
+
+**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `wrong passwords`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
 
 **Sessions.** Every `/api` route needs a session, the cookie a visitor gets by signing in ([Accounts](#accounts-apiauth)). The exceptions are `/api/auth/*` and `/api/waitlist/*`; `GET /health` is public too. A route added later is closed without saying so.
 
@@ -40,7 +53,7 @@ The `401` is answered before the per-IP limit of the route is counted. The page 
 | Status | `error`                  | Case                                                 |
 | ------ | ------------------------ | ---------------------------------------------------- |
 | `400`  | `Malformed JSON body`    | `Content-Type: application/json`, but not valid JSON |
-| `413`  | `Request body too large` | The body is larger than 100 kB (`express.json()`)    |
+| `413`  | `Request body too large` | The body is larger than the route takes (above)      |
 | `415`  | `Unsupported charset`    | A `charset` in `Content-Type` that is not `utf-*`    |
 
 ### `GET /api/palette`
@@ -142,11 +155,11 @@ The backend validates that `pos` is an integer in `0 <= pos < width * height`, a
 | ------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `400`  | Malformed body, a field missing or of wrong type | `{"success":false,"error":"colorIndex: Invalid input: expected number, received string"}`   |
 | `400`  | Body is not valid JSON                           | `{"success":false,"error":"Malformed JSON body"}`                                           |
-| `413`  | Body larger than 100 kB                          | `{"success":false,"error":"Request body too large"}`                                        |
+| `413`  | Body larger than 1 KiB                           | `{"success":false,"error":"Request body too large"}`                                        |
 | `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`             |
 | `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                          |
 | `429`  | The user's cooldown still runs                   | `{"success":false,"code":"cooldown","error":"Wait 45 s before placing another pixel.",...}` |
-| `429`  | Per-IP limit reached (no `code`)                 | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
+| `429`  | Per-IP or per-user limit reached (no `code`)     | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
 | `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                                 |
 
 The body is checked with the request schema from `@mifplace/shared` (`PlacePixelRequestSchema`, then the position check `positionSchema`). A `400` from that check carries the schema's message as one line, `field: message`, several problems joined with `; ` (`zodErrorMessage`). The exact wording comes from the schema and may change with it; clients show it, they do not parse it. `Color not in palette` and `Insert failed` are fixed strings of the backend.
@@ -164,7 +177,7 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 | `nextPlacementAt` | When the next pixel is accepted, Unix ms by the server's clock; `null` when it can be placed now         |
 | `retryAfterMs`    | The same as a wait from the moment of the answer, so a client with a wrong clock can count down; `0` now |
 
-**Rejected:** `429` with the header `Retry-After` (whole seconds, rounded up) and, besides the usual body, `code` `cooldown` and the state. Nothing is stored. The per-IP limit also answers `429`, but without a `code`: the `code` tells them apart.
+**Rejected:** `429` with the header `Retry-After` (whole seconds, rounded up) and, besides the usual body, `code` `cooldown` and the state. Nothing is stored. The per-IP and per-user limits also answer `429`, but without a `code`: the `code` tells them apart.
 
 ```json
 {
@@ -254,7 +267,7 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 | ------ | --------------------- | --------------------------------------------------------------------- |
 | `400`  | `invalid_request`     | The body does not match the schema (schema message in `error`)        |
 | `400`  | `invalid_request`     | The body is not valid JSON (`Malformed JSON body`)                    |
-| `413`  | `invalid_request`     | The body is larger than 100 kB (`Request body too large`)             |
+| `413`  | `invalid_request`     | The body is larger than 4 KiB (`Request body too large`)              |
 | `400`  | `email_not_allowed`   | `register`: domain not allowed, or an address with `+`                |
 | `401`  | `invalid_credentials` | `login`: unknown address or wrong password                            |
 | `401`  | `unauthenticated`     | `me`, `password/change`: no session, or it expired                    |

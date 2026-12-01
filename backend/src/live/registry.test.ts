@@ -53,6 +53,23 @@ describe('ConnectionRegistry', () => {
     expect(registry.size).toBe(2);
   });
 
+  it('counts the connections of one user until they have closed', () => {
+    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const owner = (userId: number) => ({ userId, session: 's' });
+    const sockets = [7, 7, 8].map((userId) => {
+      const socket = new FakeSocket();
+      registry.add(socket as unknown as WebSocket, '127.0.0.1', owner(userId));
+      return socket;
+    });
+    addFakeSocket(registry); // a server without accounts: nobody's
+
+    expect(registry.countOfUser(7)).toBe(2);
+    expect(registry.countOfUser(8)).toBe(1);
+    expect(registry.countOfUser(9)).toBe(0);
+    sockets[0].finishClose(1000);
+    expect(registry.countOfUser(7)).toBe(1);
+  });
+
   it('sends text to one connection', () => {
     const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
 
