@@ -6,9 +6,12 @@
 // The backend is http://localhost:PORT, PORT from the environment, then from .env in the
 // repository root. RATE_LIMIT_PIXELS_PER_MINUTE limits it: 8 a second is 480 a minute.
 // It signs in as the development account (DEV_USER_EMAIL and DEV_USER_PASSWORD in .env, which
-// the backend creates at start), like a browser would.
+// the backend creates at start), like a browser would. The server lets every account place one
+// pixel per cooldown, so the account must have none: put DEV_USER_EMAIL into ADMIN_EMAILS
+// (administrators have no cooldown) or set PIXEL_COOLDOWN_SECONDS=0, and restart the backend.
+// The script checks this first and stops otherwise. There is no other way around the cooldown.
 import { loadDotEnv } from '@mifplace/db';
-import { CanvasSizeSchema, PaletteSchema } from '@mifplace/shared';
+import { CanvasSizeSchema, CooldownResponseSchema, PaletteSchema } from '@mifplace/shared';
 
 const [perSecond = 8, seconds = 30] = process.argv.slice(2).map(Number);
 if (!(perSecond > 0) || !(seconds > 0)) {
@@ -44,11 +47,19 @@ const getJson = async (path: string): Promise<unknown> => {
   if (!response.ok) throw new Error(`GET ${path}: ${response.status}`);
   return response.json();
 };
+const { cooldownMs } = CooldownResponseSchema.parse(await getJson('/api/cooldown'));
+if (cooldownMs > 0) {
+  console.error(
+    `${process.env.DEV_USER_EMAIL} may place one pixel every ${cooldownMs / 1000} s. ` +
+      'Add it to ADMIN_EMAILS in .env (or set PIXEL_COOLDOWN_SECONDS=0) and restart the backend.'
+  );
+  process.exit(1);
+}
 const palette = PaletteSchema.parse(await getJson('/api/palette'));
 const size = CanvasSizeSchema.parse(await getJson('/api/canvas/size'));
 const random = (n: number) => Math.floor(Math.random() * n);
 
-// Responses by status (201 placed, 429 over the rate limit...)
+// Responses by status (201 placed, 429 over the rate limit, "429 cooldown"...)
 const statuses = new Map<number | string, number>();
 const count = (key: number | string) => statuses.set(key, (statuses.get(key) ?? 0) + 1);
 
@@ -62,7 +73,8 @@ async function place() {
         colorIndex: palette[random(palette.length)].id,
       }),
     });
-    count(response.status);
+    const body = (await response.json().catch(() => null)) as { code?: string } | null;
+    count(body?.code ? `${response.status} ${body.code}` : response.status);
   } catch {
     count('no answer');
   }
