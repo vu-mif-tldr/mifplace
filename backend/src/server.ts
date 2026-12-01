@@ -6,7 +6,7 @@ import {
   openDb,
   resolveDbPath,
 } from '@mifplace/db';
-import http from 'node:http';
+import { createHttpServer } from './request-limits.js';
 import { createApp, listen } from './app.js';
 import type { CanvasStore } from './canvas-state.js';
 import { loadCanvas, placePixel } from './canvas-log.js';
@@ -192,7 +192,7 @@ const authCleanup = setInterval(removeExpiredAuth, 60 * 60 * 1000).unref();
 
 // The live server is attached before the port opens, so no upgrade request can arrive first.
 // Everything in the log up to the loaded checkpoint is in the snapshot; later events go out live.
-const server = http.createServer(app);
+const server = createHttpServer(app);
 const live = startLiveServer(
   server,
   {

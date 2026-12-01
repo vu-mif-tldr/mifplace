@@ -2,11 +2,15 @@ import http, { type IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
 import { isAllowedOrigin } from '../origin.js';
+import { rejections } from '../rejections.js';
 import type { ConnectionOwner } from './registry.js';
 
 export interface GatewayOptions {
   path: string;
   maxConnections: number;
+  // Live connections of one signed-in user (tabs, devices); above it an upgrade gets 429.
+  // Left out, no limit per user.
+  maxConnectionsPerUser?: number;
   allowedOrigins: string[];
   maxPayload: number;
   // Who the upgrade request comes from, by its Cookie header; undefined refuses it with 401.
@@ -34,7 +38,9 @@ export function attachGateway(
   server: http.Server,
   options: GatewayOptions,
   currentCount: () => number,
-  onConnection: (ws: WebSocket, request: { ip: string; url: URL; owner?: ConnectionOwner }) => void
+  onConnection: (ws: WebSocket, request: { ip: string; url: URL; owner?: ConnectionOwner }) => void,
+  // The open connections of one user, for maxConnectionsPerUser
+  countOfUser: (userId: number) => number = () => 0
 ): { close(): void } {
   const wss = new WebSocketServer({
     noServer: true,
@@ -95,13 +101,28 @@ export function attachGateway(
       return;
     }
 
-    // Enforce the connection limit.
+    const ip = getClientIp(request.socket.remoteAddress ?? '', request.headers['x-forwarded-for']);
+
+    // Enforce the connection limits: of the server, then of one user, so one account cannot
+    // take the connections of everybody else. Logged like a rate limit (rejections.ts).
     if (currentCount() >= options.maxConnections) {
+      const client = owner ? `user ${owner.userId}` : `ip ${ip}`;
+      rejections.log(503, 'GET', options.path, 'WS_MAX_CONNECTIONS', client);
       reject(socket, 503, 'Service Unavailable');
       return;
     }
-
-    const ip = getClientIp(request.socket.remoteAddress ?? '', request.headers['x-forwarded-for']);
+    const perUser = options.maxConnectionsPerUser;
+    if (owner && perUser !== undefined && countOfUser(owner.userId) >= perUser) {
+      rejections.log(
+        429,
+        'GET',
+        options.path,
+        'WS_MAX_CONNECTIONS_PER_USER',
+        `user ${owner.userId}`
+      );
+      reject(socket, 429, 'Too Many Requests');
+      return;
+    }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
       // Prevent an unhandled WebSocket error when Gateway

@@ -4,7 +4,8 @@
 // Usage: npm run dev:pixel-rain -w tools -- [per second] [seconds]
 //   Defaults: 8 pixels a second for 30 s. Each pixel is a random cell in a random palette color.
 // The backend is http://localhost:PORT, PORT from the environment, then from .env in the
-// repository root. RATE_LIMIT_PIXELS_PER_MINUTE limits it: 8 a second is 480 a minute.
+// repository root. RATE_LIMIT_PIXELS_PER_MINUTE and RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE limit
+// it: 8 a second is 480 a minute.
 // It signs in as the development account (DEV_USER_EMAIL and DEV_USER_PASSWORD in .env, which
 // the backend creates at start), like a browser would.
 import { loadDotEnv } from '@mifplace/db';

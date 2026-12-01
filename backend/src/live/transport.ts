@@ -102,7 +102,8 @@ export function attachLiveTransport(
       connections.set(connection.id, connection);
       tracker.touch(connection.id, Date.now());
       options.onConnect?.(connection, request.url);
-    }
+    },
+    (userId) => registry.countOfUser(userId)
   );
 
   return {

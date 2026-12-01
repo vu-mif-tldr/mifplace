@@ -17,9 +17,10 @@ import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { createAuthRouter, type AuthOptions } from './auth/router.js';
 import { createSessions } from './auth/sessions.js';
 import { createWaitlistRouter, type WaitlistOptions } from './waitlist.js';
+import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
-import { DEFAULT_RATE_LIMITS, limiter, type RateLimits } from './rate-limits.js';
+import { DEFAULT_RATE_LIMITS, limiter, perUser, type RateLimits } from './rate-limits.js';
 
 export interface AppConfig {
   // Read once at start: the canvas size does not change while the server runs.
@@ -107,12 +108,14 @@ export function createApp({
     );
     // Closed by default: everything under /api from here on needs a session, so a route
     // added below is protected without saying so. A request that changes something must
-    // also come from our own page. The limiter goes first: without it a request without a
-    // session would be answered before any limit counts it.
+    // also come from our own page. The limiter per IP goes first: without it a request
+    // without a session would be answered before any limit counts it. The one per user
+    // needs the session, so it comes after the check.
     app.use(
       '/api',
-      limiter(limits.sessionPerMinute),
+      limiter('RATE_LIMIT_SESSION_PER_MINUTE', limits.sessionPerMinute),
       requireSession(sessions),
+      perUser('RATE_LIMIT_SESSION_PER_USER_PER_MINUTE', limits.sessionPerUserPerMinute),
       sameOrigin(auth.allowedOrigins ?? [])
     );
 
@@ -130,7 +133,7 @@ export function createApp({
 
   app.get(
     '/api/palette',
-    limiter(limits.palettePerMinute),
+    limiter('RATE_LIMIT_PALETTE_PER_MINUTE', limits.palettePerMinute),
     (_req, res: Response<PaletteColor[]>) => {
       res.json(palette);
     }
@@ -138,13 +141,14 @@ export function createApp({
 
   app.get(
     '/api/canvas/size',
-    limiter(limits.canvasSizePerMinute),
+    limiter('RATE_LIMIT_CANVAS_SIZE_PER_MINUTE', limits.canvasSizePerMinute),
     (_req, res: Response<CanvasSize>) => {
       res.json(canvasSize);
     }
   );
 
   const canvasLimiter = limiter(
+    'RATE_LIMIT_CANVAS_PER_MINUTE',
     limits.canvasPerMinute,
     'Too many requests for /api/canvas, please try again later.'
   );
@@ -192,14 +196,23 @@ export function createApp({
   });
 
   const pixelLimiter = limiter(
+    'RATE_LIMIT_PIXELS_PER_MINUTE',
     limits.pixelsPerMinute,
     'Too many pixel submissions, please try again later.'
   );
-  // express.json() fills req.body from the JSON body; without it req.body stays undefined
+  // The same per user (a flood guard, not the cooldown: see rate-limits.ts)
+  const pixelUserLimiter = perUser(
+    'RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE',
+    limits.pixelsPerUserPerMinute,
+    'Too many pixel submissions, please try again later.'
+  );
+  // jsonBody() fills req.body from the JSON body (413 above its limit); without it req.body
+  // stays undefined
   app.post(
     '/api/pixels',
     pixelLimiter,
-    express.json(),
+    pixelUserLimiter,
+    jsonBody(PIXEL_BODY_LIMIT),
     (req, res: Response<PlacePixelResponse | ErrorResponse>) => {
       // A missing or non-JSON body leaves req.body undefined, the schema rejects it too
       const body = PlacePixelRequestSchema.safeParse(req.body);
@@ -233,7 +246,7 @@ export function createApp({
   );
 
   // Everything not answered above: the page itself, its files and the 404 page
-  app.use(limiter(limits.otherPerMinute));
+  app.use(limiter('RATE_LIMIT_OTHER_PER_MINUTE', limits.otherPerMinute));
 
   const STATIC_PATH = path.join(process.cwd(), '../frontend/dist');
 
