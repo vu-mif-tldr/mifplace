@@ -8,6 +8,7 @@ import {
 } from '@mifplace/db';
 import http from 'node:http';
 import { createApp, listen } from './app.js';
+import { pixelCooldownFromEnv } from './cooldown.js';
 import type { CanvasStore } from './canvas-state.js';
 import { loadCanvas, placePixel } from './canvas-log.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
@@ -47,6 +48,8 @@ const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 // positive integer.
 const liveOptions = liveOptionsFromEnv();
 const rateLimits = rateLimitsFromEnv();
+// The cooldown between two pixels until an administrator sets one; fails here if not valid
+const pixelCooldownMs = pixelCooldownFromEnv();
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -116,6 +119,12 @@ try {
   console.log(
     `Administrators: ${adminEmails.length} in ADMIN_EMAILS, ${accounts.promoted} given the role, ${accounts.demoted} lost it`
   );
+  const storedCooldown = mifDb.getPixelCooldownMs();
+  console.log(
+    storedCooldown === null
+      ? `Pixel cooldown: ${pixelCooldownMs / 1000} s (PIXEL_COOLDOWN_SECONDS)`
+      : `Pixel cooldown: ${storedCooldown / 1000} s, set by an administrator (PIXEL_COOLDOWN_SECONDS ${pixelCooldownMs / 1000} s is not used)`
+  );
   const { eventId, timestamp } = canvas.snapshot();
   console.log(`Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()})`);
 } catch (e) {
@@ -135,12 +144,14 @@ const app = createApp({
   trustProxy,
   waitlist: waitlistOptions(),
   auth: authOptions(),
+  pixelCooldownMs,
 });
 
 // The log, memory and the live stream get the same event with the same timestamp, in one
-// synchronous step: nothing can read memory or connect between the three.
-function placeAndPublish(event: NewEvent): number {
-  const placed = placePixel(mifDb, canvas, event);
+// synchronous step: nothing can read memory or connect between the three. A pixel within the
+// cooldown throws (CooldownError) before any of them changes.
+function placeAndPublish(event: NewEvent, cooldownMs: number): number {
+  const placed = placePixel(mifDb, canvas, event, Date.now(), cooldownMs);
   live.publish(placed);
   return placed.eventId;
 }

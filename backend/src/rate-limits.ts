@@ -13,6 +13,8 @@ export type RateLimits = {
   canvasPerMinute: number;
   // POST /api/pixels: protects the event log
   pixelsPerMinute: number;
+  // GET /api/cooldown: a page asks it when it opens
+  cooldownPerMinute: number;
   // POST /api/waitlist. Campus Wi-Fi and dorms share addresses, so it is generous: the email
   // limits of the waitlist are what protects the mail quota.
   waitlistSignupsPerHour: number;
@@ -43,6 +45,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   canvasSizePerMinute: 120,
   canvasPerMinute: 20,
   pixelsPerMinute: 10,
+  cooldownPerMinute: 120,
   waitlistSignupsPerHour: 30,
   waitlistConfirmPerMinute: 120,
   waitlistUnsubscribePerMinute: 120,
@@ -67,6 +70,7 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
     ),
     canvasPerMinute: positiveInt(env, 'RATE_LIMIT_CANVAS_PER_MINUTE', d.canvasPerMinute),
     pixelsPerMinute: positiveInt(env, 'RATE_LIMIT_PIXELS_PER_MINUTE', d.pixelsPerMinute),
+    cooldownPerMinute: positiveInt(env, 'RATE_LIMIT_COOLDOWN_PER_MINUTE', d.cooldownPerMinute),
     waitlistSignupsPerHour: positiveInt(
       env,
       'RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR',
