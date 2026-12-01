@@ -40,6 +40,14 @@ const palette = [
   { id: 9, color: '#00A2E8' },
 ];
 const snapshot = { pixels: [-1, -1, -1, -1], eventId: 5, timestamp: 1000 };
+// The answer to a pixel
+const placed = {
+  success: true as const,
+  eventId: 6,
+  cooldownMs: 0,
+  nextPlacementAt: null,
+  retryAfterMs: 0,
+};
 
 let handlers: LiveHandlers;
 const close = vi.fn();
@@ -54,7 +62,7 @@ beforeEach(() => {
   vi.mocked(getPalette).mockResolvedValue(palette);
   vi.mocked(getCanvasSize).mockResolvedValue({ width: 2, height: 2 });
   vi.mocked(getCanvas).mockResolvedValue(snapshot);
-  vi.mocked(placePixel).mockResolvedValue(undefined);
+  vi.mocked(placePixel).mockResolvedValue(placed);
   vi.mocked(connectLive).mockImplementation((_checkpoint, given) => {
     handlers = given;
     given.onState?.('connecting');
@@ -192,7 +200,7 @@ describe('CanvasPage', () => {
   it('keeps the cell picked while the pixel was on its way', async () => {
     let answer = () => {};
     vi.mocked(placePixel).mockImplementationOnce(
-      () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined)))
+      () => new Promise<typeof placed>((resolve) => (answer = () => resolve(placed)))
     );
     const wrapper = await page();
     await pick(wrapper, 0, 0);

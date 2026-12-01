@@ -74,13 +74,13 @@ describe('PlacePixelRequestSchema', () => {
     const parse = (requestId: unknown) =>
       PlacePixelRequestSchema.safeParse({ pos: 1, colorIndex: 2, requestId }).success;
     expect(PlacePixelRequestSchema.safeParse({ pos: 1, colorIndex: 2 }).success).toBe(true);
-    expect(parse(crypto.randomUUID())).toBe(true);
+    expect(parse('3b241101-e2bb-4255-8caf-4136c566a962')).toBe(true);
     expect(parse('a'.repeat(16))).toBe(true);
     expect(parse('A_-9'.repeat(16))).toBe(true);
     expect(parse('a'.repeat(15))).toBe(false);
     expect(parse('a'.repeat(65))).toBe(false);
     expect(parse('a b c d e f g h i j')).toBe(false);
-    expect(parse(12345678901234567)).toBe(false);
+    expect(parse(1234567890123456)).toBe(false);
     expect(parse(null)).toBe(false);
   });
 });
