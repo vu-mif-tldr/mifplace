@@ -67,10 +67,10 @@ function expectApiError(answer: { type: string; text: string }, expected: object
 }
 
 const MALFORMED = '{"pos":0 5,"colorIndex":5}';
-// Above the 100 kB limit of express.json()
+// Above the body limit of every route (request-limits.ts)
 const OVERSIZED = JSON.stringify({ pos: 0, colorIndex: 0, pad: 'x'.repeat(110 * 1024) });
 
-describe('a body express.json() cannot read', () => {
+describe('a body the JSON parser cannot read', () => {
   it('POST /api/pixels: not JSON is a 400 with the API error', async () => {
     const base = await start();
     const answer = await send(`${base}/api/pixels`, MALFORMED);

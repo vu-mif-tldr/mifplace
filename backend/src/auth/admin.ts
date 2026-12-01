@@ -1,4 +1,4 @@
-import express, { Router, type RequestHandler, type Response } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import type { AdminUserRow } from '@mifplace/db';
 import {
   AdminUsersQuerySchema,
@@ -13,6 +13,7 @@ import {
   type AuthErrorResponse,
 } from '@mifplace/shared';
 import type { PixelCooldown } from '../cooldown.js';
+import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
 import { limiter, type RateLimits } from '../rate-limits.js';
 import { sessionUser } from './guard.js';
 import type { SessionsEnded } from './sessions.js';
@@ -79,7 +80,10 @@ export function createAdminRouter(
   limits: Pick<RateLimits, 'adminPerMinute'>
 ): Router {
   const router = Router();
-  router.use(limiter(limits.adminPerMinute), express.json());
+  router.use(
+    limiter('RATE_LIMIT_ADMIN_PER_MINUTE', limits.adminPerMinute),
+    jsonBody(FORM_BODY_LIMIT)
+  );
   router.use((_req, res, next) => {
     // Answers about accounts must not be kept by a cache
     res.set('Cache-Control', 'no-store');
