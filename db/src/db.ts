@@ -25,16 +25,26 @@ export type SessionUserRow = UserRow & { session_last_seen_at: number };
 // An account as an administrator sees it: with the number of its sessions that have not expired
 export type AdminUserRow = UserRow & { sessions: number };
 
-export type AdminAction = 'block' | 'unblock' | 'end_sessions';
+export type AdminAction = 'block' | 'unblock' | 'end_sessions' | 'set_cooldown';
 
 export interface AdminLogRow {
   id: number;
   admin_id: number;
   action: AdminAction;
-  target_user_id: number;
-  // The reason of a block
+  // The account acted on; null for a setting (set_cooldown)
+  target_user_id: number | null;
+  // The reason of a block; the new cooldown in milliseconds (null: back to the default)
   details: string | null;
   timestamp: number;
+}
+
+// Thrown by appendEvent when the user placed a pixel less than the cooldown ago: nothing was
+// written. nextPlacementAt (Unix ms) is when the next one will be accepted.
+export class CooldownError extends Error {
+  constructor(readonly nextPlacementAt: number) {
+    super(`Cooldown until ${nextPlacementAt}`);
+    this.name = 'CooldownError';
+  }
 }
 
 // What a token from an email is for
@@ -143,6 +153,9 @@ export class MifDb {
   private readonly endUserSessionsTx;
   private readonly deleteAccountTx;
   private readonly selectAdminLog;
+  private readonly selectLastPlacement;
+  private readonly selectPixelCooldown;
+  private readonly setPixelCooldownTx;
 
   constructor(private readonly db: Db) {
     this.insertEvent = db.prepare(
@@ -373,11 +386,45 @@ export class MifDb {
     });
     this.selectAdminLog = db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?');
 
-    // The event and the cooldown timestamp must change together.
-    this.appendTx = db.transaction((event: NewEvent, now: number): number => {
+    // The newest event of a user: the highest id, not the highest timestamp, so a clock that
+    // went back does not make an older pixel count as the last one. Uses events_user_id.
+    this.selectLastPlacement = db.prepare(
+      'SELECT timestamp FROM events WHERE user_id = ? ORDER BY id DESC LIMIT 1'
+    );
+
+    // The check of the cooldown and the event are one transaction: two requests at once (two
+    // tabs, a script) cannot both see "no pixel yet" and both insert. Node runs one request
+    // at a time, but the transaction also holds against another process writing (appendEvent
+    // starts it IMMEDIATE, so the write lock is taken before the read).
+    this.appendTx = db.transaction((event: NewEvent, now: number, cooldownMs: number): number => {
+      if (cooldownMs > 0) {
+        const last = this.selectLastPlacement.get(event.user_id) as
+          { timestamp: number } | undefined;
+        if (last && now < last.timestamp + cooldownMs) {
+          throw new CooldownError(last.timestamp + cooldownMs);
+        }
+      }
       const result = this.insertEvent.run(event.user_id, event.color_id, event.position, now);
       return Number(result.lastInsertRowid);
     });
+
+    this.selectPixelCooldown = db.prepare('SELECT pixel_cooldown_ms FROM settings WHERE id = 0');
+    const updatePixelCooldown = db.prepare(
+      'UPDATE settings SET pixel_cooldown_ms = ? WHERE id = 0'
+    );
+    // The setting and its log entry change together.
+    this.setPixelCooldownTx = db.transaction(
+      (adminId: number, cooldownMs: number | null, now: number): void => {
+        updatePixelCooldown.run(cooldownMs);
+        insertAdminLog.run(
+          adminId,
+          'set_cooldown',
+          null,
+          cooldownMs === null ? null : String(cooldownMs),
+          now
+        );
+      }
+    );
   }
 
   checkHealth(): void {
@@ -394,10 +441,30 @@ export class MifDb {
     return this.selectPalette.all() as PaletteColor[];
   }
 
-  // Appends an event to the log and returns its id.
+  // Appends an event to the log and returns its id. With a cooldown (milliseconds) it first
+  // checks the user's last event and throws CooldownError if that is less than the cooldown
+  // ago; 0 (the seed scripts, administrators) places without a check.
   // Throws if entry violates the schema constraints.
-  appendEvent(event: NewEvent, now: number = Date.now()): number {
-    return this.appendTx(event, now);
+  appendEvent(event: NewEvent, now: number = Date.now(), cooldownMs: number = 0): number {
+    return this.appendTx.immediate(event, now, cooldownMs);
+  }
+
+  // When the user placed their last pixel (Unix ms), undefined if never.
+  getLastPlacementAt(userId: number): number | undefined {
+    return (this.selectLastPlacement.get(userId) as { timestamp: number } | undefined)?.timestamp;
+  }
+
+  // The cooldown an administrator has set, in milliseconds; null if none has (the server then
+  // uses PIXEL_COOLDOWN_SECONDS).
+  getPixelCooldownMs(): number | null {
+    const row = this.selectPixelCooldown.get() as { pixel_cooldown_ms: number | null } | undefined;
+    return row?.pixel_cooldown_ms ?? null;
+  }
+
+  // Sets the cooldown (FR-16), or with null goes back to the server's setting, and writes it
+  // to the admin log.
+  setPixelCooldownMs(adminId: number, cooldownMs: number | null, now: number = Date.now()): void {
+    this.setPixelCooldownTx(adminId, cooldownMs, now);
   }
 
   getLastEventId(): number {
