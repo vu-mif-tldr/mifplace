@@ -120,22 +120,30 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
   const db = (mif = new MifDb(raw));
   const mailer = new ConsoleMailer(() => {});
-  const clock = { now: START };
+  // `step` moves the clock on at every read, so an answer that read it twice would be off
+  const clock = { now: START, step: 0 };
+  const read = () => {
+    const now = clock.now;
+    clock.now += clock.step;
+    return now;
+  };
+  // The time each pixel request passed to appendEvent
+  const placedAt: number[] = [];
   // What would go to the open pages
   const published: CanvasEvent[] = [];
   const canvas = new CanvasStore({ width: 4, height: 4 });
+  const placer = pixelPlacer(db, canvas, (event) => published.push(event));
   const app = createApp({
     canvasSize: { width: 4, height: 4 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
     getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
-    // The real check and the real placing, as server.ts wires them, on the clock of the test
-    appendEvent: pixelPlacer(
-      db,
-      canvas,
-      (event) => published.push(event),
-      () => clock.now
-    ),
+    // The real check and the real placing, as server.ts wires them; the time comes from the
+    // app, read on the clock of the test (auth.now)
+    appendEvent: (event, cooldownMs, now) => {
+      placedAt.push(now);
+      return placer(event, cooldownMs, now);
+    },
     rateLimits: { pixelsPerMinute: 1000 },
     pixelCooldownMs,
     auth: {
@@ -145,7 +153,7 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
       emailDomains: ['vu.lt'],
       adminEmails: [ADMIN],
       hasher: new PasswordHasher({ memoryKiB: 8, passes: 1, parallelism: 1 }),
-      now: () => clock.now,
+      now: read,
     },
   });
   server = app.listen(0, '127.0.0.1');
@@ -191,7 +199,7 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
   const place = (cookie: string, pos = 0) =>
     call('POST', '/api/pixels', { cookie, body: { pos, colorIndex: 0 } });
 
-  return { call, signIn, signUp, place, clock, db, canvas, published };
+  return { call, signIn, signUp, place, clock, db, canvas, published, placedAt };
 }
 
 describe('POST /api/pixels with a cooldown', () => {
@@ -224,6 +232,27 @@ describe('POST /api/pixels with a cooldown', () => {
 
     clock.now = START + MINUTE;
     assert.equal((await place(jonas, 1)).status, 201);
+  });
+
+  it('answers from the instant the database checked and stored', async () => {
+    const { place, signUp, clock, published, placedAt } = await start();
+    const jonas = await signUp(USER);
+    clock.step = 7;
+
+    const first = await place(jonas);
+    assert.equal(first.status, 201);
+    const at = placedAt[placedAt.length - 1]!;
+    assert.equal(published[0]!.timestamp, at);
+    assert.equal(first.body.nextPlacementAt, at + MINUTE);
+    assert.equal(first.body.retryAfterMs, MINUTE);
+
+    const early = await place(jonas, 1);
+    assert.equal(early.status, 429);
+    const triedAt = placedAt[placedAt.length - 1]!;
+    assert.ok(triedAt > at);
+    assert.equal(early.body.nextPlacementAt, at + MINUTE);
+    assert.equal(early.body.retryAfterMs, at + MINUTE - triedAt);
+    assert.equal(early.retryAfter, String(Math.ceil((at + MINUTE - triedAt) / 1000)));
   });
 
   it('cannot be passed by parallel requests from several tabs', async () => {
