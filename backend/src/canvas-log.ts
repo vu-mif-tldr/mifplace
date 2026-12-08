@@ -26,7 +26,7 @@ export function placePixel(
   mifDb: MifDb,
   canvas: CanvasStore,
   event: NewEvent,
-  now: number = Date.now(),
+  now: number,
   cooldownMs: number = 0
 ): { event: CanvasEvent; repeated: boolean } {
   const { id, timestamp, repeated } = mifDb.appendEventOnce(event, now, cooldownMs);
@@ -40,14 +40,15 @@ export function placePixel(
 // can read memory or connect between the three. A pixel within the cooldown throws
 // (CooldownError) before any of them changes. A repeat of a placed request (same request id,
 // MP-71) changes none of them and is not sent again: the pages have that pixel already.
+// It has no clock of its own: the time comes with each call from the app (AppConfig.appendEvent),
+// which answers the request from the same instant.
 export function pixelPlacer(
   mifDb: MifDb,
   canvas: CanvasStore,
-  publish: (event: CanvasEvent) => void,
-  now: () => number = Date.now
-): (event: NewEvent, cooldownMs: number) => number {
-  return (event, cooldownMs) => {
-    const placed = placePixel(mifDb, canvas, event, now(), cooldownMs);
+  publish: (event: CanvasEvent) => void
+): (event: NewEvent, cooldownMs: number, now: number) => number {
+  return (event, cooldownMs, now) => {
+    const placed = placePixel(mifDb, canvas, event, now, cooldownMs);
     if (!placed.repeated) publish(placed.event);
     return placed.event.eventId;
   };

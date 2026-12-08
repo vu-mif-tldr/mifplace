@@ -43,7 +43,10 @@ export interface AppConfig {
   // ago: the check and the insert are one transaction (MifDb.appendEvent). An event with a
   // request_id the user has used before is a repeat: the id of the first event comes back,
   // nothing is saved or sent, and there is no cooldown check (or RequestIdReusedError).
-  appendEvent: (event: NewEvent, cooldownMs: number) => number;
+  // `now` is the time of the request (milliseconds): the cooldown is checked against it and it
+  // is the timestamp of the new event. The app passes it, so one clock serves the check, the
+  // log and the answer.
+  appendEvent: (event: NewEvent, cooldownMs: number, now: number) => number;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
   // Requests per IP for every endpoint (rate-limits.ts); left out ones keep their defaults.
@@ -273,6 +276,9 @@ export function createApp({
       // tabs or a script calling the API share one account and one log. An administrator
       // has none (FR-14).
       const cooldownMs = user && cooldown ? cooldown.forUser(user) : 0;
+      // Read once: the database checks the cooldown against it and stores it with the event,
+      // and the answer (the new cooldown, or Retry-After) is computed from the same instant.
+      const placedAt = now();
       try {
         const eventId = appendEvent(
           {
@@ -283,10 +289,9 @@ export function createApp({
             // A retry of a request whose answer was lost sends the same id (MP-71)
             ...(requestId === undefined ? {} : { request_id: requestId }),
           },
-          cooldownMs
+          cooldownMs,
+          placedAt
         );
-        // Taken after the insert, so it is never earlier than the time the log has
-        const placedAt = now();
         return res.status(201).json({
           success: true,
           eventId,
@@ -307,7 +312,7 @@ export function createApp({
         }
         if (error instanceof CooldownError) {
           // At least 1: the database has just said it is not over yet
-          const retryAfterMs = Math.max(1, error.nextPlacementAt - now());
+          const retryAfterMs = Math.max(1, error.nextPlacementAt - placedAt);
           const seconds = Math.ceil(retryAfterMs / 1000);
           res.set('Retry-After', String(seconds));
           return res.status(429).json({
