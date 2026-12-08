@@ -1,4 +1,4 @@
-import express, { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { EmailTokenPurpose, UserRow } from '@mifplace/db';
 import {
   ChangePasswordRequestSchema,
@@ -15,9 +15,12 @@ import {
   type AuthErrorResponse,
   type AuthUserResponse,
 } from '@mifplace/shared';
+import type { CooldownStore } from '../cooldown.js';
 import { EmailBudget, type HourlyQuota } from '../email-budget.js';
 import type { Mail, Mailer } from '../mailer.js';
+import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
 import { limiter, perHour, type RateLimits } from '../rate-limits.js';
+import { clientOf, rejections, requestPath } from '../rejections.js';
 import type { AdminStore } from './admin.js';
 import { sameOrigin } from './guard.js';
 import { alreadyRegisteredEmail, passwordResetEmail, verificationEmail } from './emails.js';
@@ -67,8 +70,8 @@ export interface AuthStore extends SessionStore {
 }
 
 export interface AuthOptions {
-  // The database, for the account routes and the admin routes (MifDb is both)
-  store: AuthStore & AdminStore;
+  // The database, for the account routes, the admin routes and the cooldown (MifDb is all)
+  store: AuthStore & AdminStore & CooldownStore;
   mailer: Mailer;
   // Where the page is, e.g. https://vu.place: the email links point there. https turns on
   // the Secure cookie.
@@ -97,6 +100,13 @@ type AuthResponse = Response<AuthOkResponse | AuthUserResponse | AuthErrorRespon
 
 function fail(res: AuthResponse, status: number, code: AuthErrorCode, error: string) {
   return res.status(status).json({ success: false, code, error });
+}
+
+// 429 once the wrong passwords of checkPassword() are used up, logged like a rate limit. The
+// counts are kept per address, but the log names the client, never the address.
+function tooManyWrongPasswords(req: Request, res: AuthResponse) {
+  rejections.log(429, req.method, requestPath(req), 'wrong passwords', clientOf(req, res));
+  return fail(res, 429, 'too_many_attempts', 'Too many wrong passwords, please try again later.');
 }
 
 // What went wrong with an email, without the error's text: an SMTP error usually quotes the
@@ -145,7 +155,7 @@ export function createAuthRouter(
   const perAccount = new FailureThrottle(30, HOUR);
 
   // Each limiter goes before the body is parsed
-  const json = express.json();
+  const json = jsonBody(FORM_BODY_LIMIT);
 
   // The hash an unknown address is checked against is made on first use; done now, the first
   // such sign-in does not take longer than the others.
@@ -241,6 +251,7 @@ export function createAuthRouter(
   router.post(
     '/register',
     perHour(
+      'RATE_LIMIT_AUTH_REGISTER_PER_HOUR',
       limits.authRegisterPerHour,
       'Too many registrations from your network, please try later.'
     ),
@@ -318,7 +329,7 @@ export function createAuthRouter(
   // with the password next, which shows at once if somebody else registered the address.
   router.post(
     '/verify',
-    limiter(limits.authPerMinute),
+    limiter('RATE_LIMIT_AUTH_PER_MINUTE', limits.authPerMinute),
     json,
     route((req, res) => {
       const body = VerifyEmailRequestSchema.safeParse(req.body);
@@ -340,7 +351,11 @@ export function createAuthRouter(
 
   router.post(
     '/login',
-    limiter(limits.authLoginPerMinute, 'Too many sign-ins from your network, please try later.'),
+    limiter(
+      'RATE_LIMIT_AUTH_LOGIN_PER_MINUTE',
+      limits.authLoginPerMinute,
+      'Too many sign-ins from your network, please try later.'
+    ),
     json,
     route(async (req, res) => {
       const body = LoginRequestSchema.safeParse(req.body);
@@ -349,14 +364,7 @@ export function createAuthRouter(
       const time = now();
 
       const check = await checkPassword(email, password, req.ip, time);
-      if (check.result === 'blocked') {
-        return fail(
-          res,
-          429,
-          'too_many_attempts',
-          'Too many wrong passwords, please try again later.'
-        );
-      }
+      if (check.result === 'blocked') return tooManyWrongPasswords(req, res);
       // One answer for an unknown address and a wrong password
       if (check.result === 'wrong') {
         return fail(res, 401, 'invalid_credentials', 'Wrong email or password.');
@@ -385,7 +393,7 @@ export function createAuthRouter(
   // Always 200: signing out without a session is not an error.
   router.post(
     '/logout',
-    limiter(limits.authPerMinute),
+    limiter('RATE_LIMIT_AUTH_PER_MINUTE', limits.authPerMinute),
     route((req, res) => {
       const ended = sessions.end(req.headers.cookie, res);
       if (ended) onSessionsEnded?.({ session: ended });
@@ -396,7 +404,7 @@ export function createAuthRouter(
   // Who is signed in; the page asks this when it opens.
   router.get(
     '/me',
-    limiter(limits.authPerMinute),
+    limiter('RATE_LIMIT_AUTH_PER_MINUTE', limits.authPerMinute),
     route((req, res) => {
       const user = sessions.authenticate(req.headers.cookie);
       if (!user) return fail(res, 401, 'unauthenticated', 'Not signed in.');
@@ -407,7 +415,7 @@ export function createAuthRouter(
   // 202 whether the address has an account or not.
   router.post(
     '/password/forgot',
-    perHour(limits.authPasswordPerHour),
+    perHour('RATE_LIMIT_AUTH_PASSWORD_PER_HOUR', limits.authPasswordPerHour),
     json,
     route((req, res) => {
       const body = ForgotPasswordRequestSchema.safeParse(req.body);
@@ -437,7 +445,7 @@ export function createAuthRouter(
   // The button on the page the reset link opens. Signs every browser of the account out.
   router.post(
     '/password/reset',
-    perHour(limits.authPasswordPerHour),
+    perHour('RATE_LIMIT_AUTH_PASSWORD_PER_HOUR', limits.authPasswordPerHour),
     json,
     route(async (req, res) => {
       const body = ResetPasswordRequestSchema.safeParse(req.body);
@@ -463,7 +471,7 @@ export function createAuthRouter(
   // For a signed-in user who knows the current password. Signs the other browsers out.
   router.post(
     '/password/change',
-    perHour(limits.authPasswordPerHour),
+    perHour('RATE_LIMIT_AUTH_PASSWORD_PER_HOUR', limits.authPasswordPerHour),
     json,
     route(async (req, res) => {
       const session = sessions.authenticate(req.headers.cookie);
@@ -472,14 +480,7 @@ export function createAuthRouter(
       if (!body.success) return fail(res, 400, 'invalid_request', zodErrorMessage(body.error));
 
       const check = await checkPassword(session.email, body.data.currentPassword, req.ip, now());
-      if (check.result === 'blocked') {
-        return fail(
-          res,
-          429,
-          'too_many_attempts',
-          'Too many wrong passwords, please try again later.'
-        );
-      }
+      if (check.result === 'blocked') return tooManyWrongPasswords(req, res);
       // 403, not 401: the session is fine, the page must not send the user to sign in
       if (check.result === 'wrong') {
         return fail(res, 403, 'invalid_credentials', 'The current password is wrong.');
@@ -497,7 +498,7 @@ export function createAuthRouter(
   // the log, with nobody to name as their author. The password is asked once more.
   router.delete(
     '/account',
-    perHour(limits.authPasswordPerHour),
+    perHour('RATE_LIMIT_AUTH_PASSWORD_PER_HOUR', limits.authPasswordPerHour),
     json,
     route(async (req, res) => {
       const session = sessions.authenticate(req.headers.cookie);
@@ -506,14 +507,7 @@ export function createAuthRouter(
       if (!body.success) return fail(res, 400, 'invalid_request', zodErrorMessage(body.error));
 
       const check = await checkPassword(session.email, body.data.password, req.ip, now());
-      if (check.result === 'blocked') {
-        return fail(
-          res,
-          429,
-          'too_many_attempts',
-          'Too many wrong passwords, please try again later.'
-        );
-      }
+      if (check.result === 'blocked') return tooManyWrongPasswords(req, res);
       if (check.result === 'wrong') {
         return fail(res, 403, 'invalid_credentials', 'The password is wrong.');
       }

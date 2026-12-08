@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { afterEach, describe, it } from 'vitest';
+import { afterEach, describe, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { createApp } from '../app.js';
 import { HourlyQuota } from '../email-budget.js';
 import { ConsoleMailer, type Mail, type Mailer } from '../mailer.js';
 import type { RateLimits } from '../rate-limits.js';
+import { rejections } from '../rejections.js';
 import { HasherBusyError, PasswordHasher } from './password.js';
 import type { AuthOptions } from './router.js';
 import { SESSION_TTL_MS } from './sessions.js';
@@ -24,6 +25,7 @@ let server: Server | undefined;
 let mif: MifDb | undefined;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   server?.close();
   server = undefined;
   mif?.close();
@@ -94,7 +96,8 @@ async function start(
   const base = `http://127.0.0.1:${port}/api/auth`;
 
   async function answer(res: Response): Promise<Answer> {
-    // A body that is not JSON fails in express.json(), which answers with an HTML page
+    // Every answer of these routes is JSON (errors.ts); this keeps a test that gets something
+    // else from failing on parsing instead of on its assertion
     const json = res.headers.get('content-type')?.includes('json');
     const body = json ? ((await res.json()) as Json) : { success: false };
     const cookie = res.headers.getSetCookie()[0]?.split(';')[0];
@@ -306,6 +309,7 @@ describe('registration and sign-in', () => {
   });
 
   it('stops checking after 5 wrong passwords for 15 minutes, the right one included', async () => {
+    const log = vi.spyOn(rejections, 'log').mockReturnValue(true);
     const { post, signUp, clock } = await start();
     await signUp();
     for (let i = 0; i < 5; i++) {
@@ -317,6 +321,10 @@ describe('registration and sign-in', () => {
     const blocked = await post('/login', { email: EMAIL, password: PASSWORD });
     assert.equal(blocked.status, 429);
     assert.equal(blocked.body.code, 'too_many_attempts');
+    // Logged with the address of the client, not the one of the account
+    assert.deepEqual(log.mock.calls, [
+      [429, 'POST', '/api/auth/login', 'wrong passwords', 'ip 127.0.0.1'],
+    ]);
     // Another account is not affected
     assert.equal((await post('/login', { email: 'ona@vu.lt', password: PASSWORD })).status, 401);
 

@@ -1,15 +1,9 @@
-import {
-  MifDb,
-  type NewEvent,
-  getDbVersion,
-  loadDotEnv,
-  openDb,
-  resolveDbPath,
-} from '@mifplace/db';
-import http from 'node:http';
+import { MifDb, getDbVersion, loadDotEnv, openDb, resolveDbPath } from '@mifplace/db';
+import { createHttpServer } from './request-limits.js';
 import { createApp, listen } from './app.js';
+import { pixelCooldownFromEnv } from './cooldown.js';
 import type { CanvasStore } from './canvas-state.js';
-import { loadCanvas, placePixel } from './canvas-log.js';
+import { loadCanvas, pixelPlacer } from './canvas-log.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { devAccountFromEnv } from './auth/dev-account.js';
@@ -47,6 +41,8 @@ const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 // positive integer.
 const liveOptions = liveOptionsFromEnv();
 const rateLimits = rateLimitsFromEnv();
+// The cooldown between two pixels until an administrator sets one; fails here if not valid
+const pixelCooldownMs = pixelCooldownFromEnv();
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -116,6 +112,12 @@ try {
   console.log(
     `Administrators: ${adminEmails.length} in ADMIN_EMAILS, ${accounts.promoted} given the role, ${accounts.demoted} lost it`
   );
+  const storedCooldown = mifDb.getPixelCooldownMs();
+  console.log(
+    storedCooldown === null
+      ? `Pixel cooldown: ${pixelCooldownMs / 1000} s (PIXEL_COOLDOWN_SECONDS)`
+      : `Pixel cooldown: ${storedCooldown / 1000} s, set by an administrator (PIXEL_COOLDOWN_SECONDS ${pixelCooldownMs / 1000} s is not used)`
+  );
   const { eventId, timestamp } = canvas.snapshot();
   console.log(`Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()})`);
 } catch (e) {
@@ -129,21 +131,15 @@ const app = createApp({
   palette,
   checkDbHealth: () => mifDb.checkHealth(),
   getCanvasState: () => canvas.snapshot(),
-  appendEvent: placeAndPublish,
+  // live is started below; a pixel cannot arrive before the server listens
+  appendEvent: pixelPlacer(mifDb, canvas, (placed) => live.publish(placed)),
   getLiveStats: () => live.stats(),
   rateLimits,
   trustProxy,
   waitlist: waitlistOptions(),
   auth: authOptions(),
+  pixelCooldownMs,
 });
-
-// The log, memory and the live stream get the same event with the same timestamp, in one
-// synchronous step: nothing can read memory or connect between the three.
-function placeAndPublish(event: NewEvent): number {
-  const placed = placePixel(mifDb, canvas, event);
-  live.publish(placed);
-  return placed.eventId;
-}
 
 function waitlistOptions(): WaitlistOptions | undefined {
   if (!waitlistOn) {
@@ -192,7 +188,7 @@ const authCleanup = setInterval(removeExpiredAuth, 60 * 60 * 1000).unref();
 
 // The live server is attached before the port opens, so no upgrade request can arrive first.
 // Everything in the log up to the loaded checkpoint is in the snapshot; later events go out live.
-const server = http.createServer(app);
+const server = createHttpServer(app);
 const live = startLiveServer(
   server,
   {

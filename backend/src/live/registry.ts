@@ -167,6 +167,15 @@ export class ConnectionRegistry {
     }
   }
 
+  // The connections of one user, also those still closing
+  countOfUser(userId: number): number {
+    let count = 0;
+    for (const { connection } of this.connections.values()) {
+      if (connection.owner?.userId === userId) count++;
+    }
+    return count;
+  }
+
   get size(): number {
     return this.connections.size;
   }

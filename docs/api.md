@@ -4,14 +4,15 @@
 
 ## 1. HTTP endpoints
 
-**Rate limits.** Every endpoint counts requests per client IP on its own; above the limit the answer is `429` with the usual body `{"success":false,"error":"..."}`. The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../.env.example)):
+**Rate limits.** Every endpoint counts requests per client IP on its own; above the limit the answer is `429` with the usual body `{"success":false,"error":"..."}`, without a `code` (the [cooldown](#cooldown) `429` of `POST /api/pixels` has one). The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../.env.example)):
 
 | Endpoint                          | Setting                                      | Default  |
 | --------------------------------- | -------------------------------------------- | -------- |
 | `GET /api/palette`                | `RATE_LIMIT_PALETTE_PER_MINUTE`              | 120/min  |
 | `GET /api/canvas/size`            | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE`          | 120/min  |
 | `GET /api/canvas`                 | `RATE_LIMIT_CANVAS_PER_MINUTE`               | 20/min   |
-| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`               | 10/min   |
+| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`               | 300/min  |
+| `GET /api/cooldown`               | `RATE_LIMIT_COOLDOWN_PER_MINUTE`             | 120/min  |
 | `POST /api/waitlist`              | `RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR`        | 30/hour  |
 | `POST /api/waitlist/confirm`      | `RATE_LIMIT_WAITLIST_CONFIRM_PER_MINUTE`     | 120/min  |
 | `POST /api/waitlist/unsubscribe`  | `RATE_LIMIT_WAITLIST_UNSUBSCRIBE_PER_MINUTE` | 120/min  |
@@ -23,7 +24,20 @@
 | Every `/api` route with a session | `RATE_LIMIT_SESSION_PER_MINUTE`              | 600/min  |
 | The page, its files, the 404 page | `RATE_LIMIT_OTHER_PER_MINUTE`                | 120/min  |
 
-The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` instead.
+The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
+
+**Limits per user.** Many students share one address on campus Wi-Fi, and one person can change addresses, so the routes with a session are counted per signed-in user as well, on top of the per-IP limits above. The answer is the same `429`.
+
+| Endpoint                                    | Setting                                  | Default |
+| ------------------------------------------- | ---------------------------------------- | ------- |
+| `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | 60/min  |
+| Every `/api` route with a session, together | `RATE_LIMIT_SESSION_PER_USER_PER_MINUTE` | 600/min |
+
+These only stop a script that floods the API. They are not the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
+
+**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/auth/*`, `/api/waitlist/*` and `/api/admin/*`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
+
+**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `wrong passwords`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
 
 **Sessions.** Every `/api` route needs a session, the cookie a visitor gets by signing in ([Accounts](#accounts-apiauth)). The exceptions are `/api/auth/*` and `/api/waitlist/*`; `GET /health` is public too. A route added later is closed without saying so.
 
@@ -33,6 +47,14 @@ The routes that need a session (see "Sessions" below) also count together, befor
 | `403`  | `{"success":false,"code":"forbidden_origin","error":"This request must..."}` | A request other than `GET` from a page of another site        |
 
 The `401` is answered before the per-IP limit of the route is counted. The page shows the sign-in screens when it gets one. `POST /api/pixels` stores the pixel with the user of the session (FR-19).
+
+**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/waitlist/*`, `/api/auth/*`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/auth/*` and `/api/admin/*` add the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
+
+| Status | `error`                  | Case                                                 |
+| ------ | ------------------------ | ---------------------------------------------------- |
+| `400`  | `Malformed JSON body`    | `Content-Type: application/json`, but not valid JSON |
+| `413`  | `Request body too large` | The body is larger than the route takes (above)      |
+| `415`  | `Unsupported charset`    | A `charset` in `Content-Type` that is not `utf-*`    |
 
 ### `GET /api/palette`
 
@@ -110,27 +132,83 @@ The frontend computes `pos` using the canvas width obtained from `GET /api/canva
 **Request:** `Content-Type: application/json`
 
 ```json
-{ "pos": 4, "colorIndex": 12 }
+{ "pos": 4, "colorIndex": 12, "requestId": "3b241101-e2bb-4255-8caf-4136c566a962" }
 ```
 
-The backend validates that `pos` is an integer in `0 <= pos < width * height`, and that `colorIndex` is an integer matching an existing palette ID. The server must not trust client-side calculations without validation.
+The backend validates that `pos` is an integer in `0 <= pos < width * height`, and that `colorIndex` is an integer matching an existing palette ID. The server must not trust client-side calculations without validation. `requestId` is optional, see [Retries](#retries-requestid).
 
-**201 Created:**
+**201 Created:** the event id and the [cooldown](#cooldown) that starts with this pixel.
 
 ```json
-{ "success": true, "eventId": 103 }
+{
+  "success": true,
+  "eventId": 103,
+  "cooldownMs": 60000,
+  "nextPlacementAt": 1760000060000,
+  "retryAfterMs": 60000
+}
 ```
 
 **Error responses:**
 
-| Status | Case                                             | JSON response                                                                             |
-| ------ | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `400`  | Malformed body, a field missing or of wrong type | `{"success":false,"error":"colorIndex: Invalid input: expected number, received string"}` |
-| `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`           |
-| `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                        |
-| `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                               |
+| Status | Case                                             | JSON response                                                                               |
+| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `400`  | Malformed body, a field missing or of wrong type | `{"success":false,"error":"colorIndex: Invalid input: expected number, received string"}`   |
+| `400`  | Body is not valid JSON                           | `{"success":false,"error":"Malformed JSON body"}`                                           |
+| `413`  | Body larger than 1 KiB                           | `{"success":false,"error":"Request body too large"}`                                        |
+| `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`             |
+| `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                          |
+| `422`  | `requestId` used before for another pixel        | `{"success":false,"code":"request_id_reused","error":"This requestId was already used..."}` |
+| `429`  | The user's cooldown still runs                   | `{"success":false,"code":"cooldown","error":"Wait 45 s before placing another pixel.",...}` |
+| `429`  | Per-IP or per-user limit reached (no `code`)     | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
+| `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                                 |
 
 The body is checked with the request schema from `@mifplace/shared` (`PlacePixelRequestSchema`, then the position check `positionSchema`). A `400` from that check carries the schema's message as one line, `field: message`, several problems joined with `; ` (`zodErrorMessage`). The exact wording comes from the schema and may change with it; clients show it, they do not parse it. `Color not in palette` and `Insert failed` are fixed strings of the backend.
+
+### Retries: `requestId`
+
+When the answer to `POST /api/pixels` is lost (the network dropped, a `5xx`, the server restarted), the client cannot know whether the pixel was placed. It sends the request again, with the same `requestId` (MP-71, NFR-4):
+
+- **`requestId`:** a string the client makes for one placement, 16 to 64 letters, digits, `-` or `_` (`RequestIdSchema` in `@mifplace/shared`); the page sends `crypto.randomUUID()`. It goes in the body, not in a header such as `Idempotency-Key`: the request schema checks it with the other fields, and a client cannot send the id without the body it belongs to. Optional: without it every request is a new pixel, as for older pages, `dev:pixel-rain` and `curl`. A wrong format is a `400` like any other field.
+- **A repeat** (the user already has a pixel with this `requestId`, same `pos` and `colorIndex`): `201` with the `eventId` of the first pixel and the [cooldown](#cooldown) state of now, measured from that pixel. Nothing is stored, the cooldown is not checked (the repeat is the pixel that started it) and nothing goes out on the [WebSocket](#2-websocket--apiws) again. This holds after a restart of the server and with no time limit: the id is kept with the event in the log (`events.request_id`, migration 010), and a unique index on `(user_id, request_id)` lets the database refuse a second pixel with the same id. The ids of different users do not meet.
+- **The same `requestId` with another `pos` or `colorIndex`:** `422` with `code` `request_id_reused`, nothing is stored. A new pixel needs a new id.
+- **The page** (`placePixel` in `frontend/src/api.ts`) retries when no answer comes or the answer is a `5xx`: twice, after 0.5 s and 1.5 s, always with the same `requestId`. It never retries a `4xx`: a `400`, a `401` or a `429` will not change by asking again.
+
+### Cooldown
+
+One person places one pixel per cooldown (FR-8). The server checks it for every `POST /api/pixels`, in the same database transaction that stores the pixel, so several tabs, parallel requests or a script calling the API cannot place two (NFR-8). It is measured from the user's last pixel in the event log. Administrators have none (FR-14).
+
+- **Length:** `PIXEL_COOLDOWN_SECONDS` (default `60`; `0` turns it off), until an administrator sets another one with `POST /api/admin/cooldown` ([Administrators](#administrators-apiadmin)). That value is stored and applies from the next pixel on, also after a restart. A pixel is measured against the length in force when it is placed: a shorter cooldown frees a waiting user at once.
+- **The state** comes with every answer about placing, the same three fields (`CooldownStateSchema` in `@mifplace/shared`):
+
+| Field             | Meaning                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `cooldownMs`      | The length for this user now, in ms (for a progress bar); `0` for an administrator or when it is off     |
+| `nextPlacementAt` | When the next pixel is accepted, Unix ms by the server's clock; `null` when it can be placed now         |
+| `retryAfterMs`    | The same as a wait from the moment of the answer, so a client with a wrong clock can count down; `0` now |
+
+**Rejected:** `429` with the header `Retry-After` (whole seconds, rounded up) and, besides the usual body, `code` `cooldown` and the state. Nothing is stored. The per-IP and per-user limits also answer `429`, but without a `code`: the `code` tells them apart.
+
+```json
+{
+  "success": false,
+  "code": "cooldown",
+  "error": "Wait 45 s before placing another pixel.",
+  "cooldownMs": 60000,
+  "nextPlacementAt": 1760000060000,
+  "retryAfterMs": 44500
+}
+```
+
+`error` is English, for developers; the page builds its own text from `retryAfterMs`.
+
+**`GET /api/cooldown`:** the state of the signed-in user, for a page that has just opened (after a reload, in a new tab). Needs a session; `200`:
+
+```json
+{ "success": true, "cooldownMs": 60000, "nextPlacementAt": 1760000060000, "retryAfterMs": 44500 }
+```
+
+**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It takes the state from every answer to a pixel (the `201` and the cooldown `429`) and asks `GET /api/cooldown` when it opens, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
 
 ### Waitlist: `POST /api/waitlist`, `/confirm`, `/unsubscribe`
 
@@ -200,6 +278,8 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 | Status | `code`                | Case                                                                  |
 | ------ | --------------------- | --------------------------------------------------------------------- |
 | `400`  | `invalid_request`     | The body does not match the schema (schema message in `error`)        |
+| `400`  | `invalid_request`     | The body is not valid JSON (`Malformed JSON body`)                    |
+| `413`  | `invalid_request`     | The body is larger than 4 KiB (`Request body too large`)              |
 | `400`  | `email_not_allowed`   | `register`: domain not allowed, or an address with `+`                |
 | `401`  | `invalid_credentials` | `login`: unknown address or wrong password                            |
 | `401`  | `unauthenticated`     | `me`, `password/change`: no session, or it expired                    |
@@ -216,14 +296,16 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 
 ### Administrators: `/api/admin/*`
 
-What an administrator can do to accounts (FR-13). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when).
+What an administrator can do to accounts (FR-13) and to the cooldown (FR-16). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value).
 
-| Route                                    | Body           | Does                                                                                 |
-| ---------------------------------------- | -------------- | ------------------------------------------------------------------------------------ |
-| `GET /api/admin/users?query=<text>`      | none           | Up to 20 accounts whose address contains the text                                    |
-| `POST /api/admin/users/:id/block`        | `{ "reason" }` | Blocks the account: its sessions and live connections end at once, it cannot sign in |
-| `POST /api/admin/users/:id/unblock`      | none           | Lifts the block                                                                      |
-| `POST /api/admin/users/:id/sessions/end` | none           | Signs every browser of the account out; its owner can sign in again                  |
+| Route                                    | Body               | Does                                                                                 |
+| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------ |
+| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text                                    |
+| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in |
+| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                      |
+| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                  |
+| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                   |
+| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                              |
 
 `:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action:
 
@@ -242,12 +324,20 @@ What an administrator can do to accounts (FR-13). There are no admin screens yet
 
 Times are Unix milliseconds, `sessions` is the number of signed-in browsers.
 
-| Status | `code`            | Case                                                                                                       |
-| ------ | ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request` | No `query`, no `reason`, or the account is an administrator (take the address out of `ADMIN_EMAILS` first) |
-| `401`  | `unauthenticated` | No session                                                                                                 |
-| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                 |
-| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account)                                            |
+The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number from `0` (off) to `86400000` (a day), or `null` to go back to `PIXEL_COOLDOWN_SECONDS`. Both answer:
+
+```json
+{ "success": true, "cooldownMs": 30000, "defaultCooldownMs": 60000, "setByAdmin": true }
+```
+
+`defaultCooldownMs` is `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` says whether `cooldownMs` is an administrator's value.
+
+| Status | `code`            | Case                                                                                                                                    |
+| ------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first) |
+| `401`  | `unauthenticated` | No session                                                                                                                              |
+| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                              |
+| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account)                                                                         |
 
 The role is read from the database on every request, so a role taken away stops working at once.
 
@@ -337,7 +427,7 @@ The **backend starts a heartbeat timer for each WebSocket connection**. When no 
 
 1. **Initial page load:** frontend requests `GET /api/palette`, `GET /api/canvas/size` and `GET /api/canvas` once, stores the palette, dimensions, full flat color array, `eventId`, and `timestamp`.
 2. **Subscribe:** frontend opens `/api/ws?afterEventId=<eventId>&afterTimestamp=<timestamp>`; backend sends any events missed since the snapshot, then streams live updates.
-3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos` and `colorIndex`; backend validates, saves, and broadcasts the event to all connected clients.
+3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos`, `colorIndex` and a new `requestId` (the same one again on a retry); backend validates, answers a repeat with the first pixel, checks the cooldown, saves, and broadcasts the event to all connected clients. The answer carries the cooldown that starts; after a reload the page asks `GET /api/cooldown`.
 4. **Apply updates:** frontend changes only the positions specified by incoming `pixels` events; it does not fetch the full canvas again after each update.
 5. **Recover:** after a disconnect, frontend reconnects using its last applied checkpoint. If it receives `reset`, it fetches a new full canvas snapshot and subscribes again. It keeps the existing palette and canvas size unless it needs a full reinitialization.
 6. **Connection health:** backend sends WebSocket ping frames after 15 seconds of inactivity; clients respond with pong; dead connections are closed to free server resources.
