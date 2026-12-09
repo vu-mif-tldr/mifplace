@@ -256,6 +256,8 @@ describe('CanvasPage', () => {
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.locked);
     expect(wrapper.text()).toContain(texts.locked);
     expect(logged).not.toHaveBeenCalled();
+    // The cell is let go: no pixel can go there, so the button does not offer one
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
     // Another cell clears the message
     await pick(wrapper, 1, 1);
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');

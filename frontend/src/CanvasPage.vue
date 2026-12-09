@@ -261,9 +261,11 @@ async function place() {
       cooldown.apply(error.state);
       return;
     }
-    // Not a failure either: the area is locked, and saying so is the whole answer
+    // Not a failure either: the area is locked. The message says so, and the cell is let go,
+    // so the button no longer offers a pixel that cannot go there; another pick clears it.
     if (error instanceof LockedError) {
       pixelError.value = texts.locked;
+      if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
       return;
     }
     console.error(error);
