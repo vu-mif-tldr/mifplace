@@ -251,7 +251,7 @@ function addCanvasRoutes(
       res,
       400,
       'invalid_request',
-      `The area must be on the canvas (${canvas.size.width} x ${canvas.size.height}).`
+      `area: must be on the canvas (${canvas.size.width} x ${canvas.size.height}).`
     );
 
   // The locks in force, oldest first
@@ -310,7 +310,7 @@ function addCanvasRoutes(
           error.firstAt === null
             ? 'at: the canvas has no pixels yet.'
             : error.at > error.now
-              ? `at: ${error.at} is in the future; times are Unix milliseconds.`
+              ? `at: ${error.at} is after the server's time (${error.now}); times are Unix milliseconds.`
               : `at: ${error.at} is before the first pixel (${error.firstAt}); times are Unix milliseconds, and eventId 0 is the empty canvas.`
         );
       }
@@ -324,7 +324,7 @@ function addCanvasRoutes(
       }
       throw error;
     }
-    const { events, toEventId, changes, blankCells } = restored;
+    const { events, toEventId, toEventAt, changedBy, changes, blankCells } = restored;
     if (!dryRun) {
       console.log(
         `Admin ${admin.id} restored area ${JSON.stringify(area)} to event ${toEventId}: ${events.length} cells changed`
@@ -334,6 +334,8 @@ function addCanvasRoutes(
       success: true,
       dryRun,
       toEventId,
+      toEventAt,
+      changedBy,
       changes,
       written: events.length,
       firstEventId: events[0]?.id ?? null,

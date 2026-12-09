@@ -167,7 +167,7 @@ export const CanvasLockSchema = z.object({
 export type CanvasLock = z.infer<typeof CanvasLockSchema>;
 
 // Body of POST /api/admin/locks: the area to lock
-export const LockAreaRequestSchema = z.object({ area: CanvasAreaSchema });
+export const LockAreaRequestSchema = z.strictObject({ area: CanvasAreaSchema });
 export type LockAreaRequest = z.infer<typeof LockAreaRequestSchema>;
 
 // 200 response of GET /api/admin/locks: the locks in force, oldest first
@@ -186,10 +186,11 @@ export type AdminLockResponse = z.infer<typeof AdminLockResponseSchema>;
 
 // Body of POST /api/admin/restore: the area and the moment it goes back to, either an event id
 // (0: before the first pixel) or a time (Unix ms: the newest event placed at or before it).
-// blankColorId paints the cells that were not painted yet at that moment; left out or null,
-// they keep their colour. dryRun answers what would change and writes nothing.
+// blankColorId paints the cells that had no colour at that moment and have one now; left out
+// or null, they keep their colour. dryRun answers what would change and writes nothing.
+// Unknown fields are refused, so a misspelt dryRun never writes.
 export const RestoreAreaRequestSchema = z
-  .object({
+  .strictObject({
     area: CanvasAreaSchema.refine((area) => areaCells(area) <= MAX_RESTORE_CELLS, {
       message: `at most ${MAX_RESTORE_CELLS} cells at a time`,
     }),
@@ -199,7 +200,7 @@ export const RestoreAreaRequestSchema = z
     dryRun: z.boolean().optional(),
   })
   .refine((body) => (body.eventId === undefined) !== (body.at === undefined), {
-    message: 'give either eventId or at',
+    message: 'give exactly one of eventId and at',
   });
 export type RestoreAreaRequest = z.infer<typeof RestoreAreaRequestSchema>;
 
@@ -208,8 +209,19 @@ export const RestoreAreaResponseSchema = z.object({
   success: z.literal(true),
   // Whether this was a dry run: then nothing was written
   dryRun: z.boolean(),
-  // The moment the area went back to: the last event that counted
+  // The moment the area went back to: the last event that counted, and its time (Unix ms;
+  // null for 0, the empty canvas)
   toEventId: z.int().nonnegative(),
+  toEventAt: z.int().nonnegative().nullable(),
+  // Who placed pixels in the area after that moment, most pixels first: what the restore undoes
+  changedBy: z.array(
+    z.object({
+      userId: z.int().nonnegative(),
+      pixels: z.int().positive(),
+      firstAt: z.int().nonnegative(),
+      lastAt: z.int().nonnegative(),
+    })
+  ),
   // How many cells differ from that moment: written, or in a dry run would be written
   changes: z.int().nonnegative(),
   // How many cells got a new event, and the ids of those events (contiguous); both null
@@ -217,7 +229,8 @@ export const RestoreAreaResponseSchema = z.object({
   written: z.int().nonnegative(),
   firstEventId: z.int().positive().nullable(),
   lastEventId: z.int().positive().nullable(),
-  // Cells that were not painted yet at that moment (painted blankColorId, or left as they are)
+  // Cells that had no colour at that moment and have one now (painted blankColorId, or left as
+  // they are without it)
   blankCells: z.int().nonnegative(),
 });
 export type RestoreAreaResponse = z.infer<typeof RestoreAreaResponseSchema>;

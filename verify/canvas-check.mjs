@@ -155,13 +155,20 @@ const AREAS = [
   [1, 0], // corners the wrong way round
   [0, 2], // off the canvas
 ];
-// What a restore writes, by the spec: cells of the area whose target colour differs from now
+// The colour a cell of the area should show after a restore, by the spec: its colour at the
+// moment; a cell with none then gets the blank colour if it has one now, else stays as it is
+const restoredColor = (events, pos, to, blank) => {
+  const past = colorAt(events, pos, to);
+  const now = colorAt(events, pos);
+  if (past >= 0) return past;
+  return now >= 0 && blank !== null ? blank : now;
+};
+// What a restore writes: cells of the area whose target colour differs from now
 const restoreWrites = (s, [x0, x1, to, blank]) => {
   const writes = [];
   for (let pos = x0; pos <= x1; pos += 1) {
-    const past = colorAt(s.events, pos, to);
-    const target = past >= 0 ? past : blank;
-    if (target !== null && target !== colorAt(s.events, pos)) writes.push([pos, target]);
+    const target = restoredColor(s.events, pos, to, blank);
+    if (target !== colorAt(s.events, pos)) writes.push([pos, target]);
   }
   return writes;
 };
@@ -280,8 +287,7 @@ const model = {
         (b, a, [x0, x1, to, blank]) =>
           replay(a.events).every((c, pos) => {
             if (pos < x0 || pos > x1) return c === colorAt(b.events, pos);
-            const past = colorAt(b.events, pos, to);
-            return c === (past >= 0 ? past : (blank ?? colorAt(b.events, pos)));
+            return c === restoredColor(b.events, pos, to, blank);
           }) || 'a cell does not show its colour at the moment (or blank), or one outside changed',
         (b, a) => same(a.locks, b.locks) || 'a restore changed the locks',
         (b, a) => same(a.memory, replay(a.events)) || 'memory differs from the log after a restore',

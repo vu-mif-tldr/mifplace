@@ -104,22 +104,35 @@ export class MomentOutOfRangeError extends Error {
 export type RestoreMoment = { eventId: number } | { at: number };
 
 export interface RestoreOptions {
-  // The colour for cells that were never painted at the moment; null or left out: they keep
-  // their colour
+  // The colour for cells that had no colour at the moment and have one now; null or left out:
+  // they keep their colour. A cell with no colour then and now is left alone either way.
   blankColorId?: number | null;
   // Work out what would change and write nothing, not even to the admin log
   dryRun?: boolean;
+}
+
+// One user's pixels in an area after a moment
+export interface AreaAuthor {
+  userId: number;
+  pixels: number;
+  firstAt: number;
+  lastAt: number;
 }
 
 // What restoreArea did. events are the new events in id order (ids are contiguous: one
 // writer, one transaction); none in a dry run. toEventId is the moment the area went back to.
 export interface RestoredArea {
   toEventId: number;
+  // The time of that event (Unix ms); null for 0, the empty canvas
+  toEventAt: number | null;
+  // Who placed pixels in the area after the moment, most pixels first: what the restore undoes
+  changedBy: AreaAuthor[];
   events: EventRow[];
   // How many cells differ from the moment (and the blank colour): written, or in a dry run
   // would be written
   changes: number;
-  // Cells of the area that had no event up to the moment (never painted then)
+  // Cells of the area that had no colour at the moment and have one now: painted blankColorId,
+  // or left as they are without it
   blankCells: number;
   // The id of the admin_log row; null in a dry run
   logId: number | null;
@@ -669,6 +682,14 @@ export class MifDb {
          (SELECT color_id FROM events WHERE position = @position
            ORDER BY id DESC LIMIT 1) AS current`
     );
+    // The pixels placed in one row of an area after a moment, by user: a range of
+    // events_position. The restore reads it before it writes, so its own pixels are not counted.
+    const selectRowAuthors = db.prepare(
+      `SELECT user_id AS userId, COUNT(*) AS pixels, MIN(timestamp) AS firstAt,
+              MAX(timestamp) AS lastAt
+         FROM events WHERE position BETWEEN @from AND @to AND id > @upTo GROUP BY user_id`
+    );
+    const selectEventTimestamp = db.prepare('SELECT timestamp FROM events WHERE id = ?');
     // Reads the past colours and writes the changed cells in one transaction, started IMMEDIATE
     // (restoreArea): no pixel can come between the read and the write, and the events, whose
     // ids are contiguous, and the log entry are written together or not at all.
@@ -701,6 +722,35 @@ export class MifDb {
           }
           toEventId = (selectEventAt.get(moment.at) as { id: number } | undefined)?.id ?? 0;
         }
+        const toEventAt =
+          toEventId === 0
+            ? null
+            : (selectEventTimestamp.get(toEventId) as { timestamp: number }).timestamp;
+        const authors = new Map<number, AreaAuthor>();
+        for (let y = area.y0; y <= area.y1; y += 1) {
+          const rows = selectRowAuthors.all({
+            from: y * width + area.x0,
+            to: y * width + area.x1,
+            upTo: toEventId,
+          }) as AreaAuthor[];
+          for (const row of rows) {
+            const seen = authors.get(row.userId);
+            authors.set(
+              row.userId,
+              seen
+                ? {
+                    userId: row.userId,
+                    pixels: seen.pixels + row.pixels,
+                    firstAt: Math.min(seen.firstAt, row.firstAt),
+                    lastAt: Math.max(seen.lastAt, row.lastAt),
+                  }
+                : row
+            );
+          }
+        }
+        const changedBy = [...authors.values()].sort(
+          (a, b) => b.pixels - a.pixels || a.userId - b.userId
+        );
         const events: EventRow[] = [];
         let changes = 0;
         let blankCells = 0;
@@ -711,6 +761,8 @@ export class MifDb {
               past: number | null;
               current: number | null;
             };
+            // No colour then and none now: the cell already looks as it did
+            if (past === null && current === null) continue;
             if (past === null) blankCells += 1;
             const color = past ?? blankColorId;
             if (color === null || color === current) continue;
@@ -722,7 +774,9 @@ export class MifDb {
             events.push({ id, user_id: adminId, color_id: color, position, timestamp: now });
           }
         }
-        if (dryRun) return { toEventId, events, changes, blankCells, logId: null };
+        if (dryRun) {
+          return { toEventId, toEventAt, changedBy, events, changes, blankCells, logId: null };
+        }
         const details = {
           area,
           toEventId,
@@ -737,7 +791,7 @@ export class MifDb {
         const logId = Number(
           insertAdminLog.run(adminId, 'restore', null, JSON.stringify(details), now).lastInsertRowid
         );
-        return { toEventId, events, changes, blankCells, logId };
+        return { toEventId, toEventAt, changedBy, events, changes, blankCells, logId };
       }
     );
   }

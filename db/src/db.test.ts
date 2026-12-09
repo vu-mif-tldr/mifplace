@@ -1067,22 +1067,45 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     );
   });
 
-  it('paints cells that were blank at the moment with blankColorId', () => {
+  it('paints the cells painted on an empty canvas with blankColorId, and only those', () => {
     const { mif, db, admin } = canvasDb();
     mif.appendEvent(pixel(0, 0, 0, 3), 1000);
     mif.appendEvent(pixel(0, 1, 0, 6), 2000);
-    const restored = mif.restoreArea(
+    const area = { x0: 0, y0: 0, x1: 2, y1: 0 };
+    // Without a blank colour the two cells stay, and the answer counts them
+    const kept = mif.restoreArea(admin, area, { eventId: 0 }, {}, 3000);
+    assert.deepEqual([kept.changes, kept.blankCells, kept.events.length], [0, 2, 0]);
+    const restored = mif.restoreArea(admin, area, { eventId: 0 }, { blankColorId: 1 }, 3000);
+    assert.deepEqual([restored.toEventId, restored.toEventAt], [0, null]);
+    assert.deepEqual(restored.changedBy, [{ userId: 0, pixels: 2, firstAt: 1000, lastAt: 2000 }]);
+    assert.equal(restored.blankCells, 2);
+    // (2,0) was never painted and still is not: it already looks as it did, nothing is written
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[1, 1, null]]);
+    assert.equal(restored.events.length, 2);
+  });
+
+  it('answers who painted the area after the moment, most pixels first', () => {
+    const { mif, admin } = canvasDb();
+    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1).id;
+    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1).id;
+    mif.appendEvent(pixel(ona, 0, 0, 3), 1000);
+    mif.appendEvent(pixel(jonas, 0, 0, 4), 2000);
+    mif.appendEvent(pixel(jonas, 1, 1, 4), 3000);
+    mif.appendEvent(pixel(ona, 5, 5, 4), 3500); // outside the area
+    mif.appendEvent(pixel(ona, 1, 0, 5), 4000);
+    mif.appendEvent(pixel(jonas, 0, 1, 4), 5000);
+    const dry = mif.restoreArea(
       admin,
-      { x0: 0, y0: 0, x1: 2, y1: 0 },
-      { eventId: 0 },
-      { blankColorId: 1 },
-      3000
+      { x0: 0, y0: 0, x1: 1, y1: 1 },
+      { at: 1500 },
+      { dryRun: true },
+      6000
     );
-    assert.equal(restored.toEventId, 0);
-    assert.equal(restored.blankCells, 3);
-    // (2,0) was never painted: now white as well, since it is blank in both
-    assert.deepEqual(colors(db, 0, 0, 2, 0), [[1, 1, 1]]);
-    assert.equal(restored.events.length, 3);
+    assert.deepEqual([dry.toEventId, dry.toEventAt], [1, 1000]);
+    assert.deepEqual(dry.changedBy, [
+      { userId: jonas, pixels: 3, firstAt: 2000, lastAt: 5000 },
+      { userId: ona, pixels: 1, firstAt: 4000, lastAt: 4000 },
+    ]);
   });
 
   it('finds the moment by time: the newest event placed at or before it', () => {
@@ -1129,17 +1152,25 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     mif.appendEvent(pixel(0, 1, 0, 7), 2000);
     const area = { x0: 0, y0: 0, x1: 2, y1: 0 };
     const dry = mif.restoreArea(admin, area, { eventId: 1 }, { blankColorId: 1, dryRun: true });
-    assert.deepEqual(dry, { toEventId: 1, events: [], changes: 3, blankCells: 2, logId: null });
+    assert.deepEqual(dry, {
+      toEventId: 1,
+      toEventAt: 1000,
+      changedBy: [{ userId: 0, pixels: 2, firstAt: 2000, lastAt: 2000 }],
+      events: [],
+      changes: 2,
+      blankCells: 1,
+      logId: null,
+    });
     assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [3, 0]);
     assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, null]]);
     // The real one changes exactly what the dry run said
     const real = mif.restoreArea(admin, area, { eventId: 1 }, { blankColorId: 1 });
-    assert.equal(real.changes, 3);
-    assert.equal(real.events.length, 3);
-    // And is undone by a restore to the event before it, except the blank cell, which keeps
-    // a colour: "never painted" cannot be written
+    assert.equal(real.changes, 2);
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[1, 1, null]]);
+    // And a restore to the event before it undoes all of it, the blank colour too: that colour
+    // only went on cells that had one
     mif.restoreArea(admin, area, { eventId: real.events[0]!.id - 1 });
-    assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, 1]]);
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, null]]);
   });
 
   it('writes nothing for an area that did not change, and still logs the restore', () => {

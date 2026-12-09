@@ -209,7 +209,7 @@ describe('locked areas (FR-17)', () => {
     const off = await lock({ x0: 0, y0: 0, x1: 8, y1: 0 });
     assert.deepEqual(
       [off.status, off.body.code, off.body.error],
-      [400, 'invalid_request', 'The area must be on the canvas (8 x 8).']
+      [400, 'invalid_request', 'area: must be on the canvas (8 x 8).']
     );
     const turned = await lock({ x0: 3, y0: 0, x1: 2, y1: 0 });
     assert.deepEqual([turned.status, turned.body.code], [400, 'invalid_request']);
@@ -260,13 +260,23 @@ describe('POST /api/admin/restore (FR-15)', () => {
       success: true,
       dryRun: false,
       toEventId: beforeVandal,
+      toEventAt: momentAt,
+      // The vandal's three pixels inside the area; the one at (6,6) is outside
+      changedBy: [
+        {
+          userId: db.findUserByEmail(USER)!.id,
+          pixels: 3,
+          firstAt: momentAt + 60_000,
+          lastAt: momentAt + 60_000,
+        },
+      ],
       changes: 2,
-      // (1,1) and (3,2) changed; (1,2) and (2,2) did not; (2,1) and (3,1) were never painted
-      // then, so (2,1) keeps the vandal's colour
+      // (1,1) and (3,2) changed; (1,2) and (2,2) did not; (2,1) had no colour then and has the
+      // vandal's now, so without blankColorId it keeps it; (3,1) has none then and now
       written: 2,
       firstEventId: first,
       lastEventId: first + 1,
-      blankCells: 2,
+      blankCells: 1,
     });
 
     const expected = [
@@ -290,7 +300,7 @@ describe('POST /api/admin/restore (FR-15)', () => {
     assert.equal(db.getAdminLog(1)[0]!.action, 'restore');
   });
 
-  it('paints blank cells with blankColorId and accepts an event id', async () => {
+  it('paints a cell painted on the empty canvas with blankColorId, not one still empty', async () => {
     const { call, signUp, place, picture } = await start();
     const admin = await signUp(ADMIN);
     const jonas = await signUp(USER);
@@ -300,8 +310,8 @@ describe('POST /api/admin/restore (FR-15)', () => {
       body: { area: { x0: 0, y0: 0, x1: 1, y1: 0 }, eventId: 0, blankColorId: 1 },
     });
     assert.equal(restore.status, 200);
-    assert.equal(restore.body.written, 2);
-    assert.deepEqual((await picture(admin))[0]!.slice(0, 3), [1, 1, -1]);
+    assert.deepEqual([restore.body.written, restore.body.blankCells], [1, 1]);
+    assert.deepEqual((await picture(admin))[0]!.slice(0, 3), [1, -1, -1]);
   });
 
   it('refuses a bad request before writing anything', async () => {
@@ -311,8 +321,8 @@ describe('POST /api/admin/restore (FR-15)', () => {
     const restore = (body: unknown) => call('POST', '/api/admin/restore', { cookie: admin, body });
     const area = { x0: 0, y0: 0, x1: 1, y1: 1 };
     const cases: [unknown, RegExp][] = [
-      [{ area }, /give either eventId or at/],
-      [{ area, eventId: 1, at: 5 }, /give either eventId or at/],
+      [{ area }, /give exactly one of eventId and at/],
+      [{ area, eventId: 1, at: 5 }, /give exactly one of eventId and at/],
       [{ area, eventId: 2 }, /there is no event 2, the last one is 1/],
       [{ area, eventId: 0, blankColorId: 99 }, /color not in palette/],
       [{ area: { x0: 0, y0: 0, x1: 0, y1: 8 }, eventId: 0 }, /on the canvas/],
@@ -322,8 +332,14 @@ describe('POST /api/admin/restore (FR-15)', () => {
         { area, at: Math.floor(START / 1000) },
         /before the first pixel \(\d+\).*eventId 0 is the empty canvas/,
       ],
-      [{ area, at: START + 60_000 }, /is in the future; times are Unix milliseconds/],
+      [
+        { area, at: START + 60_000 },
+        new RegExp(`is after the server's time \\(${START}\\); times are Unix milliseconds`),
+      ],
       [{ area, eventId: 0, dryRun: 'yes' }, /dryRun/],
+      // A misspelt flag is refused, not ignored: the restore would run for real
+      [{ area, eventId: 0, dry_run: true }, /dry_run/],
+      [{ area, eventId: 0, dryrun: true }, /dryrun/],
     ];
     for (const [body, message] of cases) {
       const answer = await restore(body);
@@ -351,11 +367,16 @@ describe('a dry run of a restore', () => {
       success: true,
       dryRun: true,
       toEventId: 0,
-      changes: 3,
+      toEventAt: null,
+      changedBy: [
+        { userId: db.findUserByEmail(ADMIN)!.id, pixels: 2, firstAt: START, lastAt: START },
+      ],
+      // (2,0) has no colour then and now: nothing to do there
+      changes: 2,
       written: 0,
       firstEventId: null,
       lastEventId: null,
-      blankCells: 3,
+      blankCells: 2,
     });
     assert.equal(db.getLastEventId(), 2);
     assert.equal(db.getAdminLog(10).length, 0);
