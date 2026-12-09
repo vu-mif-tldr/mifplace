@@ -1,0 +1,39 @@
+$ npm test -w frontend -- src/api.test.ts
+mutate page-reads-locked-answer
+files frontend/src/api.ts (lines 160 to 180)
+planted 19 edits, every one this command can make here.
+killed    18. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     18 of 19 caught of the defects that ran, 94.7%.
+
+survivors. Each is a defect the check did not notice.
+  frontend/src/api.ts:165  condition: body.success becomes true
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    frontend/src/api.ts:160  compare: < becomes <=. exit 1
+  killed    frontend/src/api.ts:160  compare: > becomes >=. exit 1
+  killed    frontend/src/api.ts:163  condition: response.status === 429 becomes true. exit 1
+  killed    frontend/src/api.ts:163  condition: response.status === 429 becomes false. exit 1
+  killed    frontend/src/api.ts:163  compare: === becomes !==. exit 1
+  killed    frontend/src/api.ts:163  number: 429 becomes 430. exit 1
+  survived  frontend/src/api.ts:165  condition: body.success becomes true
+  killed    frontend/src/api.ts:165  condition: body.success becomes false. exit 1
+  killed    frontend/src/api.ts:167  throw: delete throw new CooldownError(retryAfterMs, { cooldownMs, nextPlacementAt, retryAfterMs });. exit 1
+  killed    frontend/src/api.ts:170  condition: response.status === 423 becomes true. exit 1
+  killed    frontend/src/api.ts:170  condition: response.status === 423 becomes false. exit 1
+  killed    frontend/src/api.ts:170  compare: === becomes !==. exit 1
+  killed    frontend/src/api.ts:170  number: 423 becomes 424. exit 1
+  killed    frontend/src/api.ts:172  condition: body.success becomes true. exit 1
+  killed    frontend/src/api.ts:172  condition: body.success becomes false. exit 1
+  killed    frontend/src/api.ts:172  throw: delete throw new LockedError(body.data.area);. exit 1
+  killed    frontend/src/api.ts:176  condition: !placed.success becomes true. exit 1
+  killed    frontend/src/api.ts:176  condition: !placed.success becomes false. exit 1
+  killed    frontend/src/api.ts:177  throw: delete throw new Error(`The answer to the pixel is invalid: ${zodErrorMessage(placed.error)}`);. exit 1

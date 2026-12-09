@@ -55,3 +55,18 @@ ts	id	event	commit	hash	note	result
 2026-12-09T10:45:34Z	admin-routes-refuse	sync	e8189d3	ee736f09e256bddc	read round-3 fixes: page hint, docs, licence notice in the checker; no change to covered logic	holds
 2026-12-09T10:45:34Z	restore-hand-picture	run	e8189d3	6513b4c1b514600a	exit 0, 0.3 s	holds
 2026-12-09T10:45:34Z	restore-hand-picture	sync	e8189d3	6513b4c1b514600a	read round-3 fixes: page hint, docs, licence notice in the checker; no change to covered logic	holds
+2026-12-09T10:47:06Z	page-reads-locked-answer	add	4524a20	c5a5e26662b292d4	The page turns a 423 answer with a valid body into LockedError with the area, sends the pixel once and never retries it; any other refusal stays an ordinary error	unchecked
+2026-12-09T10:47:06Z	page-reads-locked-answer	run	4524a20	c5a5e26662b292d4	exit 0, 0.3 s	holds
+2026-12-09T10:47:09Z	page-reads-locked-answer	mutate	4524a20	c5a5e26662b292d4	killed 17, survived 2, invalid 0. 19 planted. Report in verify/mutation/page-reads-locked-answer.txt	killed 17 of 19
+2026-12-09T10:47:17Z	page-reads-locked-answer	run	4524a20	c5a5e26662b292d4	exit 0, 0.3 s	holds
+2026-12-09T10:47:19Z	page-reads-locked-answer	mutate	4524a20	c5a5e26662b292d4	killed 17, survived 2, invalid 0. 19 planted. Report in verify/mutation/page-reads-locked-answer.txt	killed 17 of 19
+2026-12-09T10:47:26Z	page-reads-locked-answer	run	4524a20	c5a5e26662b292d4	exit 0, 0.3 s	holds
+2026-12-09T10:47:29Z	page-reads-locked-answer	mutate	4524a20	c5a5e26662b292d4	killed 18, survived 1, invalid 0. 19 planted. Report in verify/mutation/page-reads-locked-answer.txt	killed 18 of 19
+2026-12-09T10:47:39Z	batch-without-blooms	add	4524a20	0a435e06c961c98b	A live batch of more than MAX_BATCH_FOR_BLOOMS pixels (a catch-up or a restore) adds no blooms, no top lights, no activity and no ticker entries; a smaller one adds them	unchecked
+2026-12-09T10:47:39Z	batch-without-blooms	run	4524a20	0a435e06c961c98b	exit 0, 0.5 s	holds
+2026-12-09T10:47:44Z	batch-without-blooms	mutate	4524a20	0a435e06c961c98b	killed 12, survived 18, invalid 0. 30 planted of 40 possible, seed 1. Report in verify/mutation/batch-without-blooms.txt	killed 12 of 30
+2026-12-09T10:47:44Z	waived-frontend-src-texts-ts	waive	4524a20		Lithuanian copy of the page; the locked texts are checked word for word in CanvasPage.test.ts and their room in the bar by its reserve test	waived
+2026-12-09T10:47:45Z	waived-backend-src-server-ts	waive	4524a20		startup wiring and log lines: it connects MifDb, areaRestorer and the live stream, whose properties are rows locks-and-restore-model and admin-routes-refuse (canvas-admin.test.ts wires them the same way)	waived
+2026-12-09T10:47:45Z	waived-tools-src-seed-png-ts	waive	4524a20		command-line entry point; this branch only passes ignoreLocks: true, the rule that row locks-and-restore-model checks for admin placements	waived
+2026-12-09T10:47:53Z	batch-without-blooms	run	4524a20	0a435e06c961c98b	exit 0, 0.5 s	holds
+2026-12-09T10:47:56Z	batch-without-blooms	mutate	4524a20	0a435e06c961c98b	killed 11, survived 5, invalid 0. 16 planted. Report in verify/mutation/batch-without-blooms.txt	killed 11 of 16

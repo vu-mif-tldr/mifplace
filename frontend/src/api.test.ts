@@ -264,6 +264,20 @@ describe('api', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
 
+    it('treats a 423 without the locked body (a proxy page, say) as a plain failure', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 423,
+        json: async () => ({ success: false, error: 'Locked' }),
+      });
+
+      const error = await placePixel(0, 0).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(LockedError);
+      expect((error as Error).message).toBe('Could not place the pixel');
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
     it('treats the per-IP 429, which has no code, as a plain failure', async () => {
       fetchMock.mockResolvedValue({
         ok: false,

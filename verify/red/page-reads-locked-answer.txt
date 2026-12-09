@@ -1,0 +1,49 @@
+# made by 100x verify mutate
+# command: npm test -w frontend -- src/api.test.ts
+# defect: frontend/src/api.ts:160 compare: < becomes <=
+# exit: 1
+# digest: 9cd89a69ae41d481
+FAIL  page-reads-locked-answer. a planted defect made the check fail at frontend/src/api.ts:160: compare: < becomes <= (exit 1)
+> frontend@1.0.0 test
+> vitest run src/api.test.ts
+
+
+ RUN  v5.0.5 <project>/frontend
+
+ ❯ src/api.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/api.test.ts [ src/api.test.ts ]
+Error: Transform failed with 1 error:
+
+[31m[PARSE_ERROR] [0mUnexpected token
+     [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m src/api.ts:160:59 [38;5;246m][0m
+     [38;5;246m│[0m
+ [38;5;246m160 │[0m [38;5;249ma[0m[38;5;249ms[0m[38;5;249my[0m[38;5;249mn[0m[38;5;249mc[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mu[0m[38;5;249mn[0m[38;5;249mc[0m[38;5;249mt[0m[38;5;249mi[0m[38;5;249mo[0m[38;5;249mn[0m[38;5;249m [0m[38;5;249mp[0m[38;5;249ml[0m[38;5;249ma[0m[38;5;249mc[0m[38;5;249me[0m[38;5;249md[0m[38;5;249mO[0m[38;5;249mr[0m[38;5;249mT[0m[38;5;249mh[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mw[0m[38;5;249m([0m[38;5;249mr[0m[38;5;249me[0m[38;5;249ms[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mn[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249m:[0m[38;5;249m [0m[38;5;249mR[0m[38;5;249me[0m[38;5;249ms[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mn[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249m)[0m[38;5;249m:[0m[38;5;249m [0m[38;5;249mP[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249mi[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249m<[0m=[38;5;249mP[0m[38;5;249ml[0m[38;5;249ma[0m[38;5;249mc[0m[38;5;249me[0m[38;5;249mP[0m[38;5;249mi[0m[38;5;249mx[0m[38;5;249me[0m[38;5;249ml[0m[38;5;249mR[0m[38;5;249me[0m[38;5;249ms[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mn[0m[38;5;249ms[0m[38;5;249me[0m[38;5;249m>[0m[38;5;249m [0m[38;5;249m{[0m
+ [38;5;240m    │[0m                                                           ┬  
+ [38;5;240m    │[0m                                                           ╰── 
+[38;5;246m─────╯[0m
+
+  Plugin: vite:oxc
+  File: <project>/frontend/src/api.ts
+ ❯ transformWithOxc ../../../../../../../../..<project>/node_modules/vite/dist/node/chunks/node.js:7618:19
+ ❯ TransformPluginContext.transform ../../../../../../../../..<project>/node_modules/vite/dist/node/chunks/node.js:7690:26
+ ❯ EnvironmentPluginContainer.transform ../../../../../../../../..<project>/node_modules/vite/dist/node/chunks/node.js:8582:51
+ ❯ loadAndTransform ../../../../../../../../..<project>/node_modules/vite/dist/node/chunks/node.js:20155:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  12:47:27
+   Duration  71ms (worker 98%, environment 2%)
+
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path <project>/frontend
+npm error workspace frontend@1.0.0
+npm error location <project>/frontend
+npm error command failed
+npm error command sh -c vitest run src/api.test.ts
