@@ -253,8 +253,11 @@ describe('CanvasPage', () => {
     await pick(wrapper, 0, 0);
     await pick(wrapper, 0, 0);
     await flushPromises();
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.locked);
-    expect(wrapper.text()).toContain(texts.locked);
+    const message =
+      'Sritį nuo (0, 0) iki (1, 1) užrakino administratorius: čia kol kas piešti negalima.';
+    expect(texts.locked(0, 0, 1, 1)).toBe(message);
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(message);
+    expect(wrapper.text()).toContain(message);
     expect(logged).not.toHaveBeenCalled();
     // The cell is let go: no pixel can go there, so the button does not offer one
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);

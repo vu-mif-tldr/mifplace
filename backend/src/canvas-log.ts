@@ -5,6 +5,7 @@ import type {
   NewEvent,
   PlacementRules,
   RestoreMoment,
+  RestoreOptions,
   RestoredArea,
 } from '@mifplace/db';
 import { CanvasStore, type CanvasEvent } from './canvas-state.js';
@@ -75,11 +76,12 @@ export function areaRestorer(
   adminId: number,
   area: CanvasArea,
   moment: RestoreMoment,
-  blankColorId: number | null,
+  options: RestoreOptions,
   now: number
 ) => RestoredArea {
-  return (adminId, area, moment, blankColorId, now) => {
-    const restored = mifDb.restoreArea(adminId, area, moment, blankColorId, now);
+  return (adminId, area, moment, options, now) => {
+    // A dry run writes nothing, so there is nothing to apply or send
+    const restored = mifDb.restoreArea(adminId, area, moment, options, now);
     for (const row of restored.events) {
       const event = toCanvasEvent(row);
       canvas.apply(event);

@@ -187,7 +187,7 @@ export type AdminLockResponse = z.infer<typeof AdminLockResponseSchema>;
 // Body of POST /api/admin/restore: the area and the moment it goes back to, either an event id
 // (0: before the first pixel) or a time (Unix ms: the newest event placed at or before it).
 // blankColorId paints the cells that were not painted yet at that moment; left out or null,
-// they keep their colour.
+// they keep their colour. dryRun answers what would change and writes nothing.
 export const RestoreAreaRequestSchema = z
   .object({
     area: CanvasAreaSchema.refine((area) => areaCells(area) <= MAX_RESTORE_CELLS, {
@@ -196,6 +196,7 @@ export const RestoreAreaRequestSchema = z
     eventId: z.int().nonnegative().optional(),
     at: z.int().nonnegative().optional(),
     blankColorId: z.int().nullable().optional(),
+    dryRun: z.boolean().optional(),
   })
   .refine((body) => (body.eventId === undefined) !== (body.at === undefined), {
     message: 'give either eventId or at',
@@ -205,10 +206,14 @@ export type RestoreAreaRequest = z.infer<typeof RestoreAreaRequestSchema>;
 // 200 response of POST /api/admin/restore
 export const RestoreAreaResponseSchema = z.object({
   success: z.literal(true),
+  // Whether this was a dry run: then nothing was written
+  dryRun: z.boolean(),
   // The moment the area went back to: the last event that counted
   toEventId: z.int().nonnegative(),
+  // How many cells differ from that moment: written, or in a dry run would be written
+  changes: z.int().nonnegative(),
   // How many cells got a new event, and the ids of those events (contiguous); both null
-  // when nothing had changed
+  // when nothing was written. To undo the restore, restore the area to firstEventId - 1.
   written: z.int().nonnegative(),
   firstEventId: z.int().positive().nullable(),
   lastEventId: z.int().positive().nullable(),

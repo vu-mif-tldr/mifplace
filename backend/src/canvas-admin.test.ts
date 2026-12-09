@@ -256,7 +256,9 @@ describe('POST /api/admin/restore (FR-15)', () => {
     const first = beforeVandal + 5;
     assert.deepEqual(restored.body, {
       success: true,
+      dryRun: false,
       toEventId: beforeVandal,
+      changes: 2,
       // (1,1) and (3,2) changed; (1,2) and (2,2) did not; (2,1) and (3,1) were never painted
       // then, so (2,1) keeps the vandal's colour
       written: 2,
@@ -313,6 +315,13 @@ describe('POST /api/admin/restore (FR-15)', () => {
       [{ area, eventId: 0, blankColorId: 99 }, /color not in palette/],
       [{ area: { x0: 0, y0: 0, x1: 0, y1: 8 }, eventId: 0 }, /on the canvas/],
       [{ area: { x0: 0, y0: 0, x1: 63, y1: 64 }, eventId: 0 }, /at most 4096 cells/],
+      // Seconds for milliseconds, and a time to come
+      [
+        { area, at: Math.floor(START / 1000) },
+        /before the first pixel \(\d+\).*eventId 0 is the empty canvas/,
+      ],
+      [{ area, at: START + 60_000 }, /is in the future; times are Unix milliseconds/],
+      [{ area, eventId: 0, dryRun: 'yes' }, /dryRun/],
     ];
     for (const [body, message] of cases) {
       const answer = await restore(body);
@@ -322,6 +331,49 @@ describe('POST /api/admin/restore (FR-15)', () => {
     }
     assert.equal(db.getLastEventId(), 1);
     assert.equal(db.getAdminLog(10).length, 0);
+  });
+});
+
+describe('a dry run of a restore', () => {
+  it('answers what would change, sends nothing and logs nothing', async () => {
+    const { call, signUp, place, batches, db } = await start();
+    const admin = await signUp(ADMIN);
+    await place(admin, 0, 0, 5);
+    await place(admin, 1, 0, 5);
+    await batches();
+    const dry = await call('POST', '/api/admin/restore', {
+      cookie: admin,
+      body: { area: { x0: 0, y0: 0, x1: 2, y1: 0 }, eventId: 0, blankColorId: 1, dryRun: true },
+    });
+    assert.deepEqual(dry.body, {
+      success: true,
+      dryRun: true,
+      toEventId: 0,
+      changes: 3,
+      written: 0,
+      firstEventId: null,
+      lastEventId: null,
+      blankCells: 3,
+    });
+    assert.equal(db.getLastEventId(), 2);
+    assert.equal(db.getAdminLog(10).length, 0);
+    assert.deepEqual(await batches(), []);
+  });
+});
+
+describe('locking the same area twice', () => {
+  it('answers the lock in force with 200, so one unlock opens the area', async () => {
+    const { call, signUp, place } = await start();
+    const admin = await signUp(ADMIN);
+    const jonas = await signUp(USER);
+    const body = { area: { x0: 0, y0: 0, x1: 1, y1: 1 } };
+    const first = await call('POST', '/api/admin/locks', { cookie: admin, body });
+    const again = await call('POST', '/api/admin/locks', { cookie: admin, body });
+    assert.deepEqual([first.status, again.status], [201, 200]);
+    assert.deepEqual(again.body.lock, first.body.lock);
+    const id = (first.body.lock as { id: number }).id;
+    assert.equal((await call('DELETE', `/api/admin/locks/${id}`, { cookie: admin })).status, 200);
+    assert.equal((await place(jonas, 0, 0, 1)).status, 201);
   });
 });
 

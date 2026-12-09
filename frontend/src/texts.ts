@@ -26,8 +26,9 @@ export const texts = {
   loadFailedHint: 'Patikrink interneto ryšį ir bandyk dar kartą.',
   retry: 'Bandyti dar kartą',
   placeFailed: 'Pikselio padėti nepavyko. Bandyk dar kartą.',
-  // 423: an administrator locked the area (FR-17)
-  locked: 'Šią drobės sritį administratorius užrakino: čia kol kas piešti negalima.',
+  // 423: an administrator locked the area (FR-17); its corners, so the edge is known
+  locked: (x0: number, y0: number, x1: number, y1: number) =>
+    `Sritį nuo (${x0}, ${y0}) iki (${x1}, ${y1}) užrakino administratorius: čia kol kas piešti negalima.`,
   // The cooldown (FR-8, FR-10): said to screen readers when it starts and ends, while the
   // button counts down
   cooldown: (ms: number) => `Kitą pikselį galėsi padėti po ${wait(ms)}.`,

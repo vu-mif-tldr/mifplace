@@ -264,7 +264,8 @@ async function place() {
     // Not a failure either: the area is locked. The message says so, and the cell is let go,
     // so the button no longer offers a pixel that cannot go there; another pick clears it.
     if (error instanceof LockedError) {
-      pixelError.value = texts.locked;
+      const { x0, y0, x1, y1 } = error.area;
+      pixelError.value = texts.locked(x0, y0, x1, y1);
       if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
       return;
     }

@@ -1,9 +1,11 @@
 import { Router, type RequestHandler, type Response } from 'express';
 import {
+  MomentOutOfRangeError,
   UnknownEventError,
   type AdminUserRow,
   type CanvasLockRow,
   type RestoreMoment,
+  type RestoreOptions,
   type RestoredArea,
 } from '@mifplace/db';
 import {
@@ -47,7 +49,11 @@ export interface AdminStore {
   unblockUser(adminId: number, userId: number, now: number): AdminUserRow | undefined;
   endUserSessions(adminId: number, userId: number, now: number): number | undefined;
   getActiveLocks(): CanvasLockRow[];
-  lockArea(adminId: number, area: CanvasArea, now: number): CanvasLockRow;
+  lockArea(
+    adminId: number,
+    area: CanvasArea,
+    now: number
+  ): { lock: CanvasLockRow; created: boolean };
   unlockArea(adminId: number, lockId: number, now: number): CanvasLockRow | undefined;
 }
 
@@ -57,7 +63,7 @@ export type RestoreArea = (
   adminId: number,
   area: CanvasArea,
   moment: RestoreMoment,
-  blankColorId: number | null,
+  options: RestoreOptions,
   now: number
 ) => RestoredArea;
 
@@ -253,16 +259,17 @@ function addCanvasRoutes(
     res.json({ success: true, locks: store.getActiveLocks().map(publicLock) })
   );
 
-  // Locks an area: from the next pixel on, only administrators place there
+  // Locks an area: from the next pixel on, only administrators place there. The same area
+  // again answers the lock in force (200), so lifting it once opens the area.
   router.post('/locks', (req, res: AdminResponse) => {
     const body = LockAreaRequestSchema.safeParse(req.body);
     if (!body.success) return fail(res, 400, 'invalid_request', zodErrorMessage(body.error));
     const { area } = body.data;
     if (!onCanvas(area, canvas.size)) return offCanvas(res);
     const admin = sessionUser(res)!;
-    const lock = store.lockArea(admin.id, area, now());
-    console.log(`Admin ${admin.id} locked area ${lock.id}: ${JSON.stringify(area)}`);
-    return res.status(201).json({ success: true, lock: publicLock(lock) });
+    const { lock, created } = store.lockArea(admin.id, area, now());
+    if (created) console.log(`Admin ${admin.id} locked area ${lock.id}: ${JSON.stringify(area)}`);
+    return res.status(created ? 201 : 200).json({ success: true, lock: publicLock(lock) });
   });
 
   // Lifts a lock; 404 when there is none with that id in force
@@ -283,7 +290,7 @@ function addCanvasRoutes(
   router.post('/restore', (req, res: AdminResponse) => {
     const body = RestoreAreaRequestSchema.safeParse(req.body);
     if (!body.success) return fail(res, 400, 'invalid_request', zodErrorMessage(body.error));
-    const { area, eventId, at, blankColorId = null } = body.data;
+    const { area, eventId, at, blankColorId = null, dryRun = false } = body.data;
     if (!onCanvas(area, canvas.size)) return offCanvas(res);
     if (blankColorId !== null && !canvas.paletteIds.has(blankColorId)) {
       return fail(res, 400, 'invalid_request', 'blankColorId: color not in palette');
@@ -293,8 +300,20 @@ function addCanvasRoutes(
     const moment: RestoreMoment = eventId === undefined ? { at: at! } : { eventId };
     let restored: RestoredArea;
     try {
-      restored = restore(admin.id, area, moment, blankColorId, now());
+      restored = restore(admin.id, area, moment, { blankColorId, dryRun }, now());
     } catch (error) {
+      if (error instanceof MomentOutOfRangeError) {
+        return fail(
+          res,
+          400,
+          'invalid_request',
+          error.firstAt === null
+            ? 'at: the canvas has no pixels yet.'
+            : error.at > error.now
+              ? `at: ${error.at} is in the future; times are Unix milliseconds.`
+              : `at: ${error.at} is before the first pixel (${error.firstAt}); times are Unix milliseconds, and eventId 0 is the empty canvas.`
+        );
+      }
       if (error instanceof UnknownEventError) {
         return fail(
           res,
@@ -305,13 +324,17 @@ function addCanvasRoutes(
       }
       throw error;
     }
-    const { events, toEventId, blankCells } = restored;
-    console.log(
-      `Admin ${admin.id} restored area ${JSON.stringify(area)} to event ${toEventId}: ${events.length} cells changed`
-    );
+    const { events, toEventId, changes, blankCells } = restored;
+    if (!dryRun) {
+      console.log(
+        `Admin ${admin.id} restored area ${JSON.stringify(area)} to event ${toEventId}: ${events.length} cells changed`
+      );
+    }
     return res.json({
       success: true,
+      dryRun,
       toEventId,
+      changes,
       written: events.length,
       firstEventId: events[0]?.id ?? null,
       lastEventId: events[events.length - 1]?.id ?? null,

@@ -9,6 +9,7 @@ import {
   LockedError,
   MifDb,
   RequestIdReusedError,
+  MomentOutOfRangeError,
   UnknownEventError,
   openDb,
   resolveDbPath,
@@ -875,7 +876,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
 
   it('refuses a pixel inside an active lock unless locks are ignored, and writes nothing', () => {
     const { mif, admin } = canvasDb();
-    const lock = mif.lockArea(admin, { x0: 10, y0: 20, x1: 12, y1: 21 }, 1000);
+    const lock = mif.lockArea(admin, { x0: 10, y0: 20, x1: 12, y1: 21 }, 1000).lock;
     assert.equal(lock.removed_at, null);
 
     // Every corner of the area is inside, the cells next to it are not
@@ -937,8 +938,8 @@ describe('MifDb locked areas and restore (MP-153)', () => {
   it('unlocks once, keeps the row and logs every lock and unlock', () => {
     const { mif, db, admin } = canvasDb();
     const area = { x0: 0, y0: 0, x1: 1, y1: 1 };
-    const a = mif.lockArea(admin, area, 1000);
-    const b = mif.lockArea(admin, { x0: 5, y0: 5, x1: 5, y1: 5 }, 1100);
+    const a = mif.lockArea(admin, area, 1000).lock;
+    const b = mif.lockArea(admin, { x0: 5, y0: 5, x1: 5, y1: 5 }, 1100).lock;
     assert.deepEqual(
       mif.getActiveLocks().map((lock) => lock.id),
       [a.id, b.id]
@@ -970,6 +971,21 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     );
     // The database refuses corners in the wrong order
     assert.throws(() => mif.lockArea(admin, { x0: 2, y0: 0, x1: 1, y1: 0 }, 1), /CHECK/);
+  });
+
+  it('answers the lock in force when the same area is locked again', () => {
+    const { mif, admin } = canvasDb();
+    const area = { x0: 1, y0: 1, x1: 2, y1: 2 };
+    const first = mif.lockArea(admin, area, 1000);
+    assert.equal(first.created, true);
+    assert.deepEqual(mif.lockArea(admin, area, 2000), { lock: first.lock, created: false });
+    // Another area, even an overlapping one, is a lock of its own
+    assert.equal(mif.lockArea(admin, { ...area, x1: 3 }, 2000).created, true);
+    assert.equal(mif.getActiveLocks().length, 2);
+    assert.equal(mif.getAdminLog(10).length, 2);
+    // Once lifted, the area can be locked again
+    mif.unlockArea(admin, first.lock.id, 3000);
+    assert.equal(mif.lockArea(admin, area, 4000).created, true);
   });
 
   it('keeps the locks over a restart', () => {
@@ -1004,7 +1020,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
       admin,
       { x0: 0, y0: 0, x1: 2, y1: 1 },
       { eventId: picture },
-      null,
+      {},
       3000
     );
 
@@ -1059,7 +1075,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
       admin,
       { x0: 0, y0: 0, x1: 2, y1: 0 },
       { eventId: 0 },
-      1,
+      { blankColorId: 1 },
       3000
     );
     assert.equal(restored.toEventId, 0);
@@ -1074,11 +1090,56 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     mif.appendEvent(pixel(0, 0, 0, 1), 1000);
     mif.appendEvent(pixel(0, 0, 0, 2), 2000);
     mif.appendEvent(pixel(0, 0, 0, 3), 3000);
-    assert.equal(mif.restoreArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, { at: 2500 }).toEventId, 2);
+    const cell = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    assert.equal(mif.restoreArea(admin, cell, { at: 2500 }, {}, 4000).toEventId, 2);
     assert.deepEqual(colors(db, 0, 0, 0, 0), [[2]]);
-    // Before the first event: the empty canvas, nothing to write without blankColorId
-    const empty = mif.restoreArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, { at: 999 });
-    assert.deepEqual([empty.toEventId, empty.events.length, empty.blankCells], [0, 0, 1]);
+    // The first event's own time is in the log; the empty canvas is eventId 0, not a time
+    assert.equal(mif.restoreArea(admin, cell, { at: 1000 }, {}, 4000).toEventId, 1);
+  });
+
+  it('refuses a time before the first event or after now: seconds for milliseconds', () => {
+    const { mif, admin } = canvasDb();
+    const cell = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    // No events at all
+    assert.throws(
+      () => mif.restoreArea(admin, cell, { at: 5 }, {}, 4000),
+      (error: unknown) => error instanceof MomentOutOfRangeError && error.firstAt === null
+    );
+    mif.appendEvent(pixel(0, 0, 0, 1), 1_760_000_000_000);
+    const now = 1_760_000_100_000;
+    for (const at of [1_760_000_050, 1_759_999_999_999, now + 1]) {
+      assert.throws(
+        () => mif.restoreArea(admin, cell, { at }, { blankColorId: 0 }, now),
+        (error: unknown) =>
+          error instanceof MomentOutOfRangeError &&
+          error.at === at &&
+          error.firstAt === 1_760_000_000_000 &&
+          error.now === now,
+        String(at)
+      );
+    }
+    assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [1, 0]);
+    assert.equal(mif.restoreArea(admin, cell, { at: now }, {}, now).toEventId, 1);
+  });
+
+  it('answers a dry run with what would change and writes nothing, not even the admin log', () => {
+    const { mif, db, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    mif.appendEvent(pixel(0, 0, 0, 7), 2000);
+    mif.appendEvent(pixel(0, 1, 0, 7), 2000);
+    const area = { x0: 0, y0: 0, x1: 2, y1: 0 };
+    const dry = mif.restoreArea(admin, area, { eventId: 1 }, { blankColorId: 1, dryRun: true });
+    assert.deepEqual(dry, { toEventId: 1, events: [], changes: 3, blankCells: 2, logId: null });
+    assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [3, 0]);
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, null]]);
+    // The real one changes exactly what the dry run said
+    const real = mif.restoreArea(admin, area, { eventId: 1 }, { blankColorId: 1 });
+    assert.equal(real.changes, 3);
+    assert.equal(real.events.length, 3);
+    // And is undone by a restore to the event before it, except the blank cell, which keeps
+    // a colour: "never painted" cannot be written
+    mif.restoreArea(admin, area, { eventId: real.events[0]!.id - 1 });
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, 1]]);
   });
 
   it('writes nothing for an area that did not change, and still logs the restore', () => {
@@ -1100,8 +1161,20 @@ describe('MifDb locked areas and restore (MP-153)', () => {
       (error: unknown) =>
         error instanceof UnknownEventError && error.eventId === 2 && error.lastEventId === 1
     );
+    for (const area of [
+      { x0: 120, y0: 0, x1: 128, y1: 0 },
+      { x0: 3, y0: 0, x1: 2, y1: 0 },
+      { x0: 0, y0: 2, x1: 0, y1: 1 },
+      { x0: -1, y0: 0, x1: 0, y1: 0 },
+    ]) {
+      assert.throws(
+        () => mif.restoreArea(admin, area, { eventId: 0 }, { blankColorId: 1 }),
+        RangeError,
+        JSON.stringify(area)
+      );
+    }
     assert.throws(
-      () => mif.restoreArea(admin, { x0: 120, y0: 0, x1: 128, y1: 0 }, { eventId: 0 }, 1),
+      () => mif.restoreArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, { eventId: -1 }),
       RangeError
     );
     assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [1, 0]);

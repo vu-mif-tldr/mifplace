@@ -338,13 +338,13 @@ The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number
 
 `defaultCooldownMs` is `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` says whether `cooldownMs` is an administrator's value.
 
-| Status | `code`            | Case                                                                                                                                    |
-| ------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first) |
-| `400`  | `invalid_request` | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two     |
-| `401`  | `unauthenticated` | No session                                                                                                                              |
-| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                              |
-| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                          |
+| Status | `code`            | Case                                                                                                                                                                 |
+| ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
+| `400`  | `invalid_request` | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
+| `401`  | `unauthenticated` | No session                                                                                                                                                           |
+| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                                                           |
+| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                                                       |
 
 The role is read from the database on every request, so a role taken away stops working at once.
 
@@ -356,7 +356,7 @@ An `area` is a rectangle of cells, `x0..x1` and `y0..y1` with both ends included
 
 A locked area (FR-17) refuses pixels from everybody but the administrators. The check runs in the same database transaction that stores the pixel, before the [cooldown](#cooldown), so a pixel sent a moment after the lock is refused too, however many tabs send it. Locks are stored (`canvas_locks`, migration 011) and hold after a restart until they are lifted. Lifting keeps the row with who lifted it and when.
 
-`POST /api/admin/locks` with `{ "area": {...} }` answers `201`, `GET` answers `{"success":true,"locks":[...]}` and `DELETE /api/admin/locks/:id` answers `200` with the lock it lifted:
+`POST /api/admin/locks` with `{ "area": {...} }` answers `201`; the same area while a lock over exactly those cells is in force answers `200` with that lock and adds none, so lifting it once opens the area (overlapping areas are separate locks). `GET` answers `{"success":true,"locks":[...]}` and `DELETE /api/admin/locks/:id` answers `200` with the lock it lifted:
 
 ```json
 {
@@ -370,7 +370,7 @@ A locked area (FR-17) refuses pixels from everybody but the administrators. The 
 }
 ```
 
-A pixel of a user inside the area is refused with `423` and `code` `locked`; nothing is stored and no cooldown starts. The page says the area is locked and does not retry.
+A pixel of a user inside the area is refused with `423` and `code` `locked`; nothing is stored and no cooldown starts. The page says which area is locked, from `area` ("Sritį nuo (10, 20) iki (25, 31) užrakino administratorius…"), lets go of the cell and does not retry.
 
 ```json
 {
@@ -391,9 +391,11 @@ The canvas does not show locked areas yet; a user finds one by placing in it.
 { "area": { "x0": 10, "y0": 20, "x1": 25, "y1": 31 }, "at": 1760000000000, "blankColorId": 1 }
 ```
 
-- **The moment** is either `at`, a time in Unix ms, meaning the newest pixel placed at or before it, or `eventId`, an event id from the log (`0` is the empty canvas before the first pixel). Exactly one of the two. Events are ordered by id, so `at` is matched against the times of the events and the last match by id wins. An `eventId` after the last event is a `400`.
+- **The moment** is either `at`, a time in Unix ms, meaning the newest pixel placed at or before it, or `eventId`, an event id from the log (`0` is the empty canvas before the first pixel). Exactly one of the two. Events are ordered by id, so `at` is matched against the times of the events and the last match by id wins. An `eventId` after the last event is a `400`, and so is an `at` before the first pixel or after the server's clock: a time in seconds instead of milliseconds is refused instead of restoring the area to an empty canvas.
+- **`dryRun: true`** answers what the restore would do (`changes`, `blankCells`, `toEventId`) and writes nothing: no pixels, no live message, no admin log row. Try it first when unsure of the moment.
 - **What it writes:** every cell of the area whose colour now differs from its colour at the moment gets a new pixel of the administrator, with the time of the request. Nothing is deleted or changed: the history keeps the pixels that were undone and the restore after them (ADR-0001), and a timelapse (FR-20) and the history of a cell show both. Cells that did not change get nothing. A locked area does not stop a restore.
 - **Cells that were not painted yet at the moment** cannot become unpainted again: there is no event for that. They keep their colour, unless `blankColorId` (a palette id) is given, then they get that colour. The answer counts them as `blankCells`.
+- **Undoing a restore:** restore the same area to `firstEventId - 1` of its answer (or the admin log row). Every cell gets its colour from before the restore back, except the cells it painted with `blankColorId`: those keep a colour, for the reason above.
 - **Size:** at most 4096 cells (64 x 64) per request; a larger area takes several. The limit keeps one restore to one live message of about 70 KB and the database transaction to about 10 ms.
 - **The open pages** get the new pixels on the [WebSocket](#2-websocket--apiws) like any others, in one `pixels` message (the restore is one step, and the server sends what came within 100 ms together). A page that reconnects later catches up from the log.
 - **The admin log** gets one `restore` row: the area, the moment (`toEventId`, and `at` when given), `blankColorId`, `blankCells`, how many pixels were written and the ids of the first and the last (they are consecutive).
@@ -403,7 +405,9 @@ The canvas does not show locked areas yet; a user finds one by placing in it.
 ```json
 {
   "success": true,
+  "dryRun": false,
   "toEventId": 5120,
+  "changes": 37,
   "written": 37,
   "firstEventId": 6001,
   "lastEventId": 6037,
@@ -411,7 +415,7 @@ The canvas does not show locked areas yet; a user finds one by placing in it.
 }
 ```
 
-`toEventId` is the moment that was used; `firstEventId` and `lastEventId` are `null` when no cell had changed.
+`toEventId` is the moment that was used. `changes` is how many cells differ from it: in a dry run the cells that would be written, otherwise the same as `written`. `firstEventId` and `lastEventId` are `null` when nothing was written.
 
 ## 2. WebSocket — `/api/ws`
 

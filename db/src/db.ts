@@ -85,19 +85,44 @@ export class UnknownEventError extends Error {
   }
 }
 
+// Thrown by restoreArea when the moment is a time outside the log: before its first event
+// (most likely seconds given for milliseconds; the empty canvas is eventId 0) or after now.
+// firstAt is the time of the first event, null for an empty log. Nothing was written.
+export class MomentOutOfRangeError extends Error {
+  constructor(
+    readonly at: number,
+    readonly firstAt: number | null,
+    readonly now: number
+  ) {
+    super(`The moment ${at} is outside the log (${firstAt ?? 'no events'} .. ${now})`);
+    this.name = 'MomentOutOfRangeError';
+  }
+}
+
 // The moment an area is restored to: an event id (0: before the first event), or a time
 // (Unix ms), which means the newest event with timestamp <= at (by id, see restoreArea).
 export type RestoreMoment = { eventId: number } | { at: number };
 
+export interface RestoreOptions {
+  // The colour for cells that were never painted at the moment; null or left out: they keep
+  // their colour
+  blankColorId?: number | null;
+  // Work out what would change and write nothing, not even to the admin log
+  dryRun?: boolean;
+}
+
 // What restoreArea did. events are the new events in id order (ids are contiguous: one
-// writer, one transaction). toEventId is the moment the area went back to.
+// writer, one transaction); none in a dry run. toEventId is the moment the area went back to.
 export interface RestoredArea {
   toEventId: number;
   events: EventRow[];
+  // How many cells differ from the moment (and the blank colour): written, or in a dry run
+  // would be written
+  changes: number;
   // Cells of the area that had no event up to the moment (never painted then)
   blankCells: number;
-  // The id of the admin_log row
-  logId: number;
+  // The id of the admin_log row; null in a dry run
+  logId: number | null;
 }
 
 // Thrown by appendEvent when the user placed a pixel less than the cooldown ago: nothing was
@@ -584,9 +609,22 @@ export class MifDb {
       `UPDATE canvas_locks SET removed_by = ?, removed_at = ?
          WHERE id = ? AND removed_at IS NULL RETURNING *`
     );
-    // The lock and its log entry change together.
+    const selectSameLock = db.prepare(
+      `SELECT * FROM canvas_locks
+        WHERE removed_at IS NULL AND x0 = ? AND y0 = ? AND x1 = ? AND y1 = ?
+        ORDER BY id LIMIT 1`
+    );
+    // The lock and its log entry change together. The same area locked again is the lock in
+    // force, not a second one that would keep the area locked after one is lifted.
     this.lockAreaTx = db.transaction(
-      (adminId: number, area: CanvasArea, now: number): CanvasLockRow => {
+      (
+        adminId: number,
+        area: CanvasArea,
+        now: number
+      ): { lock: CanvasLockRow; created: boolean } => {
+        const same = selectSameLock.get(area.x0, area.y0, area.x1, area.y1) as
+          CanvasLockRow | undefined;
+        if (same) return { lock: same, created: false };
         const lock = insertLock.get(
           area.x0,
           area.y0,
@@ -596,7 +634,7 @@ export class MifDb {
           now
         ) as CanvasLockRow;
         insertAdminLog.run(adminId, 'lock', null, JSON.stringify({ lockId: lock.id, area }), now);
-        return lock;
+        return { lock, created: true };
       }
     );
     this.unlockAreaTx = db.transaction(
@@ -621,6 +659,7 @@ export class MifDb {
     const selectEventAt = db.prepare(
       'SELECT id FROM events WHERE timestamp <= ? ORDER BY id DESC LIMIT 1'
     );
+    const selectFirstEventAt = db.prepare('SELECT timestamp FROM events ORDER BY id LIMIT 1');
     // The colour of a cell at a moment (its newest event with id <= @upTo) and now (its newest
     // event); NULL when it had none. Two steps down events_position.
     const selectCellColors = db.prepare(
@@ -638,24 +677,32 @@ export class MifDb {
         adminId: number,
         area: CanvasArea,
         moment: RestoreMoment,
-        blankColorId: number | null,
+        { blankColorId = null, dryRun = false }: RestoreOptions,
         now: number
       ): RestoredArea => {
         const { width, height } = this.getCanvasSize();
-        if (area.x1 >= width || area.y1 >= height) {
-          throw new RangeError(`Area ${JSON.stringify(area)} is outside the canvas`);
+        const { x0, y0, x1, y1 } = area;
+        if (!(x0 >= 0 && y0 >= 0 && x0 <= x1 && y0 <= y1 && x1 < width && y1 < height)) {
+          throw new RangeError(`Area ${JSON.stringify(area)} is not an area of the canvas`);
         }
         const lastEventId = (this.selectLastEventId.get() as { id: number }).id;
         let toEventId: number;
         if ('eventId' in moment) {
+          if (moment.eventId < 0) throw new RangeError(`eventId ${moment.eventId} is negative`);
           if (moment.eventId > lastEventId) {
             throw new UnknownEventError(moment.eventId, lastEventId);
           }
           toEventId = moment.eventId;
         } else {
+          const firstAt =
+            (selectFirstEventAt.get() as { timestamp: number } | undefined)?.timestamp ?? null;
+          if (firstAt === null || moment.at < firstAt || moment.at > now) {
+            throw new MomentOutOfRangeError(moment.at, firstAt, now);
+          }
           toEventId = (selectEventAt.get(moment.at) as { id: number } | undefined)?.id ?? 0;
         }
         const events: EventRow[] = [];
+        let changes = 0;
         let blankCells = 0;
         for (let y = area.y0; y <= area.y1; y += 1) {
           for (let x = area.x0; x <= area.x1; x += 1) {
@@ -667,12 +714,15 @@ export class MifDb {
             if (past === null) blankCells += 1;
             const color = past ?? blankColorId;
             if (color === null || color === current) continue;
+            changes += 1;
+            if (dryRun) continue;
             const id = Number(
               this.insertEvent.run(adminId, color, position, now, null).lastInsertRowid
             );
             events.push({ id, user_id: adminId, color_id: color, position, timestamp: now });
           }
         }
+        if (dryRun) return { toEventId, events, changes, blankCells, logId: null };
         const details = {
           area,
           toEventId,
@@ -687,7 +737,7 @@ export class MifDb {
         const logId = Number(
           insertAdminLog.run(adminId, 'restore', null, JSON.stringify(details), now).lastInsertRowid
         );
-        return { toEventId, events, blankCells, logId };
+        return { toEventId, events, changes, blankCells, logId };
       }
     );
   }
@@ -734,9 +784,15 @@ export class MifDb {
   }
 
   // Locks an area (FR-17): from the next pixel on, only placements that ignore locks (the
-  // administrators) go in there. Written to the admin log. The caller checks the area is on
-  // the canvas; the database only refuses corners in the wrong order.
-  lockArea(adminId: number, area: CanvasArea, now: number = Date.now()): CanvasLockRow {
+  // administrators) go in there. Written to the admin log. An area with a lock in force over
+  // exactly the same cells gets that lock back (created false), and nothing is written. The
+  // caller checks the area is on the canvas; the database only refuses corners in the wrong
+  // order.
+  lockArea(
+    adminId: number,
+    area: CanvasArea,
+    now: number = Date.now()
+  ): { lock: CanvasLockRow; created: boolean } {
     return this.lockAreaTx.immediate(adminId, area, now);
   }
 
@@ -752,17 +808,21 @@ export class MifDb {
   // painted at the moment gets blankColorId, or is left as it is when that is null; there is
   // no event for "unpainted". Locks do not apply (an administrator places). Written to the
   // admin log with the area, the moment and the ids of the new events.
-  // Throws RangeError for an area off the canvas and UnknownEventError for an eventId after
-  // the last event; then nothing is written. The caller keeps the area small: every cell is
-  // read, and every changed one becomes an event.
+  // Throws RangeError for an area off the canvas (or corners the wrong way round) or a negative
+  // eventId, UnknownEventError for an eventId after the last event, MomentOutOfRangeError for
+  // a time before the first event or after now; then nothing is written. With options.dryRun nothing is written either, and the answer
+  // says what would change. The caller keeps the area small: every cell is read, and every
+  // changed one becomes an event.
+  // To undo a restore, restore the same area to firstEventId - 1 of its events: cells it gave
+  // the blank colour keep a colour, since "never painted" cannot be written.
   restoreArea(
     adminId: number,
     area: CanvasArea,
     moment: RestoreMoment,
-    blankColorId: number | null = null,
+    options: RestoreOptions = {},
     now: number = Date.now()
   ): RestoredArea {
-    return this.restoreAreaTx.immediate(adminId, area, moment, blankColorId, now);
+    return this.restoreAreaTx.immediate(adminId, area, moment, options, now);
   }
 
   // When the user placed their last pixel (Unix ms), undefined if never.
