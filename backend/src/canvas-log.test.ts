@@ -64,7 +64,7 @@ describe('placePixel', () => {
     placePixel(mif, canvas, { user_id: 0, color_id: 2, position: 6 }, 5500);
     const before = canvas.snapshot();
 
-    assert.deepEqual(placePixel(mif, canvas, pixel, 6000, 60_000), {
+    assert.deepEqual(placePixel(mif, canvas, pixel, 6000, { cooldownMs: 60_000 }), {
       event: first.event,
       repeated: true,
     });

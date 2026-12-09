@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { CanvasSize, PaletteColor, UserRole } from '@mifplace/shared';
+import type { CanvasArea, CanvasSize, PaletteColor, UserRole } from '@mifplace/shared';
 import { resolveFromRoot } from './env.js';
 
 export type Db = Database.Database;
@@ -25,17 +25,79 @@ export type SessionUserRow = UserRow & { session_last_seen_at: number };
 // An account as an administrator sees it: with the number of its sessions that have not expired
 export type AdminUserRow = UserRow & { sessions: number };
 
-export type AdminAction = 'block' | 'unblock' | 'end_sessions' | 'set_cooldown';
+export type AdminAction =
+  'block' | 'unblock' | 'end_sessions' | 'set_cooldown' | 'restore' | 'lock' | 'unlock';
 
 export interface AdminLogRow {
   id: number;
   admin_id: number;
   action: AdminAction;
-  // The account acted on; null for a setting (set_cooldown)
+  // The account acted on; null for a setting (set_cooldown) and for the canvas (restore, lock,
+  // unlock)
   target_user_id: number | null;
-  // The reason of a block; the new cooldown in milliseconds (null: back to the default)
+  // The reason of a block; the new cooldown in milliseconds (null: back to the default); JSON
+  // for restore, lock and unlock (see restoreArea, lockArea, unlockArea)
   details: string | null;
   timestamp: number;
+}
+
+// A locked rectangle of the canvas (FR-17): cells x0..x1, y0..y1, both ends included. Only
+// administrators place inside an active one (removed_at null).
+export interface CanvasLockRow {
+  id: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  created_by: number;
+  created_at: number;
+  removed_by: number | null;
+  removed_at: number | null;
+}
+
+// What a placement is checked against, besides the request id (appendEventOnce).
+export interface PlacementRules {
+  // The cooldown in milliseconds; 0 or left out: no check (seed scripts, administrators)
+  cooldownMs?: number;
+  // True for an administrator (FR-14): places inside locked areas too. Left out, a pixel
+  // inside an active lock is refused, whoever places it.
+  ignoreLocks?: boolean;
+}
+
+// Thrown by appendEvent when the pixel is inside an active lock and the placement does not
+// ignore locks: nothing was written. lock is the first lock (lowest id) that holds the cell.
+export class LockedError extends Error {
+  constructor(readonly lock: CanvasLockRow) {
+    super(`Cell is inside locked area ${lock.id}`);
+    this.name = 'LockedError';
+  }
+}
+
+// Thrown by restoreArea when the moment is not in the log: an eventId above the last one.
+// Nothing was written.
+export class UnknownEventError extends Error {
+  constructor(
+    readonly eventId: number,
+    readonly lastEventId: number
+  ) {
+    super(`There is no event ${eventId}, the last one is ${lastEventId}`);
+    this.name = 'UnknownEventError';
+  }
+}
+
+// The moment an area is restored to: an event id (0: before the first event), or a time
+// (Unix ms), which means the newest event with timestamp <= at (by id, see restoreArea).
+export type RestoreMoment = { eventId: number } | { at: number };
+
+// What restoreArea did. events are the new events in id order (ids are contiguous: one
+// writer, one transaction). toEventId is the moment the area went back to.
+export interface RestoredArea {
+  toEventId: number;
+  events: EventRow[];
+  // Cells of the area that had no event up to the moment (never painted then)
+  blankCells: number;
+  // The id of the admin_log row
+  logId: number;
 }
 
 // Thrown by appendEvent when the user placed a pixel less than the cooldown ago: nothing was
@@ -182,6 +244,11 @@ export class MifDb {
   private readonly selectEventByRequest;
   private readonly selectPixelCooldown;
   private readonly setPixelCooldownTx;
+  private readonly selectLockAt;
+  private readonly selectActiveLocks;
+  private readonly lockAreaTx;
+  private readonly unlockAreaTx;
+  private readonly restoreAreaTx;
 
   constructor(private readonly db: Db) {
     this.insertEvent = db.prepare(
@@ -426,6 +493,18 @@ export class MifDb {
         WHERE user_id = ? AND request_id = ?`
     );
 
+    // The first active lock that holds a cell. The lock is stored in cells (x, y) and the event
+    // has a position (y * width + x, shared/src/position.ts), so the cell is worked out from
+    // the width of the canvas; both are integers, so / is integer division. Few locks exist at
+    // a time, so this reads them all without an index.
+    this.selectLockAt = db.prepare(
+      `SELECT l.* FROM canvas_locks l, canvas c
+        WHERE l.removed_at IS NULL
+          AND @position % c.width BETWEEN l.x0 AND l.x1
+          AND @position / c.width BETWEEN l.y0 AND l.y1
+        ORDER BY l.id LIMIT 1`
+    );
+
     // The check of the cooldown and the event are one transaction: two requests at once (two
     // tabs, a script) cannot both see "no pixel yet" and both insert. Node runs one request
     // at a time, but the transaction also holds against another process writing (appendEvent
@@ -434,8 +513,12 @@ export class MifDb {
     // that was placed is answered with that pixel, not refused for the cooldown it started.
     // The unique index events_user_request_id backs this up: a second insert with the same id
     // fails in the database even if this lookup were skipped.
+    // A locked area (FR-17) is checked in the same transaction as well, before the cooldown: a
+    // lock added a moment ago refuses the very next pixel, and a pixel refused for the lock
+    // does not tell its user to wait for nothing.
     this.appendTx = db.transaction(
-      (event: NewEvent, now: number, cooldownMs: number): AppendedEvent => {
+      (event: NewEvent, now: number, rules: PlacementRules): AppendedEvent => {
+        const cooldownMs = rules.cooldownMs ?? 0;
         const requestId = event.request_id ?? null;
         if (requestId !== null) {
           const first = this.selectEventByRequest.get(event.user_id, requestId) as
@@ -446,6 +529,11 @@ export class MifDb {
             }
             return { id: first.id, timestamp: first.timestamp, repeated: true };
           }
+        }
+        if (!rules.ignoreLocks) {
+          const lock = this.selectLockAt.get({ position: event.position }) as
+            CanvasLockRow | undefined;
+          if (lock) throw new LockedError(lock);
         }
         if (cooldownMs > 0) {
           const last = this.selectLastPlacement.get(event.user_id) as
@@ -482,6 +570,124 @@ export class MifDb {
         );
       }
     );
+
+    this.selectActiveLocks = db.prepare(
+      'SELECT * FROM canvas_locks WHERE removed_at IS NULL ORDER BY id'
+    );
+    const insertLock = db.prepare(
+      `INSERT INTO canvas_locks (x0, y0, x1, y1, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING *`
+    );
+    const removeLock = db.prepare(
+      `UPDATE canvas_locks SET removed_by = ?, removed_at = ?
+         WHERE id = ? AND removed_at IS NULL RETURNING *`
+    );
+    // The lock and its log entry change together.
+    this.lockAreaTx = db.transaction(
+      (adminId: number, area: CanvasArea, now: number): CanvasLockRow => {
+        const lock = insertLock.get(
+          area.x0,
+          area.y0,
+          area.x1,
+          area.y1,
+          adminId,
+          now
+        ) as CanvasLockRow;
+        insertAdminLog.run(adminId, 'lock', null, JSON.stringify({ lockId: lock.id, area }), now);
+        return lock;
+      }
+    );
+    this.unlockAreaTx = db.transaction(
+      (adminId: number, lockId: number, now: number): CanvasLockRow | undefined => {
+        const lock = removeLock.get(adminId, now, lockId) as CanvasLockRow | undefined;
+        if (!lock) return undefined;
+        const { x0, y0, x1, y1 } = lock;
+        insertAdminLog.run(
+          adminId,
+          'unlock',
+          null,
+          JSON.stringify({ lockId, area: { x0, y0, x1, y1 } }),
+          now
+        );
+        return lock;
+      }
+    );
+
+    // The newest event with timestamp <= at, by id: the log is ordered by id, and a clock that
+    // went back must not move the moment past later events. Reads backwards from the last
+    // event, so a recent moment is found after a few rows.
+    const selectEventAt = db.prepare(
+      'SELECT id FROM events WHERE timestamp <= ? ORDER BY id DESC LIMIT 1'
+    );
+    // The colour of a cell at a moment (its newest event with id <= @upTo) and now (its newest
+    // event); NULL when it had none. Two steps down events_position.
+    const selectCellColors = db.prepare(
+      `SELECT
+         (SELECT color_id FROM events WHERE position = @position AND id <= @upTo
+           ORDER BY id DESC LIMIT 1) AS past,
+         (SELECT color_id FROM events WHERE position = @position
+           ORDER BY id DESC LIMIT 1) AS current`
+    );
+    // Reads the past colours and writes the changed cells in one transaction, started IMMEDIATE
+    // (restoreArea): no pixel can come between the read and the write, and the events, whose
+    // ids are contiguous, and the log entry are written together or not at all.
+    this.restoreAreaTx = db.transaction(
+      (
+        adminId: number,
+        area: CanvasArea,
+        moment: RestoreMoment,
+        blankColorId: number | null,
+        now: number
+      ): RestoredArea => {
+        const { width, height } = this.getCanvasSize();
+        if (area.x1 >= width || area.y1 >= height) {
+          throw new RangeError(`Area ${JSON.stringify(area)} is outside the canvas`);
+        }
+        const lastEventId = (this.selectLastEventId.get() as { id: number }).id;
+        let toEventId: number;
+        if ('eventId' in moment) {
+          if (moment.eventId > lastEventId) {
+            throw new UnknownEventError(moment.eventId, lastEventId);
+          }
+          toEventId = moment.eventId;
+        } else {
+          toEventId = (selectEventAt.get(moment.at) as { id: number } | undefined)?.id ?? 0;
+        }
+        const events: EventRow[] = [];
+        let blankCells = 0;
+        for (let y = area.y0; y <= area.y1; y += 1) {
+          for (let x = area.x0; x <= area.x1; x += 1) {
+            const position = y * width + x;
+            const { past, current } = selectCellColors.get({ position, upTo: toEventId }) as {
+              past: number | null;
+              current: number | null;
+            };
+            if (past === null) blankCells += 1;
+            const color = past ?? blankColorId;
+            if (color === null || color === current) continue;
+            const id = Number(
+              this.insertEvent.run(adminId, color, position, now, null).lastInsertRowid
+            );
+            events.push({ id, user_id: adminId, color_id: color, position, timestamp: now });
+          }
+        }
+        const details = {
+          area,
+          toEventId,
+          ...('at' in moment ? { at: moment.at } : {}),
+          blankColorId,
+          blankCells,
+          written: events.length,
+          ...(events.length > 0
+            ? { firstEventId: events[0].id, lastEventId: events[events.length - 1].id }
+            : {}),
+        };
+        const logId = Number(
+          insertAdminLog.run(adminId, 'restore', null, JSON.stringify(details), now).lastInsertRowid
+        );
+        return { toEventId, events, blankCells, logId };
+      }
+    );
   }
 
   checkHealth(): void {
@@ -498,13 +704,14 @@ export class MifDb {
     return this.selectPalette.all() as PaletteColor[];
   }
 
-  // Appends an event to the log and returns its id. With a cooldown (milliseconds) it first
-  // checks the user's last event and throws CooldownError if that is less than the cooldown
-  // ago; 0 (the seed scripts, administrators) places without a check.
+  // Appends an event to the log and returns its id. Unless rules.ignoreLocks, a pixel inside an
+  // active lock throws LockedError. With rules.cooldownMs it then checks the user's last event
+  // and throws CooldownError if that is less than the cooldown ago; 0 (the seed scripts,
+  // administrators) places without a check. Nothing is written when it throws.
   // Throws if entry violates the schema constraints.
   // With a request_id see appendEventOnce; this returns the id of the first event then.
-  appendEvent(event: NewEvent, now: number = Date.now(), cooldownMs: number = 0): number {
-    return this.appendEventOnce(event, now, cooldownMs).id;
+  appendEvent(event: NewEvent, now: number = Date.now(), rules: PlacementRules = {}): number {
+    return this.appendEventOnce(event, now, rules).id;
   }
 
   // appendEvent that also says whether anything was written. When the user already has an
@@ -514,9 +721,46 @@ export class MifDb {
   appendEventOnce(
     event: NewEvent,
     now: number = Date.now(),
-    cooldownMs: number = 0
+    rules: PlacementRules = {}
   ): AppendedEvent {
-    return this.appendTx.immediate(event, now, cooldownMs);
+    return this.appendTx.immediate(event, now, rules);
+  }
+
+  // The locks in force, oldest first.
+  getActiveLocks(): CanvasLockRow[] {
+    return this.selectActiveLocks.all() as CanvasLockRow[];
+  }
+
+  // Locks an area (FR-17): from the next pixel on, only placements that ignore locks (the
+  // administrators) go in there. Written to the admin log. The caller checks the area is on
+  // the canvas; the database only refuses corners in the wrong order.
+  lockArea(adminId: number, area: CanvasArea, now: number = Date.now()): CanvasLockRow {
+    return this.lockAreaTx.immediate(adminId, area, now);
+  }
+
+  // Lifts a lock, written to the admin log. Undefined when there is no such lock or it was
+  // lifted already (nothing is written then).
+  unlockArea(adminId: number, lockId: number, now: number = Date.now()): CanvasLockRow | undefined {
+    return this.unlockAreaTx.immediate(adminId, lockId, now);
+  }
+
+  // Puts an area back the way it was at a moment (FR-15): every cell whose colour now differs
+  // from its colour then gets a new event by the administrator, with this timestamp. Nothing is
+  // deleted: the history keeps the pixels that are undone (ADR-0001). A cell that was never
+  // painted at the moment gets blankColorId, or is left as it is when that is null; there is
+  // no event for "unpainted". Locks do not apply (an administrator places). Written to the
+  // admin log with the area, the moment and the ids of the new events.
+  // Throws RangeError for an area off the canvas and UnknownEventError for an eventId after
+  // the last event; then nothing is written. The caller keeps the area small: every cell is
+  // read, and every changed one becomes an event.
+  restoreArea(
+    adminId: number,
+    area: CanvasArea,
+    moment: RestoreMoment,
+    blankColorId: number | null = null,
+    now: number = Date.now()
+  ): RestoredArea {
+    return this.restoreAreaTx.immediate(adminId, area, moment, blankColorId, now);
   }
 
   // When the user placed their last pixel (Unix ms), undefined if never.
@@ -558,8 +802,7 @@ export class MifDb {
     return (this.selectEventTimestamp.get(id) as { timestamp: number } | undefined)?.timestamp;
   }
 
-  // Events of one cell (see toPosition), newest first. There is no index on position,
-  // so this scans the log: fine for the MCP server, not for a request path.
+  // Events of one cell (see toPosition), newest first, through the index events_position.
   getPixelHistory(position: number, limit: number): EventRow[] {
     return this.selectPixelHistory.all(position, limit) as EventRow[];
   }

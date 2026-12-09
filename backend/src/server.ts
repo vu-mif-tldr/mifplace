@@ -3,7 +3,7 @@ import { createHttpServer } from './request-limits.js';
 import { createApp, listen } from './app.js';
 import { pixelCooldownFromEnv } from './cooldown.js';
 import type { CanvasStore } from './canvas-state.js';
-import { loadCanvas, pixelPlacer } from './canvas-log.js';
+import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { devAccountFromEnv } from './auth/dev-account.js';
@@ -133,6 +133,7 @@ const app = createApp({
   getCanvasState: () => canvas.snapshot(),
   // live is started below; a pixel cannot arrive before the server listens
   appendEvent: pixelPlacer(mifDb, canvas, (placed) => live.publish(placed)),
+  restoreArea: areaRestorer(mifDb, canvas, (placed) => live.publish(placed)),
   getLiveStats: () => live.stats(),
   rateLimits,
   trustProxy,

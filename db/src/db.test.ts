@@ -618,25 +618,25 @@ describe('MifDb cooldown', () => {
     const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
     const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000).id;
 
-    const first = mif.appendEvent(pixel(jonas), 10_000, 60_000);
+    const first = mif.appendEvent(pixel(jonas), 10_000, { cooldownMs: 60_000 });
     assert.equal(mif.getLastPlacementAt(jonas), 10_000);
     assert.throws(
-      () => mif.appendEvent(pixel(jonas, 1), 69_999, 60_000),
+      () => mif.appendEvent(pixel(jonas, 1), 69_999, { cooldownMs: 60_000 }),
       (error: unknown) => error instanceof CooldownError && error.nextPlacementAt === 70_000
     );
     assert.equal(mif.getLastEventId(), first);
     // Someone else is not held back by it
-    mif.appendEvent(pixel(ona), 20_000, 60_000);
+    mif.appendEvent(pixel(ona), 20_000, { cooldownMs: 60_000 });
     // Exactly the cooldown later is fine
-    assert.equal(mif.appendEvent(pixel(jonas, 2), 70_000, 60_000), first + 2);
+    assert.equal(mif.appendEvent(pixel(jonas, 2), 70_000, { cooldownMs: 60_000 }), first + 2);
     assert.equal(mif.getLastPlacementAt(jonas), 70_000);
   });
 
   it('places without a check when the cooldown is 0', () => {
     const { mif } = cooldownDb();
-    mif.appendEvent(pixel(0), 1000, 60_000);
+    mif.appendEvent(pixel(0), 1000, { cooldownMs: 60_000 });
     mif.appendEvent(pixel(0), 1001);
-    mif.appendEvent(pixel(0), 1002, 0);
+    mif.appendEvent(pixel(0), 1002, { cooldownMs: 0 });
     assert.equal(mif.getLastEventId(), 3);
     assert.equal(mif.getLastPlacementAt(0), 1002);
     assert.equal(mif.getLastPlacementAt(99), undefined);
@@ -647,8 +647,8 @@ describe('MifDb cooldown', () => {
     mif.appendEvent(pixel(0), 50_000);
     mif.appendEvent(pixel(0), 40_000);
     assert.equal(mif.getLastPlacementAt(0), 40_000);
-    assert.throws(() => mif.appendEvent(pixel(0), 45_000, 10_000), CooldownError);
-    mif.appendEvent(pixel(0), 50_000, 10_000);
+    assert.throws(() => mif.appendEvent(pixel(0), 45_000, { cooldownMs: 10_000 }), CooldownError);
+    mif.appendEvent(pixel(0), 50_000, { cooldownMs: 10_000 });
   });
 
   it('finds the last pixel of a user through the index', () => {
@@ -746,20 +746,20 @@ describe('MifDb request id (MP-71)', () => {
     const { mif } = requestDb();
     const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
 
-    const first = mif.appendEventOnce(pixel(jonas, ID), 10_000, 60_000);
+    const first = mif.appendEventOnce(pixel(jonas, ID), 10_000, { cooldownMs: 60_000 });
     assert.deepEqual(first, { id: first.id, timestamp: 10_000, repeated: false });
     // Within the cooldown: the repeat is the same pixel, not a new one
-    assert.deepEqual(mif.appendEventOnce(pixel(jonas, ID), 12_000, 60_000), {
+    assert.deepEqual(mif.appendEventOnce(pixel(jonas, ID), 12_000, { cooldownMs: 60_000 }), {
       id: first.id,
       timestamp: 10_000,
       repeated: true,
     });
-    assert.equal(mif.appendEvent(pixel(jonas, ID), 13_000, 60_000), first.id);
+    assert.equal(mif.appendEvent(pixel(jonas, ID), 13_000, { cooldownMs: 60_000 }), first.id);
     assert.equal(mif.getLastEventId(), first.id);
     assert.equal(mif.getLastPlacementAt(jonas), 10_000);
     // A new id is a new pixel, and the cooldown applies to it
     assert.throws(
-      () => mif.appendEventOnce(pixel(jonas, 'another-id-0000001'), 14_000, 60_000),
+      () => mif.appendEventOnce(pixel(jonas, 'another-id-0000001'), 14_000, { cooldownMs: 60_000 }),
       CooldownError
     );
   });
@@ -823,7 +823,7 @@ describe('MifDb request id (MP-71)', () => {
     before.db.close();
 
     const after = requestDb(file);
-    assert.deepEqual(after.mif.appendEventOnce(pixel(0, ID), 2000, 60_000), {
+    assert.deepEqual(after.mif.appendEventOnce(pixel(0, ID), 2000, { cooldownMs: 60_000 }), {
       id: first,
       timestamp: 1000,
       repeated: true,

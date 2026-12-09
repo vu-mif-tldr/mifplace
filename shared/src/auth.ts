@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ErrorResponseSchema } from './api.js';
+import { CanvasAreaSchema, ErrorResponseSchema, areaCells } from './api.js';
 
 // Accounts: sign-in with an email address and a password (docs/api.md, "Accounts").
 // The backend checks requests with these schemas, the frontend checks the forms and the
@@ -152,6 +152,71 @@ export const AdminCooldownResponseSchema = z.object({
 });
 export type AdminCooldownResponse = z.infer<typeof AdminCooldownResponseSchema>;
 
+// The largest area one restore takes, in cells (64 x 64). Every changed cell is a new event
+// and goes to every open page in one live message; a larger area takes several requests.
+export const MAX_RESTORE_CELLS = 4096;
+
+// A locked area as GET/POST /api/admin/locks return it
+export const CanvasLockSchema = z.object({
+  id: z.int().positive(),
+  area: CanvasAreaSchema,
+  // The administrator who locked it, and when (Unix ms)
+  createdBy: z.int().nonnegative(),
+  createdAt: z.int().nonnegative(),
+});
+export type CanvasLock = z.infer<typeof CanvasLockSchema>;
+
+// Body of POST /api/admin/locks: the area to lock
+export const LockAreaRequestSchema = z.object({ area: CanvasAreaSchema });
+export type LockAreaRequest = z.infer<typeof LockAreaRequestSchema>;
+
+// 200 response of GET /api/admin/locks: the locks in force, oldest first
+export const AdminLocksResponseSchema = z.object({
+  success: z.literal(true),
+  locks: z.array(CanvasLockSchema),
+});
+export type AdminLocksResponse = z.infer<typeof AdminLocksResponseSchema>;
+
+// 201 response of POST /api/admin/locks and 200 of DELETE /api/admin/locks/:id: the lock
+export const AdminLockResponseSchema = z.object({
+  success: z.literal(true),
+  lock: CanvasLockSchema,
+});
+export type AdminLockResponse = z.infer<typeof AdminLockResponseSchema>;
+
+// Body of POST /api/admin/restore: the area and the moment it goes back to, either an event id
+// (0: before the first pixel) or a time (Unix ms: the newest event placed at or before it).
+// blankColorId paints the cells that were not painted yet at that moment; left out or null,
+// they keep their colour.
+export const RestoreAreaRequestSchema = z
+  .object({
+    area: CanvasAreaSchema.refine((area) => areaCells(area) <= MAX_RESTORE_CELLS, {
+      message: `at most ${MAX_RESTORE_CELLS} cells at a time`,
+    }),
+    eventId: z.int().nonnegative().optional(),
+    at: z.int().nonnegative().optional(),
+    blankColorId: z.int().nullable().optional(),
+  })
+  .refine((body) => (body.eventId === undefined) !== (body.at === undefined), {
+    message: 'give either eventId or at',
+  });
+export type RestoreAreaRequest = z.infer<typeof RestoreAreaRequestSchema>;
+
+// 200 response of POST /api/admin/restore
+export const RestoreAreaResponseSchema = z.object({
+  success: z.literal(true),
+  // The moment the area went back to: the last event that counted
+  toEventId: z.int().nonnegative(),
+  // How many cells got a new event, and the ids of those events (contiguous); both null
+  // when nothing had changed
+  written: z.int().nonnegative(),
+  firstEventId: z.int().positive().nullable(),
+  lastEventId: z.int().positive().nullable(),
+  // Cells that were not painted yet at that moment (painted blankColorId, or left as they are)
+  blankCells: z.int().nonnegative(),
+});
+export type RestoreAreaResponse = z.infer<typeof RestoreAreaResponseSchema>;
+
 // The signed-in user, as the page sees it
 export const AuthUserSchema = z.object({
   email: z.string(),
@@ -185,7 +250,7 @@ export const AuthErrorCodeSchema = z.enum([
   'forbidden_origin',
   // 403: the route is for administrators
   'forbidden',
-  // 404: there is no such account
+  // 404: there is no such account (or lock, /api/admin/locks)
   'not_found',
   // 404: the link from the email is unknown, used or expired
   'invalid_token',
