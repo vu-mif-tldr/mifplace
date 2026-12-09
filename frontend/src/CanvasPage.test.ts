@@ -260,14 +260,17 @@ describe('CanvasPage', () => {
     expect(logged).not.toHaveBeenCalled();
     // The cell is let go: no pixel can go there, so the button does not offer one
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
-    // Another cell of the same area says so at once, before any wait, and stays picked: the
-    // lock may be lifted, the server decides
+    // Another cell of the same area says so at once, before any wait, as a hint, not a
+    // refusal: the lock may have been lifted since, the server decides. It stays picked.
     await pick(wrapper, 1, 1);
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(message);
+    const dock = wrapper.getComponent(PaletteDock);
+    expect(dock.props('error')).toBe('');
+    expect(dock.props('hint')).toBe('Sritis (0, 0)–(1, 1) buvo užrakinta. Gali bandyti dar kartą.');
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
-    // A cell outside it clears the message
+    // A cell outside it has the usual hint
     await pick(wrapper, 2, 2);
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    expect(dock.props('error')).toBe('');
+    expect(dock.props('hint')).not.toContain('užrakinta');
     wrapper.unmount();
   });
 
@@ -284,13 +287,16 @@ describe('CanvasPage', () => {
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
     await pick(wrapper, 0, 0);
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    expect(wrapper.getComponent(PaletteDock).props('hint')).not.toContain('užrakinta');
     wrapper.unmount();
   });
 
-  it('keeps room in the bar for the locked message with the widest corners', async () => {
+  it('keeps room in the bar for the locked messages with the widest corners', async () => {
     const wrapper = await page();
     const reserve = wrapper.getComponent(PaletteDock).props('longestHint') as string;
-    expect(reserve.length).toBeGreaterThanOrEqual(texts.locked(88, 88, 88, 88).length);
+    // The canvas of these tests is small: its widest coordinate is 8
+    expect(reserve.length).toBeGreaterThanOrEqual(texts.locked(8, 8, 8, 8).length);
+    expect(reserve.length).toBeGreaterThanOrEqual(texts.lockedBefore(8, 8, 8, 8).length);
     wrapper.unmount();
   });
 

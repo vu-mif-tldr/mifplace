@@ -370,7 +370,7 @@ A locked area (FR-17) refuses pixels from everybody but the administrators. The 
 }
 ```
 
-The server refuses a user's pixel inside the area with `423` and `code` `locked`. It stores nothing and starts no cooldown. The page says which area is locked, from `area` ("Sritį nuo (10, 20) iki (25, 31) užrakino administratorius…"), lets go of the cell and does not retry.
+The server refuses a user's pixel inside the area with `423` and `code` `locked`. It stores nothing and starts no cooldown. The page says which area is locked, from `area` ("Sritis (10, 20)–(25, 31) užrakinta. Pasirink kitą langelį."), lets go of the cell and does not retry.
 
 ```json
 {
@@ -459,7 +459,9 @@ console.table(
 3. Look at the restore to just before the vandal's first pixel (here the vandal is user 42; `GET /api/admin/users?query=42` shows the account).
 
 ```js
-const vandal = all.changedBy.find((row) => row.userId === 42);
+const vandalId = 42; // put the userId of the vandal's row from the table of step 2 here
+const vandal = all.changedBy.find((row) => row.userId === vandalId);
+if (!vandal) throw new Error(`user ${vandalId} is not in the table of step 2`);
 const moment = { eventId: vandal.firstEventId - 1, blankColorId: 1 };
 const dry = await admin('POST', '/restore', { area, ...moment, dryRun: true });
 console.log(`back to ${time(dry.toEventAt)}: ${dry.changes} cells change`);

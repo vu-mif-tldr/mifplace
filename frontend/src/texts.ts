@@ -30,6 +30,10 @@ export const texts = {
   // to do. Short, so it fits the room the bar keeps for the longest hint (CanvasPage).
   locked: (x0: number, y0: number, x1: number, y1: number) =>
     `Sritis (${x0}, ${y0})–(${x1}, ${y1}) užrakinta. Pasirink kitą langelį.`,
+  // A hint, not a refusal: the page was refused in this area earlier, and the lock may have
+  // been lifted since. The server decides when the user tries.
+  lockedBefore: (x0: number, y0: number, x1: number, y1: number) =>
+    `Sritis (${x0}, ${y0})–(${x1}, ${y1}) buvo užrakinta. Gali bandyti dar kartą.`,
   // The cooldown (FR-8, FR-10): said to screen readers when it starts and ends, while the
   // button counts down
   cooldown: (ms: number) => `Kitą pikselį galėsi padėti po ${wait(ms)}.`,

@@ -239,10 +239,7 @@ function onPick(cell: Cell) {
     void place();
   } else {
     selectedCell.value = cell;
-    // A cell in an area this page was refused in says so at once, also during the cooldown.
-    // It stays picked: the lock may be lifted, and the server decides.
-    const lock = lockedAreas.value.find((area) => inArea(area, cell));
-    pixelError.value = lock ? texts.locked(lock.x0, lock.y0, lock.x1, lock.y1) : '';
+    pixelError.value = '';
   }
 }
 
@@ -320,6 +317,10 @@ onUnmounted(() => {
 const hint = computed(() => {
   const cell = selectedCell.value;
   if (!cell || !selectedColor.value) return texts.pickCell;
+  // A cell in an area this page was refused in says so at once, also during the cooldown, as
+  // a hint: the lock may have been lifted since, and the server decides
+  const lock = lockedAreas.value.find((area) => inArea(area, cell));
+  if (lock) return texts.lockedBefore(lock.x0, lock.y0, lock.x1, lock.y1);
   const name = colorName(selectedColor.value.color);
   if (cooldown.waiting.value) return texts.waitHint(name, cell.x, cell.y);
   return texts.confirmHint(name, cell.x, cell.y);
@@ -339,6 +340,7 @@ const longestHint = computed(() => {
     // The refusals take the hint's place, so they count too
     texts.placeFailed,
     texts.locked(x, y, x, y),
+    texts.lockedBefore(x, y, x, y),
   ];
   return hints.reduce((a, b) => (b.length > a.length ? b : a));
 });

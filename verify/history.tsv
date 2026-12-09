@@ -47,3 +47,11 @@ ts	id	event	commit	hash	note	result
 2026-12-09T10:23:08Z	admin-routes-refuse	sync	80fa62a	ee736f09e256bddc	read round-2 fixes: user search also by id (named params in account queries); page and docs only otherwise; checks pass	holds
 2026-12-09T10:23:08Z	restore-hand-picture	run	80fa62a	6513b4c1b514600a	exit 0, 0.3 s	holds
 2026-12-09T10:23:08Z	restore-hand-picture	sync	80fa62a	6513b4c1b514600a	read round-2 fixes: user search also by id (named params in account queries); page and docs only otherwise; checks pass	holds
+2026-12-09T10:43:02Z	locks-and-restore-model	run	e8189d3	58171a7b8366b971	exit 0, 76.1 s	holds
+2026-12-09T10:44:18Z	locks-and-restore-model	sync	e8189d3	58171a7b8366b971	read round-3 fixes: page hint, docs, licence notice in the checker; no change to covered logic	holds
+2026-12-09T10:44:18Z	lock-can-be-lifted	run	e8189d3	58171a7b8366b971	exit 0, 74.5 s	holds
+2026-12-09T10:45:33Z	lock-can-be-lifted	sync	e8189d3	58171a7b8366b971	read round-3 fixes: page hint, docs, licence notice in the checker; no change to covered logic	holds
+2026-12-09T10:45:33Z	admin-routes-refuse	run	e8189d3	ee736f09e256bddc	exit 0, 0.7 s	holds
+2026-12-09T10:45:34Z	admin-routes-refuse	sync	e8189d3	ee736f09e256bddc	read round-3 fixes: page hint, docs, licence notice in the checker; no change to covered logic	holds
+2026-12-09T10:45:34Z	restore-hand-picture	run	e8189d3	6513b4c1b514600a	exit 0, 0.3 s	holds
+2026-12-09T10:45:34Z	restore-hand-picture	sync	e8189d3	6513b4c1b514600a	read round-3 fixes: page hint, docs, licence notice in the checker; no change to covered logic	holds
