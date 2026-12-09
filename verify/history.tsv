@@ -11,3 +11,15 @@ ts	id	event	commit	hash	note	result
 2026-12-09T08:40:19Z	restore-hand-picture	add	ef221f9	2a9e47b37dbf9d35	A vandalised known picture restored to the moment before the vandal equals the picture worked out by hand, cell by cell, inside and outside the area	unchecked
 2026-12-09T08:40:22Z	restore-hand-picture	run	ef221f9	2a9e47b37dbf9d35	exit 0, 0.4 s	holds
 2026-12-09T08:40:23Z	restore-hand-picture	mutate	ef221f9	2a9e47b37dbf9d35	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/restore-hand-picture.txt	killed 1 of 1
+2026-12-09T08:54:41Z	locks-and-restore-model	run	70f7f79	15fab62d98d491e8	exit 0, 76.7 s	holds
+2026-12-09T08:55:58Z	lock-can-be-lifted	run	70f7f79	15fab62d98d491e8	exit 0, 77.9 s	holds
+2026-12-09T08:57:16Z	admin-routes-refuse	run	70f7f79	4dd721f261c9c3fe	exit 0, 0.8 s	holds
+2026-12-09T08:57:17Z	restore-hand-picture	run	70f7f79	7ac485f44ca6cf1c	exit 0, 0.3 s	holds
+2026-12-09T08:57:20Z	locks-and-restore-model	sync	70f7f79	15fab62d98d491e8	read 70f7f79: blankColorId paints only cells with a colour now and none at the moment, restore answers toEventAt and changedBy, strict request schemas, new message words; model and tests updated to the same rule, check passes	holds
+2026-12-09T08:57:20Z	lock-can-be-lifted	sync	70f7f79	15fab62d98d491e8	read 70f7f79: blankColorId paints only cells with a colour now and none at the moment, restore answers toEventAt and changedBy, strict request schemas, new message words; model and tests updated to the same rule, check passes	holds
+2026-12-09T08:57:21Z	admin-routes-refuse	sync	70f7f79	4dd721f261c9c3fe	read 70f7f79: blankColorId paints only cells with a colour now and none at the moment, restore answers toEventAt and changedBy, strict request schemas, new message words; model and tests updated to the same rule, check passes	holds
+2026-12-09T08:57:21Z	restore-hand-picture	sync	70f7f79	7ac485f44ca6cf1c	read 70f7f79: blankColorId paints only cells with a colour now and none at the moment, restore answers toEventAt and changedBy, strict request schemas, new message words; model and tests updated to the same rule, check passes	holds
+2026-12-09T09:00:19Z	locks-and-restore-model	mutate	70f7f79	15fab62d98d491e8	killed 0, survived 4, invalid 0. 4 planted. Report in verify/mutation/locks-and-restore-model.txt	killed 0 of 4
+2026-12-09T09:02:54Z	lock-can-be-lifted	mutate	70f7f79	15fab62d98d491e8	killed 0, survived 1, invalid 0. 1 planted. Report in verify/mutation/lock-can-be-lifted.txt	killed 0 of 1
+2026-12-09T09:07:58Z	locks-and-restore-model	mutate	70f7f79	15fab62d98d491e8	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/locks-and-restore-model.txt	killed 4 of 4
+2026-12-09T09:09:35Z	lock-can-be-lifted	mutate	70f7f79	15fab62d98d491e8	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/lock-can-be-lifted.txt	killed 1 of 1

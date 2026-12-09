@@ -8,7 +8,9 @@
 //
 // The engine below the ENGINE line is the 100x property checker (assets/property-checker.mjs).
 import Database from 'better-sqlite3';
-import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
+// A relative import, not @mifplace/db: node_modules may be a link to another checkout (as in the
+// copies of 100x verify mutate), and the check must run the db code next to this file
+import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '../db/src/index.js';
 import { areaRestorer, pixelPlacer } from '../backend/src/canvas-log.js';
 import { CanvasStore } from '../backend/src/canvas-state.js';
 
