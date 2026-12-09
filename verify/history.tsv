@@ -8,3 +8,6 @@ ts	id	event	commit	hash	note	result
 2026-12-09T08:38:10Z	admin-routes-refuse	mutate	342a6ae	1a8a2bc9241d80ea	killed 31, survived 9, invalid 0. 40 planted of 55 possible, seed 1. Report in verify/mutation/admin-routes-refuse.txt	killed 31 of 40
 2026-12-09T08:38:38Z	admin-routes-refuse	run	342a6ae	1a8a2bc9241d80ea	exit 0, 0.8 s	holds
 2026-12-09T08:38:54Z	admin-routes-refuse	mutate	342a6ae	1a8a2bc9241d80ea	killed 36, survived 4, invalid 0. 40 planted of 55 possible, seed 1. Report in verify/mutation/admin-routes-refuse.txt	killed 36 of 40
+2026-12-09T08:40:19Z	restore-hand-picture	add	ef221f9	2a9e47b37dbf9d35	A vandalised known picture restored to the moment before the vandal equals the picture worked out by hand, cell by cell, inside and outside the area	unchecked
+2026-12-09T08:40:22Z	restore-hand-picture	run	ef221f9	2a9e47b37dbf9d35	exit 0, 0.4 s	holds
+2026-12-09T08:40:23Z	restore-hand-picture	mutate	ef221f9	2a9e47b37dbf9d35	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/restore-hand-picture.txt	killed 1 of 1

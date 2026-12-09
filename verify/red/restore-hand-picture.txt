@@ -1,0 +1,126 @@
+# made by 100x verify mutate
+# command: npm test -w db -- src/db.test.ts -t 'a picture worked out by hand'
+# defect: db/src/db.ts:708 edit: the restore skips the last cell of the area
+# exit: 1
+# digest: 84ca7036705b61c6
+FAIL  restore-hand-picture. a planted defect made the check fail at db/src/db.ts:708: edit: the restore skips the last cell of the area (exit 1)
+> @mifplace/db@1.0.0 test
+> vitest run src/db.test.ts -t a picture worked out by hand
+
+
+ RUN  v5.0.5 <project>/db
+
+stdout | src/db.test.ts > MifDb locked areas and restore (MP-153) > restores an area to a past event: a picture worked out by hand comes back
+Database schema version before apply: 0
+Total migrations found: 11
+Applying migration 001_initial_schema.sql...
+Applying migration 002_add_canvas.sql...
+Applying migration 003_add_colors.sql...
+Applying migration 004_canvas_size_check.sql...
+Applying migration 005_palette_color_id_check.sql...
+Applying migration 006_add_waitlist.sql...
+Applying migration 007_add_accounts.sql...
+Applying migration 008_add_admin_log.sql...
+Applying migration 009_add_pixel_cooldown.sql...
+Applying migration 010_add_event_request_id.sql...
+Applying migration 011_add_area_locks.sql...
+
+ ❯ src/db.test.ts (52 tests | 1 failed | 51 skipped) 14ms
+   ↓ resolveDbPath (1)
+     ↓ resolves DB_PATH against the repository root and throws when it is not set
+   ↓ openDb (1)
+     ↓ does not create a missing file or directory
+   ↓ openDb / MifDb (4)
+     ↓ sets pragmas and stores events
+     ↓ returns the palette
+     ↓ keeps only one positive integer canvas size
+     ↓ keeps palette color ids unique and non-negative
+   ↓ MifDb waitlist (4)
+     ↓ keeps the token of an address that signs up again
+     ↓ confirms by token once and not after the link expires
+     ↓ removes by token and drops expired pending rows only
+     ↓ rejects addresses that are not lower case and short tokens
+   ↓ MifDb accounts (15)
+     ↓ migration 007 keeps the old users as system users and their events
+     ↓ registers an account that waits for verification, a repeat replaces the password
+     ↓ leaves a verified account alone when its address registers again
+     ↓ verifies by token once, not after it expires and not with a reset token
+     ↓ keeps sessions until they expire or are deleted
+     ↓ a password reset uses up the token, verifies the address and closes every session
+     ↓ a password change keeps only the session it was made from
+     ↓ removes expired sessions, expired tokens and accounts never verified
+     ↓ makes a ready account for development, and sets its password again
+     ↓ makes exactly the verified accounts of the list administrators
+     ↓ blocks, unblocks and signs out an account, and logs each action
+     ↓ keeps an unverified account an administrator blocked or acted on, when cleaning up
+     ↓ finds accounts by a part of the address, wildcards taken literally
+     ↓ deletes an account but keeps its row, its pixels and the admin log
+     ↓ rejects an account without a password, an upper-case address and an unknown role
+   ↓ MifDb cooldown (6)
+     ↓ rejects a pixel within the cooldown of the same user and writes nothing
+     ↓ places without a check when the cooldown is 0
+     ↓ measures from the newest event, even when the clock went back
+     ↓ finds the last pixel of a user through the index
+     ↓ stores the cooldown an administrator sets and logs every change
+     ↓ migration 009 keeps the admin log
+   ↓ MifDb request id (MP-71) (5)
+     ↓ answers a repeated id with the first event, without a cooldown check or a second row
+     ↓ refuses an id reused for another position or color and writes nothing
+     ↓ keeps ids apart per user and leaves events without an id alone
+     ↓ lets the database refuse a second event with the same id
+     ↓ recognises a repeat after a restart
+   ❯ MifDb locked areas and restore (MP-153) (16)
+     ↓ refuses a pixel inside an active lock unless locks are ignored, and writes nothing
+     ↓ works on the cell, not the position: a lock does not wrap into the next row
+     ↓ checks the lock before the cooldown, and a repeat of a pixel placed before the lock
+     ↓ unlocks once, keeps the row and logs every lock and unlock
+     ↓ answers the lock in force when the same area is locked again
+     ↓ keeps the locks over a restart
+     × restores an area to a past event: a picture worked out by hand comes back 13ms
+     ↓ paints cells that were blank at the moment with blankColorId
+     ↓ finds the moment by time: the newest event placed at or before it
+     ↓ refuses a time before the first event or after now: seconds for milliseconds
+     ↓ answers a dry run with what would change and writes nothing, not even the admin log
+     ↓ writes nothing for an area that did not change, and still logs the restore
+     ↓ refuses a moment after the last event and an area off the canvas, writing nothing
+     ↓ places a restore inside a locked area: it is an administrator acting
+     ↓ reads the past colour of a cell through the index
+     ↓ migration 011 keeps the admin log
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/db.test.ts > MifDb locked areas and restore (MP-153) > restores an area to a past event: a picture worked out by hand comes back
+AssertionError: Expected values to be strictly equal:
+
+0 !== 1
+
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ src/db.test.ts:1028:12
+    1026|
+    1027|     assert.equal(restored.toEventId, picture);
+    1028|     assert.equal(restored.blankCells, 1);
+       |            ^
+    1029|     // Only the two changed cells that had a colour then; (2,1) was bl…
+    1030|     assert.deepEqual(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 51 skipped (52)
+   Start at  10:40:23
+   Duration  128ms (transform 44%, import 27%, tests 25%, worker 4%)
+
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path <project>/db
+npm error workspace @mifplace/db@1.0.0
+npm error location <project>/db
+npm error command failed
+npm error command sh -c vitest run src/db.test.ts -t 'a picture worked out by hand'
