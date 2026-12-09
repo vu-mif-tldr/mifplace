@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import CanvasPage from './CanvasPage.vue';
 import {
   CooldownError,
+  LockedError,
   SignedOutError,
   getCanvas,
   getCanvasSize,
@@ -242,6 +243,22 @@ describe('CanvasPage', () => {
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.placeFailed);
     // Not placed: the cell stays picked, to try again
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says why when the area is locked, and logs no error', async () => {
+    vi.mocked(placePixel).mockRejectedValueOnce(new LockedError({ x0: 0, y0: 0, x1: 1, y1: 1 }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const wrapper = await page();
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 0, 0);
+    await flushPromises();
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.locked);
+    expect(wrapper.text()).toContain(texts.locked);
+    expect(logged).not.toHaveBeenCalled();
+    // Another cell clears the message
+    await pick(wrapper, 1, 1);
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
     wrapper.unmount();
   });
 

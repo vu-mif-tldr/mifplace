@@ -140,9 +140,9 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
     getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
     // The real check and the real placing, as server.ts wires them; the time comes from the
     // app, read on the clock of the test (auth.now)
-    appendEvent: (event, cooldownMs, now) => {
+    appendEvent: (event, rules, now) => {
       placedAt.push(now);
-      return placer(event, cooldownMs, now);
+      return placer(event, rules, now);
     },
     rateLimits: { pixelsPerMinute: 1000 },
     pixelCooldownMs,

@@ -495,13 +495,15 @@ export class MifDb {
 
     // The first active lock that holds a cell. The lock is stored in cells (x, y) and the event
     // has a position (y * width + x, shared/src/position.ts), so the cell is worked out from
-    // the width of the canvas; both are integers, so / is integer division. Few locks exist at
-    // a time, so this reads them all without an index.
+    // the width of the canvas. better-sqlite3 binds a JS number as REAL, so the position is
+    // cast first: / must be integer division, or the last row of a lock would not count. Few
+    // locks exist at a time, so this reads them all without an index.
     this.selectLockAt = db.prepare(
-      `SELECT l.* FROM canvas_locks l, canvas c
+      `SELECT l.* FROM canvas_locks l, canvas c,
+              (SELECT CAST(@position AS INTEGER) AS position) p
         WHERE l.removed_at IS NULL
-          AND @position % c.width BETWEEN l.x0 AND l.x1
-          AND @position / c.width BETWEEN l.y0 AND l.y1
+          AND p.position % c.width BETWEEN l.x0 AND l.x1
+          AND p.position / c.width BETWEEN l.y0 AND l.y1
         ORDER BY l.id LIMIT 1`
     );
 

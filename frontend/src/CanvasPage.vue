@@ -10,6 +10,7 @@ import {
 } from '@mifplace/shared';
 import {
   CooldownError,
+  LockedError,
   SignedOutError,
   getCanvas,
   getCanvasSize,
@@ -258,6 +259,11 @@ async function place() {
     if (error instanceof CooldownError) {
       pixelError.value = '';
       cooldown.apply(error.state);
+      return;
+    }
+    // Not a failure either: the area is locked, and saying so is the whole answer
+    if (error instanceof LockedError) {
+      pixelError.value = texts.locked;
       return;
     }
     console.error(error);
