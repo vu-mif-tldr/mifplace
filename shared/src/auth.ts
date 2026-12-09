@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { CanvasAreaSchema, ErrorResponseSchema, areaCells } from './api.js';
+import {
+  CanvasAreaRequestSchema,
+  CanvasAreaSchema,
+  ErrorResponseSchema,
+  areaCells,
+} from './api.js';
 
 // Accounts: sign-in with an email address and a password (docs/api.md, "Accounts").
 // The backend checks requests with these schemas, the frontend checks the forms and the
@@ -167,7 +172,7 @@ export const CanvasLockSchema = z.object({
 export type CanvasLock = z.infer<typeof CanvasLockSchema>;
 
 // Body of POST /api/admin/locks: the area to lock
-export const LockAreaRequestSchema = z.strictObject({ area: CanvasAreaSchema });
+export const LockAreaRequestSchema = z.strictObject({ area: CanvasAreaRequestSchema });
 export type LockAreaRequest = z.infer<typeof LockAreaRequestSchema>;
 
 // 200 response of GET /api/admin/locks: the locks in force, oldest first
@@ -191,7 +196,7 @@ export type AdminLockResponse = z.infer<typeof AdminLockResponseSchema>;
 // Unknown fields are refused, so a misspelt dryRun never writes.
 export const RestoreAreaRequestSchema = z
   .strictObject({
-    area: CanvasAreaSchema.refine((area) => areaCells(area) <= MAX_RESTORE_CELLS, {
+    area: CanvasAreaRequestSchema.refine((area) => areaCells(area) <= MAX_RESTORE_CELLS, {
       message: `at most ${MAX_RESTORE_CELLS} cells at a time`,
     }),
     eventId: z.int().nonnegative().optional(),
@@ -220,6 +225,7 @@ export const RestoreAreaResponseSchema = z.object({
       z.object({
         userId: z.int().nonnegative(),
         pixels: z.int().positive(),
+        firstEventId: z.int().positive(),
         firstAt: z.int().nonnegative(),
         lastAt: z.int().nonnegative(),
       })

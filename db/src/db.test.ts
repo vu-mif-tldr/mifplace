@@ -1104,8 +1104,8 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     );
     assert.deepEqual([dry.toEventId, dry.toEventAt], [1, 1000]);
     assert.deepEqual(dry.changedBy, [
-      { userId: jonas, pixels: 3, firstAt: 2000, lastAt: 5000 },
-      { userId: ona, pixels: 1, firstAt: 4000, lastAt: 4000 },
+      { userId: jonas, pixels: 3, firstEventId: 2, firstAt: 2000, lastAt: 5000 },
+      { userId: ona, pixels: 1, firstEventId: 5, firstAt: 4000, lastAt: 4000 },
     ]);
   });
 
@@ -1156,7 +1156,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     assert.deepEqual(dry, {
       toEventId: 1,
       toEventAt: 1000,
-      changedBy: [{ userId: 0, pixels: 2, firstAt: 2000, lastAt: 2000 }],
+      changedBy: [{ userId: 0, pixels: 2, firstEventId: 2, firstAt: 2000, lastAt: 2000 }],
       events: [],
       changes: 2,
       blankCells: 1,

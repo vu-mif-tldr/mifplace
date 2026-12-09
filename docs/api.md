@@ -395,7 +395,7 @@ The canvas does not show locked areas yet. A user finds one by placing in it.
 - **`dryRun: true`** answers what the restore would do and writes nothing: no pixels, no live message, no admin log row. Try it first. The answer says which moment the server picked (`toEventId` and its time `toEventAt`) and who placed pixels in the area after it (`changedBy`). If `changedBy` holds honest users too, the moment is too early.
 - **Fields:** the body has only `area`, one moment, `blankColorId` and `dryRun`. Any other field, in the body or inside `area`, is a `400` that names it, so a misspelt `dry_run` never runs a real restore.
 - **What it writes:** a cell whose colour now differs from its colour at the moment gets a new pixel of the administrator, with the time of the request. The restore deletes and changes nothing (ADR-0001). The history keeps the pixels it undid and the restore after them, and a timelapse (FR-20) and the history of a cell show both. Cells that did not change get nothing. A locked area does not stop a restore.
-- **Cells painted on an empty canvas:** a cell that had no colour at the moment and has one now cannot become unpainted again, because there is no event for that. Without `blankColorId` it keeps its colour, and the answer counts it in `blankCells`. With `blankColorId` (a palette id) it gets that colour. A cell with no colour then and now gets nothing either way.
+- **Cells painted on an empty canvas:** a cell that had no colour at the moment and has one now cannot become unpainted again, because there is no event for that. Without `blankColorId` it keeps its colour, and the answer counts it in `blankCells`. `blankCells` also counts such cells that already have the blank colour, so it can be larger than `written`. With `blankColorId` (a palette id) it gets that colour. A cell with no colour then and now gets nothing either way.
 - **Undoing a restore:** restore the same area to `firstEventId - 1` of its answer. Every cell gets back its colour from before the restore, the cells painted with `blankColorId` too. Pixels placed in the area after the restore go as well. A restore that wrote nothing has `firstEventId` `null` and nothing to undo.
 - **Size and time:** at most 4096 cells (64 x 64) per request; a larger area takes several. The limit keeps one restore to one live message of about 70 KB. Measured on 1 000 000 events, a 64 x 64 restore that changes every cell takes about 9 ms. A dry run also reads every pixel of the area after the moment: going back to the first event of that log, 537 000 pixels, took about 120 ms. Both run in a write transaction, so other requests wait meanwhile.
 - **The open pages** get the new pixels on the [WebSocket](#2-websocket--apiws) like any others, in one `pixels` message (the restore is one step, and the server sends what came within 100 ms together). A page that reconnects later catches up from the log.
@@ -418,19 +418,24 @@ The canvas does not show locked areas yet. A user finds one by placing in it.
 }
 ```
 
-`toEventId` is the moment that was used and `toEventAt` its time (`null` for `0`). `changedBy` is `null` here: only a dry run answers it, as a list of who placed pixels in the area after the moment, most pixels first, with the time of their first and last pixel there (`[{ "userId": 42, "pixels": 39, "firstAt": 1760000190000, "lastAt": 1760000370000 }]`). `changes` is how many cells differ from the moment: in a dry run the cells that would be written, otherwise the same as `written`. `firstEventId` and `lastEventId` are `null` when nothing was written. `blankCells` counts the cells painted on an empty canvas (see above).
+`toEventId` is the moment that was used and `toEventAt` its time (`null` for `0`). `changedBy` is `null` here: only a dry run answers it, as a list of who placed pixels in the area after the moment, most pixels first, with the id of their first pixel there and the times of their first and last (`[{ "userId": 42, "pixels": 39, "firstEventId": 5121, "firstAt": 1760000190000, "lastAt": 1760000370000 }]`). A restore to `firstEventId - 1` puts the area back to just before that user began. `changes` is how many cells differ from the moment: in a dry run the cells that would be written, otherwise the same as `written`. `firstEventId` and `lastEventId` are `null` when nothing was written. `blankCells` counts the cells painted on an empty canvas (see above).
 
 #### An administrator's session, step by step
 
 There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and run these lines one at a time. The page's own origin and session cookie make the calls work.
 
 ```js
-const admin = (method, path, body) =>
-  fetch(`/api/admin${path}`, {
+// Throws on a refusal, so a wrong moment stops the session with the server's reason
+const admin = async (method, path, body) => {
+  const res = await fetch(`/api/admin${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
-  }).then((res) => res.json());
+  });
+  const answer = await res.json();
+  if (!answer.success) throw new Error(`${res.status}: ${answer.error}`);
+  return answer;
+};
 const area = { x0: 50, y0: 52, x1: 77, y1: 66 };
 
 // 1. Stop the vandal. Keep lock.id for step 5
@@ -441,7 +446,13 @@ const { lock } = await admin('POST', '/locks', { area });
 //    blankColorId 1 (white, as the page draws an empty cell) also clears what was
 //    scribbled on cells nobody had painted; without it those blankCells stay
 const at = Date.now() - 10 * 60_000;
-await admin('POST', '/restore', { area, at, blankColorId: 1, dryRun: true });
+const dry = await admin('POST', '/restore', { area, at, blankColorId: 1, dryRun: true });
+console.table(dry.changedBy);
+
+// 2b. Exactly before the vandal: their row's firstEventId - 1 is the last pixel before
+//     their first one in the area (here the vandal is user 42)
+// const vandal = dry.changedBy.find((row) => row.userId === 42);
+// await admin('POST', '/restore', { area, eventId: vandal.firstEventId - 1, blankColorId: 1, dryRun: true });
 
 // 3. Restore, and keep firstEventId
 const restored = await admin('POST', '/restore', { area, at, blankColorId: 1 });
@@ -455,7 +466,7 @@ if (restored.written > 0) {
 await admin('DELETE', `/locks/${lock.id}`);
 ```
 
-If `changedBy` in step 2 shows honest users painting before the vandal, move `at` later and look again.
+Picking the moment: start with one that is clearly too early, so that `changedBy` lists the vandal. A moment a little too late leaves the vandal's first pixels in place, and `changedBy` cannot show that, because it only lists pixels after the moment. Then restore to the vandal's `firstEventId - 1` (step 2b). If honest users painted after the vandal began, their pixels in the area go too, so check `changedBy` for them first. A canvas younger than ten minutes refuses step 2 with a `400` that says so: use `eventId` or a later `at`.
 
 ## 2. WebSocket — `/api/ws`
 

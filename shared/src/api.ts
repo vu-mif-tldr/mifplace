@@ -148,18 +148,22 @@ export type RequestIdReusedResponse = z.infer<typeof RequestIdReusedResponseSche
 // A rectangle of cells: x0..x1 and y0..y1, both ends included, so one cell is x0 = x1, y0 = y1.
 // The corners must be in order; whether they are on the canvas is checked against its size
 // where the size is known (the backend).
-// Strict: a stray key (a dryRun inside the area) is a 400, never ignored
-export const CanvasAreaSchema = z
-  .strictObject({
-    x0: z.int().nonnegative(),
-    y0: z.int().nonnegative(),
-    x1: z.int().nonnegative(),
-    y1: z.int().nonnegative(),
-  })
-  .refine((area) => area.x0 <= area.x1 && area.y0 <= area.y1, {
-    message: 'x0 must not be greater than x1, nor y0 greater than y1',
-  });
+const areaCorners = {
+  x0: z.int().nonnegative(),
+  y0: z.int().nonnegative(),
+  x1: z.int().nonnegative(),
+  y1: z.int().nonnegative(),
+};
+const cornersInOrder = (area: { x0: number; y0: number; x1: number; y1: number }) =>
+  area.x0 <= area.x1 && area.y0 <= area.y1;
+const cornersMessage = { message: 'x0 must not be greater than x1, nor y0 greater than y1' };
+// An area in an answer: a key added later does not break a page loaded before it
+export const CanvasAreaSchema = z.object(areaCorners).refine(cornersInOrder, cornersMessage);
 export type CanvasArea = z.infer<typeof CanvasAreaSchema>;
+// An area in a request: strict, so a stray key (a dryRun inside the area) is a 400, never ignored
+export const CanvasAreaRequestSchema = z
+  .strictObject(areaCorners)
+  .refine(cornersInOrder, cornersMessage);
 
 // How many cells an area has
 export function areaCells(area: CanvasArea): number {

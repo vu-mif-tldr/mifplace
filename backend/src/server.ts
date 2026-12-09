@@ -118,6 +118,12 @@ try {
       ? `Pixel cooldown: ${pixelCooldownMs / 1000} s (PIXEL_COOLDOWN_SECONDS)`
       : `Pixel cooldown: ${storedCooldown / 1000} s, set by an administrator (PIXEL_COOLDOWN_SECONDS ${pixelCooldownMs / 1000} s is not used)`
   );
+  const locks = mifDb.getActiveLocks();
+  console.log(
+    locks.length === 0
+      ? 'Locked areas: none'
+      : `Locked areas: ${locks.length} in force (${locks.map((l) => `${l.id}: (${l.x0}, ${l.y0})-(${l.x1}, ${l.y1})`).join(', ')})`
+  );
   const { eventId, timestamp } = canvas.snapshot();
   console.log(`Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()})`);
 } catch (e) {

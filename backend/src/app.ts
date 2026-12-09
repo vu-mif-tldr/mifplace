@@ -32,6 +32,7 @@ import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
 import { DEFAULT_RATE_LIMITS, limiter, perUser, type RateLimits } from './rate-limits.js';
+import { clientOf, rejections, requestPath } from './rejections.js';
 
 export interface AppConfig {
   // Read once at start: the canvas size does not change while the server runs.
@@ -331,6 +332,14 @@ export function createApp({
         }
         if (error instanceof LockedError) {
           const { x0, y0, x1, y1 } = error.lock;
+          // Once per client and lock a minute, so a vandal at a lock shows in the server log
+          rejections.log(
+            423,
+            req.method,
+            requestPath(req),
+            `locked area ${error.lock.id}`,
+            clientOf(req, res)
+          );
           return res.status(423).json({
             success: false,
             code: 'locked',

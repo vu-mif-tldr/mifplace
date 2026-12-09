@@ -31,3 +31,11 @@ ts	id	event	commit	hash	note	result
 2026-12-09T09:34:43Z	lock-can-be-lifted	sync	3cd7dd7	1a9f7261c48ae374	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds
 2026-12-09T09:34:43Z	admin-routes-refuse	sync	3cd7dd7	aecc582642215e1c	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds
 2026-12-09T09:34:43Z	restore-hand-picture	sync	3cd7dd7	74669ebdd1481b1f	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds
+2026-12-09T09:54:42Z	locks-and-restore-model	run	f079309	75f28cb66edd9b0d	exit 0, 73.8 s	holds
+2026-12-09T09:55:56Z	locks-and-restore-model	sync	f079309	75f28cb66edd9b0d	read round-1 fixes: changedBy rows carry firstEventId, request areas strict and answer areas plain, 423 logged once per client and lock a minute; checks pass	holds
+2026-12-09T09:55:56Z	lock-can-be-lifted	run	f079309	75f28cb66edd9b0d	exit 0, 74.7 s	holds
+2026-12-09T09:57:11Z	lock-can-be-lifted	sync	f079309	75f28cb66edd9b0d	read round-1 fixes: changedBy rows carry firstEventId, request areas strict and answer areas plain, 423 logged once per client and lock a minute; checks pass	holds
+2026-12-09T09:57:11Z	admin-routes-refuse	run	f079309	ee736f09e256bddc	exit 0, 0.7 s	holds
+2026-12-09T09:57:12Z	admin-routes-refuse	sync	f079309	ee736f09e256bddc	read round-1 fixes: changedBy rows carry firstEventId, request areas strict and answer areas plain, 423 logged once per client and lock a minute; checks pass	holds
+2026-12-09T09:57:12Z	restore-hand-picture	run	f079309	06b7a3d32b222c4c	exit 0, 0.3 s	holds
+2026-12-09T09:57:12Z	restore-hand-picture	sync	f079309	06b7a3d32b222c4c	read round-1 fixes: changedBy rows carry firstEventId, request areas strict and answer areas plain, 423 logged once per client and lock a minute; checks pass	holds

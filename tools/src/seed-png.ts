@@ -41,7 +41,10 @@ try {
 
   const now = Date.now();
   db.transaction(() => {
-    for (const pixel of pixels) mif.appendEvent({ user_id: SEED_USER_ID, ...pixel }, now);
+    // Whoever runs the seed has the database file: a locked area does not stop it
+    for (const pixel of pixels) {
+      mif.appendEvent({ user_id: SEED_USER_ID, ...pixel }, now, { ignoreLocks: true });
+    }
   })();
   console.log(`Inserted ${pixels.length} events, ${image.width}x${image.height}`);
 } finally {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { afterEach, describe, it } from 'vitest';
+import { afterEach, describe, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { PixelsMessageSchema, toPosition } from '@mifplace/shared';
@@ -151,8 +151,16 @@ describe('locked areas (FR-17)', () => {
       },
     });
 
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const refused = await place(jonas, 4, 3, 1);
     assert.equal(refused.status, 423);
+    // One line in the server log, with the lock and the user, never the email
+    const jonasId = db.findUserByEmail(USER)!.id;
+    assert.deepEqual(
+      warn.mock.calls.map((call) => call[call.length - 1] as unknown),
+      [`Refused 423 POST /api/pixels: locked area ${lock.id}, user ${jonasId}`]
+    );
+    warn.mockRestore();
     assert.deepEqual(refused.body, {
       success: false,
       code: 'locked',
@@ -261,6 +269,7 @@ describe('POST /api/admin/restore (FR-15)', () => {
       {
         userId: db.findUserByEmail(USER)!.id,
         pixels: 3,
+        firstEventId: beforeVandal + 1,
         firstAt: momentAt + 60_000,
         lastAt: momentAt + 60_000,
       },
@@ -380,7 +389,13 @@ describe('a dry run of a restore', () => {
       toEventId: 0,
       toEventAt: null,
       changedBy: [
-        { userId: db.findUserByEmail(ADMIN)!.id, pixels: 2, firstAt: START, lastAt: START },
+        {
+          userId: db.findUserByEmail(ADMIN)!.id,
+          pixels: 2,
+          firstEventId: 1,
+          firstAt: START,
+          lastAt: START,
+        },
       ],
       // (2,0) has no colour then and now: nothing to do there
       changes: 2,

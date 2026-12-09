@@ -115,6 +115,9 @@ export interface RestoreOptions {
 export interface AreaAuthor {
   userId: number;
   pixels: number;
+  // Their first pixel in the area after the moment: a restore to firstEventId - 1 undoes all
+  // of theirs, and nothing before it
+  firstEventId: number;
   firstAt: number;
   lastAt: number;
 }
@@ -686,7 +689,7 @@ export class MifDb {
     // The pixels placed in one row of an area after a moment, by user: a range of
     // events_position. The restore reads it before it writes, so its own pixels are not counted.
     const selectRowAuthors = db.prepare(
-      `SELECT user_id AS userId, COUNT(*) AS pixels, MIN(timestamp) AS firstAt,
+      `SELECT user_id AS userId, COUNT(*) AS pixels, MIN(id) AS firstEventId, MIN(timestamp) AS firstAt,
               MAX(timestamp) AS lastAt
          FROM events WHERE position BETWEEN @from AND @to AND id > @upTo GROUP BY user_id`
     );
@@ -742,6 +745,7 @@ export class MifDb {
                 ? {
                     userId: row.userId,
                     pixels: seen.pixels + row.pixels,
+                    firstEventId: Math.min(seen.firstEventId, row.firstEventId),
                     firstAt: Math.min(seen.firstAt, row.firstAt),
                     lastAt: Math.max(seen.lastAt, row.lastAt),
                   }
