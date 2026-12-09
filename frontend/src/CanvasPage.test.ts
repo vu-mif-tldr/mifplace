@@ -253,17 +253,44 @@ describe('CanvasPage', () => {
     await pick(wrapper, 0, 0);
     await pick(wrapper, 0, 0);
     await flushPromises();
-    const message =
-      'Sritį nuo (0, 0) iki (1, 1) užrakino administratorius: čia kol kas piešti negalima.';
+    const message = 'Sritis (0, 0)–(1, 1) užrakinta. Pasirink kitą langelį.';
     expect(texts.locked(0, 0, 1, 1)).toBe(message);
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe(message);
     expect(wrapper.text()).toContain(message);
     expect(logged).not.toHaveBeenCalled();
     // The cell is let go: no pixel can go there, so the button does not offer one
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
-    // Another cell clears the message
+    // Another cell of the same area says so at once, before any wait, and stays picked: the
+    // lock may be lifted, the server decides
     await pick(wrapper, 1, 1);
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(message);
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
+    // A cell outside it clears the message
+    await pick(wrapper, 2, 2);
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    wrapper.unmount();
+  });
+
+  it('forgets a locked area once a pixel was placed in it: the lock was lifted', async () => {
+    vi.mocked(placePixel).mockRejectedValueOnce(new LockedError({ x0: 0, y0: 0, x1: 1, y1: 1 }));
+    const wrapper = await page();
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 0, 0);
+    await flushPromises();
+    // Lifted meanwhile: the next try is placed
+    await pick(wrapper, 1, 1);
+    await pick(wrapper, 1, 1);
+    await flushPromises();
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    await pick(wrapper, 0, 0);
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    wrapper.unmount();
+  });
+
+  it('keeps room in the bar for the locked message with the widest corners', async () => {
+    const wrapper = await page();
+    const reserve = wrapper.getComponent(PaletteDock).props('longestHint') as string;
+    expect(reserve.length).toBeGreaterThanOrEqual(texts.locked(88, 88, 88, 88).length);
     wrapper.unmount();
   });
 

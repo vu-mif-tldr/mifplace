@@ -569,6 +569,16 @@ describe('MifDb accounts', () => {
     assert.deepEqual(emails('gmail'), []);
   });
 
+  it('finds an account by its user id too, first, but never a system user', () => {
+    const { mif } = accountsDb();
+    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000);
+    mif.ensureVerifiedUser(`user${ona.id}@vu.lt`, 'h', 1000);
+    const emails = (text: string) => mif.searchUsers(text, 20, 2000).map((user) => user.email);
+    // The id of a restore's changedBy, and the same digits in an address after it
+    assert.deepEqual(emails(String(ona.id)), ['ona@vu.lt', `user${ona.id}@vu.lt`]);
+    assert.deepEqual(emails(' 0 '), []);
+  });
+
   it('deletes an account but keeps its row, its pixels and the admin log', () => {
     const { mif, db } = accountsDb();
     const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);

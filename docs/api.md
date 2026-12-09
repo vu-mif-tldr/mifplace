@@ -300,18 +300,18 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 
 What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
 
-| Route                                    | Body               | Does                                                                                 |
-| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------ |
-| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text                                    |
-| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in |
-| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                      |
-| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                  |
-| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                   |
-| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                              |
-| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                             |
-| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)        |
-| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                         |
-| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                  |
+| Route                                    | Body               | Does                                                                                       |
+| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first |
+| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in       |
+| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                            |
+| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                        |
+| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                         |
+| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                    |
+| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                   |
+| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)              |
+| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                               |
+| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                        |
 
 `:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action:
 
@@ -422,10 +422,11 @@ The canvas does not show locked areas yet. A user finds one by placing in it.
 
 #### An administrator's session, step by step
 
-There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and run these lines one at a time. The page's own origin and session cookie make the calls work.
+There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and paste one block at a time, reading each answer before the next. The page's own origin and session cookie make the calls work. The corners of `area` are the coordinates the page shows under the mouse and in the loupe.
+
+Helpers, once. `admin` throws with the server's reason on any refusal, so a failed step stops there.
 
 ```js
-// Throws on a refusal, so a wrong moment stops the session with the server's reason
 const admin = async (method, path, body) => {
   const res = await fetch(`/api/admin${path}`, {
     method,
@@ -436,37 +437,50 @@ const admin = async (method, path, body) => {
   if (!answer.success) throw new Error(`${res.status}: ${answer.error}`);
   return answer;
 };
+const time = (ms) => (ms === null ? 'the empty canvas' : new Date(ms).toLocaleTimeString());
 const area = { x0: 50, y0: 52, x1: 77, y1: 66 };
-
-// 1. Stop the vandal. Keep lock.id for step 5
-const { lock } = await admin('POST', '/locks', { area });
-
-// 2. Pick a moment, here ten minutes ago (milliseconds), and look before writing:
-//    toEventAt is the time of the last pixel that counts, changedBy who painted since.
-//    blankColorId 1 (white, as the page draws an empty cell) also clears what was
-//    scribbled on cells nobody had painted; without it those blankCells stay
-const at = Date.now() - 10 * 60_000;
-const dry = await admin('POST', '/restore', { area, at, blankColorId: 1, dryRun: true });
-console.table(dry.changedBy);
-
-// 2b. Exactly before the vandal: their row's firstEventId - 1 is the last pixel before
-//     their first one in the area (here the vandal is user 42)
-// const vandal = dry.changedBy.find((row) => row.userId === 42);
-// await admin('POST', '/restore', { area, eventId: vandal.firstEventId - 1, blankColorId: 1, dryRun: true });
-
-// 3. Restore, and keep firstEventId
-const restored = await admin('POST', '/restore', { area, at, blankColorId: 1 });
-
-// 4. Wrong moment? Undo it (only when the restore wrote something)
-if (restored.written > 0) {
-  await admin('POST', '/restore', { area, eventId: restored.firstEventId - 1 });
-}
-
-// 5. Lift the lock when the area is safe
-await admin('DELETE', `/locks/${lock.id}`);
 ```
 
-Picking the moment: start with one that is clearly too early, so that `changedBy` lists the vandal. A moment a little too late leaves the vandal's first pixels in place, and `changedBy` cannot show that, because it only lists pixels after the moment. Then restore to the vandal's `firstEventId - 1` (step 2b). If honest users painted after the vandal began, their pixels in the area go too, so check `changedBy` for them first. A canvas younger than ten minutes refuses step 2 with a `400` that says so: use `eventId` or a later `at`.
+1. Stop the vandal. Keep `lock.id` for step 5.
+
+```js
+const { lock } = await admin('POST', '/locks', { area });
+```
+
+2. Look at everyone who painted the area, from the empty canvas on, and find the vandal's row. `blankColorId: 1` (white, as the page draws an empty cell) also clears what was scribbled on cells nobody had painted; without it those cells stay, counted in `blankCells`.
+
+```js
+const all = await admin('POST', '/restore', { area, eventId: 0, blankColorId: 1, dryRun: true });
+console.table(
+  all.changedBy.map((row) => ({ ...row, from: time(row.firstAt), to: time(row.lastAt) }))
+);
+```
+
+3. Look at the restore to just before the vandal's first pixel (here the vandal is user 42; `GET /api/admin/users?query=42` shows the account).
+
+```js
+const vandal = all.changedBy.find((row) => row.userId === 42);
+const moment = { eventId: vandal.firstEventId - 1, blankColorId: 1 };
+const dry = await admin('POST', '/restore', { area, ...moment, dryRun: true });
+console.log(`back to ${time(dry.toEventAt)}: ${dry.changes} cells change`);
+console.table(dry.changedBy);
+```
+
+4. Restore. The answer says how many cells it wrote; keep `firstEventId` for an undo.
+
+```js
+const restored = await admin('POST', '/restore', { area, ...moment });
+console.log(`written: ${restored.written}, first event ${restored.firstEventId}`);
+```
+
+5. Only if it was the wrong moment, undo it. When the area is safe, lift the lock.
+
+```js
+// await admin('POST', '/restore', { area, eventId: restored.firstEventId - 1 });
+// await admin('DELETE', `/locks/${lock.id}`);
+```
+
+Picking the moment: a moment a little too late leaves the vandal's first pixels in place, and `changedBy` cannot show that, because it only lists pixels after the moment. That is why step 2 starts from the empty canvas and step 3 uses the vandal's `firstEventId - 1`. If an honest user painted in the area after the vandal began, the table of step 3 lists them too: their pixels there go as well. `at` (a time in Unix ms) works in place of `eventId`, for example `Date.now() - 10 * 60_000`; a time before the first pixel is a `400` that says so.
 
 ## 2. WebSocket — `/api/ws`
 

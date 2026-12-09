@@ -39,7 +39,7 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
         <span class="dot" :class="{ ready: canPlace }"></span>
         <div class="messages">
           <p class="message reserve" aria-hidden="true">{{ longestHint }}</p>
-          <p v-if="error" class="message error">{{ error }}</p>
+          <p v-if="error" :key="error" class="message error" role="alert">{{ error }}</p>
           <p v-else class="message">{{ hint }}</p>
         </div>
       </div>
@@ -160,10 +160,32 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
 
 .error {
   justify-self: start;
+  animation: error-in 240ms ease-out;
   padding: 4px 10px;
   border-radius: 8px;
   background: rgb(255 179 192 / 16%);
   box-shadow: inset 0 0 0 1px rgb(255 179 192 / 45%);
+}
+
+/* A refusal arrives with a short nudge, so it is seen where the hint was */
+@keyframes error-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  60% {
+    transform: translateX(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .error {
+    animation: none;
+  }
 }
 
 /* The cooldown: full while a pixel may be placed. While it runs the bar fills from where the

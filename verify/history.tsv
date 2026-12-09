@@ -39,3 +39,11 @@ ts	id	event	commit	hash	note	result
 2026-12-09T09:57:12Z	admin-routes-refuse	sync	f079309	ee736f09e256bddc	read round-1 fixes: changedBy rows carry firstEventId, request areas strict and answer areas plain, 423 logged once per client and lock a minute; checks pass	holds
 2026-12-09T09:57:12Z	restore-hand-picture	run	f079309	06b7a3d32b222c4c	exit 0, 0.3 s	holds
 2026-12-09T09:57:12Z	restore-hand-picture	sync	f079309	06b7a3d32b222c4c	read round-1 fixes: changedBy rows carry firstEventId, request areas strict and answer areas plain, 423 logged once per client and lock a minute; checks pass	holds
+2026-12-09T10:20:39Z	locks-and-restore-model	run	80fa62a	58171a7b8366b971	exit 0, 73.6 s	holds
+2026-12-09T10:21:53Z	locks-and-restore-model	sync	80fa62a	58171a7b8366b971	read round-2 fixes: user search also by id (named params in account queries); page and docs only otherwise; checks pass	holds
+2026-12-09T10:21:53Z	lock-can-be-lifted	run	80fa62a	58171a7b8366b971	exit 0, 73.7 s	holds
+2026-12-09T10:23:07Z	lock-can-be-lifted	sync	80fa62a	58171a7b8366b971	read round-2 fixes: user search also by id (named params in account queries); page and docs only otherwise; checks pass	holds
+2026-12-09T10:23:07Z	admin-routes-refuse	run	80fa62a	ee736f09e256bddc	exit 0, 0.7 s	holds
+2026-12-09T10:23:08Z	admin-routes-refuse	sync	80fa62a	ee736f09e256bddc	read round-2 fixes: user search also by id (named params in account queries); page and docs only otherwise; checks pass	holds
+2026-12-09T10:23:08Z	restore-hand-picture	run	80fa62a	6513b4c1b514600a	exit 0, 0.3 s	holds
+2026-12-09T10:23:08Z	restore-hand-picture	sync	80fa62a	6513b4c1b514600a	read round-2 fixes: user search also by id (named params in account queries); page and docs only otherwise; checks pass	holds

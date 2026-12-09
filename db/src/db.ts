@@ -463,14 +463,15 @@ export class MifDb {
     }));
 
     const accountColumns = `u.*, (SELECT count(*) FROM sessions s
-                                    WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions`;
+                                    WHERE s.user_id = u.id AND s.expires_at > @now) AS sessions`;
     this.selectAccounts = db.prepare(
       `SELECT ${accountColumns} FROM users u
-         WHERE u.email LIKE ? ESCAPE '\\' ORDER BY u.email LIMIT ?`
+         WHERE u.email IS NOT NULL AND (u.email LIKE @pattern ESCAPE '\\' OR u.id = @id)
+         ORDER BY u.id = @id DESC, u.email LIMIT @limit`
     );
     // Only accounts: a system user or a deleted account has no address
     this.selectAccount = db.prepare(
-      `SELECT ${accountColumns} FROM users u WHERE u.id = ? AND u.email IS NOT NULL`
+      `SELECT ${accountColumns} FROM users u WHERE u.id = @userId AND u.email IS NOT NULL`
     );
     const insertAdminLog = db.prepare(
       `INSERT INTO admin_log (admin_id, action, target_user_id, details, timestamp)
@@ -496,7 +497,7 @@ export class MifDb {
     });
     this.endUserSessionsTx = db.transaction(
       (adminId: number, userId: number, now: number): number | undefined => {
-        if (!this.selectAccount.get(now, userId)) return undefined;
+        if (!this.selectAccount.get({ now, userId })) return undefined;
         const ended = deleteSessionsOf.run(userId).changes;
         insertAdminLog.run(adminId, 'end_sessions', userId, null, now);
         return ended;
@@ -995,12 +996,14 @@ export class MifDb {
   searchUsers(text: string, limit: number, now: number = Date.now()): AdminUserRow[] {
     // % and _ in the text are letters, not wildcards
     const pattern = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
-    return this.selectAccounts.all(now, pattern, limit) as AdminUserRow[];
+    // A number is also a user id (as in changedBy of a restore): that account comes first
+    const id = /^\d{1,15}$/.test(text.trim()) ? Number(text.trim()) : -1;
+    return this.selectAccounts.all({ now, pattern, id, limit }) as AdminUserRow[];
   }
 
   // One account by the id of its user. Undefined for a system user and a deleted account.
   getAccount(userId: number, now: number = Date.now()): AdminUserRow | undefined {
-    return this.selectAccount.get(now, userId) as AdminUserRow | undefined;
+    return this.selectAccount.get({ now, userId }) as AdminUserRow | undefined;
   }
 
   // Blocks an account (FR-13), closes its sessions and writes it to the admin log.
