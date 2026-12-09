@@ -11,6 +11,7 @@ import { PasswordHasher } from './auth/password.js';
 import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
 import { CanvasStore } from './canvas-state.js';
 import { Broadcaster } from './live/broadcaster.js';
+import type { RestoreArea } from './auth/admin.js';
 
 // Locked areas (FR-17) and restoring an area (FR-15), MP-153: the whole app with a real
 // database, memory and the live batches wired as server.ts wires them.
@@ -37,7 +38,8 @@ afterEach(() => {
   mif = undefined;
 });
 
-async function start() {
+// restoreArea replaces the real restorer, for a failure nobody expects
+async function start({ restoreArea }: { restoreArea?: RestoreArea } = {}) {
   const raw = new Database(':memory:');
   raw.pragma('foreign_keys = ON');
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
@@ -59,7 +61,7 @@ async function start() {
     checkDbHealth: () => {},
     getCanvasState: () => canvas.snapshot(),
     appendEvent: pixelPlacer(db, canvas, publish),
-    restoreArea: areaRestorer(db, canvas, publish),
+    restoreArea: restoreArea ?? areaRestorer(db, canvas, publish),
     rateLimits: { pixelsPerMinute: 1000 },
     pixelCooldownMs: 0,
     auth: {
@@ -210,7 +212,7 @@ describe('locked areas (FR-17)', () => {
       [400, 'invalid_request', 'The area must be on the canvas (8 x 8).']
     );
     const turned = await lock({ x0: 3, y0: 0, x1: 2, y1: 0 });
-    assert.equal(turned.status, 400);
+    assert.deepEqual([turned.status, turned.body.code], [400, 'invalid_request']);
     assert.match(turned.body.error!, /x0 must not be greater than x1/);
     assert.equal((await lock({ x0: -1, y0: 0, x1: 2, y1: 0 })).status, 400);
     assert.equal((await lock({ x0: 0.5, y0: 0, x1: 2, y1: 0 })).status, 400);
@@ -372,8 +374,37 @@ describe('locking the same area twice', () => {
     assert.deepEqual([first.status, again.status], [201, 200]);
     assert.deepEqual(again.body.lock, first.body.lock);
     const id = (first.body.lock as { id: number }).id;
-    assert.equal((await call('DELETE', `/api/admin/locks/${id}`, { cookie: admin })).status, 200);
+    const lifted = await call('DELETE', `/api/admin/locks/${id}`, { cookie: admin });
+    assert.deepEqual(
+      [lifted.status, lifted.body.success, lifted.body.lock],
+      [200, true, first.body.lock]
+    );
     assert.equal((await place(jonas, 0, 0, 1)).status, 201);
+    // Lifted already, never there, or not an id at all
+    for (const path of [`${id}`, '99', 'abc']) {
+      const gone = await call('DELETE', `/api/admin/locks/${path}`, { cookie: admin });
+      assert.deepEqual(
+        [gone.status, gone.body.code, gone.body.error],
+        [404, 'not_found', 'There is no such lock in force.'],
+        path
+      );
+    }
+  });
+});
+
+describe('a restore that fails for a reason nobody expected', () => {
+  it('answers 500, not a 400 that blames the request', async () => {
+    const { call, signUp } = await start({
+      restoreArea: () => {
+        throw new Error('disk full');
+      },
+    });
+    const admin = await signUp(ADMIN);
+    const answer = await call('POST', '/api/admin/restore', {
+      cookie: admin,
+      body: { area: { x0: 0, y0: 0, x1: 0, y1: 0 }, eventId: 0 },
+    });
+    assert.deepEqual([answer.status, answer.body.success], [500, false]);
   });
 });
 

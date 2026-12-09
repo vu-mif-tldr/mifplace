@@ -245,7 +245,8 @@ const model = {
     {
       name: 'unlock',
       params: (s) => [-1, 0, 1.5, ...s.locks.map((_, i) => i + 1), s.locks.length + 1],
-      pre: (s, id) => Number.isInteger(id) && id >= 1 && id <= s.locks.length && s.locks[id - 1][2] === 1,
+      pre: (s, id) =>
+        Number.isInteger(id) && id >= 1 && id <= s.locks.length && s.locks[id - 1][2] === 1,
       apply: unlock,
       post: [
         (b, a, id) =>
