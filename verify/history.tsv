@@ -23,3 +23,11 @@ ts	id	event	commit	hash	note	result
 2026-12-09T09:02:54Z	lock-can-be-lifted	mutate	70f7f79	15fab62d98d491e8	killed 0, survived 1, invalid 0. 1 planted. Report in verify/mutation/lock-can-be-lifted.txt	killed 0 of 1
 2026-12-09T09:07:58Z	locks-and-restore-model	mutate	70f7f79	15fab62d98d491e8	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/locks-and-restore-model.txt	killed 4 of 4
 2026-12-09T09:09:35Z	lock-can-be-lifted	mutate	70f7f79	15fab62d98d491e8	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/lock-can-be-lifted.txt	killed 1 of 1
+2026-12-09T09:32:10Z	locks-and-restore-model	run	3cd7dd7	1a9f7261c48ae374	exit 0, 74.2 s	holds
+2026-12-09T09:33:24Z	lock-can-be-lifted	run	3cd7dd7	1a9f7261c48ae374	exit 0, 74.5 s	holds
+2026-12-09T09:34:39Z	admin-routes-refuse	run	3cd7dd7	aecc582642215e1c	exit 0, 0.7 s	holds
+2026-12-09T09:34:39Z	restore-hand-picture	run	3cd7dd7	74669ebdd1481b1f	exit 0, 0.3 s	holds
+2026-12-09T09:34:43Z	locks-and-restore-model	sync	3cd7dd7	1a9f7261c48ae374	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds
+2026-12-09T09:34:43Z	lock-can-be-lifted	sync	3cd7dd7	1a9f7261c48ae374	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds
+2026-12-09T09:34:43Z	admin-routes-refuse	sync	3cd7dd7	aecc582642215e1c	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds
+2026-12-09T09:34:43Z	restore-hand-picture	sync	3cd7dd7	74669ebdd1481b1f	read the round-1 fixes: changedBy only in a dry run, strict area schema, docs; checks pass	holds

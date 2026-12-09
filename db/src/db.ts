@@ -125,8 +125,9 @@ export interface RestoredArea {
   toEventId: number;
   // The time of that event (Unix ms); null for 0, the empty canvas
   toEventAt: number | null;
-  // Who placed pixels in the area after the moment, most pixels first: what the restore undoes
-  changedBy: AreaAuthor[];
+  // Who placed pixels in the area after the moment, most pixels first: what the restore would
+  // undo. Only in a dry run (null otherwise): it reads every pixel of the area after the moment.
+  changedBy: AreaAuthor[] | null;
   events: EventRow[];
   // How many cells differ from the moment (and the blank colour): written, or in a dry run
   // would be written
@@ -727,7 +728,7 @@ export class MifDb {
             ? null
             : (selectEventTimestamp.get(toEventId) as { timestamp: number }).timestamp;
         const authors = new Map<number, AreaAuthor>();
-        for (let y = area.y0; y <= area.y1; y += 1) {
+        for (let y = area.y0; dryRun && y <= area.y1; y += 1) {
           const rows = selectRowAuthors.all({
             from: y * width + area.x0,
             to: y * width + area.x1,
@@ -748,9 +749,9 @@ export class MifDb {
             );
           }
         }
-        const changedBy = [...authors.values()].sort(
-          (a, b) => b.pixels - a.pixels || a.userId - b.userId
-        );
+        const changedBy = dryRun
+          ? [...authors.values()].sort((a, b) => b.pixels - a.pixels || a.userId - b.userId)
+          : null;
         const events: EventRow[] = [];
         let changes = 0;
         let blankCells = 0;
@@ -791,7 +792,7 @@ export class MifDb {
         const logId = Number(
           insertAdminLog.run(adminId, 'restore', null, JSON.stringify(details), now).lastInsertRowid
         );
-        return { toEventId, toEventAt, changedBy, events, changes, blankCells, logId };
+        return { toEventId, toEventAt, changedBy: null, events, changes, blankCells, logId };
       }
     );
   }

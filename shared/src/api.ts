@@ -148,8 +148,9 @@ export type RequestIdReusedResponse = z.infer<typeof RequestIdReusedResponseSche
 // A rectangle of cells: x0..x1 and y0..y1, both ends included, so one cell is x0 = x1, y0 = y1.
 // The corners must be in order; whether they are on the canvas is checked against its size
 // where the size is known (the backend).
+// Strict: a stray key (a dryRun inside the area) is a 400, never ignored
 export const CanvasAreaSchema = z
-  .object({
+  .strictObject({
     x0: z.int().nonnegative(),
     y0: z.int().nonnegative(),
     x1: z.int().nonnegative(),

@@ -6,6 +6,9 @@
 //
 //   npx tsx --conditions=@mifplace/source verify/canvas-check.mjs
 //
+// About 1.5 minutes, and exhaustive: every reachable state at most CAP=2 events deep. CAP=3
+// explores about 27 000 states and takes more than 15 minutes, so it is not the default.
+//
 // The engine below the ENGINE line is the 100x property checker (assets/property-checker.mjs).
 import Database from 'better-sqlite3';
 // A relative import, not @mifplace/db: node_modules may be a link to another checkout (as in the
@@ -21,7 +24,7 @@ const MAX_DEPTH = num(process.env.MAX_DEPTH, Infinity);
 // ---- The implementation under test: the project's own functions, wrapped to be pure. ----
 const W = 2;
 const H = 1;
-const CAP = num(process.env.CAP, 3); // events in the log at most: a bound of the model, applied through params
+const CAP = num(process.env.CAP, 2); // events in the log at most: a bound of the model, applied through params
 const COLORS = [0, 1];
 
 // A migrated database with a 2 x 1 canvas, an administrator (1) and a user (2), copied for

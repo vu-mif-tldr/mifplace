@@ -217,6 +217,9 @@ describe('locked areas (FR-17)', () => {
     assert.equal((await lock({ x0: -1, y0: 0, x1: 2, y1: 0 })).status, 400);
     assert.equal((await lock({ x0: 0.5, y0: 0, x1: 2, y1: 0 })).status, 400);
     assert.equal((await lock(undefined)).status, 400);
+    const stray = await lock({ x0: 0, y0: 0, x1: 1, y1: 1, z: 3 });
+    assert.deepEqual([stray.status, stray.body.code], [400, 'invalid_request']);
+    assert.match(stray.body.error!, /"z"/);
   });
 });
 
@@ -249,6 +252,19 @@ describe('POST /api/admin/restore (FR-15)', () => {
     await batches();
 
     clock.now += 60_000;
+    const dry = await call('POST', '/api/admin/restore', {
+      cookie: admin,
+      body: { area: { x0: 1, y0: 1, x1: 3, y1: 2 }, at: momentAt, dryRun: true },
+    });
+    // The vandal's three pixels inside the area; the one at (6,6) is outside
+    assert.deepEqual(dry.body.changedBy, [
+      {
+        userId: db.findUserByEmail(USER)!.id,
+        pixels: 3,
+        firstAt: momentAt + 60_000,
+        lastAt: momentAt + 60_000,
+      },
+    ]);
     const restored = await call('POST', '/api/admin/restore', {
       cookie: admin,
       body: { area: { x0: 1, y0: 1, x1: 3, y1: 2 }, at: momentAt },
@@ -261,15 +277,8 @@ describe('POST /api/admin/restore (FR-15)', () => {
       dryRun: false,
       toEventId: beforeVandal,
       toEventAt: momentAt,
-      // The vandal's three pixels inside the area; the one at (6,6) is outside
-      changedBy: [
-        {
-          userId: db.findUserByEmail(USER)!.id,
-          pixels: 3,
-          firstAt: momentAt + 60_000,
-          lastAt: momentAt + 60_000,
-        },
-      ],
+      // Who painted since: in a dry run only
+      changedBy: null,
       changes: 2,
       // (1,1) and (3,2) changed; (1,2) and (2,2) did not; (2,1) had no colour then and has the
       // vandal's now, so without blankColorId it keeps it; (3,1) has none then and now
@@ -340,6 +349,8 @@ describe('POST /api/admin/restore (FR-15)', () => {
       // A misspelt flag is refused, not ignored: the restore would run for real
       [{ area, eventId: 0, dry_run: true }, /dry_run/],
       [{ area, eventId: 0, dryrun: true }, /dryrun/],
+      // Also inside the area, where a misplaced flag would otherwise be dropped
+      [{ area: { ...area, dryRun: true }, eventId: 0 }, /dryRun/],
     ];
     for (const [body, message] of cases) {
       const answer = await restore(body);

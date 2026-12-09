@@ -1077,7 +1077,8 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     assert.deepEqual([kept.changes, kept.blankCells, kept.events.length], [0, 2, 0]);
     const restored = mif.restoreArea(admin, area, { eventId: 0 }, { blankColorId: 1 }, 3000);
     assert.deepEqual([restored.toEventId, restored.toEventAt], [0, null]);
-    assert.deepEqual(restored.changedBy, [{ userId: 0, pixels: 2, firstAt: 1000, lastAt: 2000 }]);
+    // Who painted since is the dry run's answer; the real restore does not read it
+    assert.equal(restored.changedBy, null);
     assert.equal(restored.blankCells, 2);
     // (2,0) was never painted and still is not: it already looks as it did, nothing is written
     assert.deepEqual(colors(db, 0, 0, 2, 0), [[1, 1, null]]);

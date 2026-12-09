@@ -213,15 +213,18 @@ export const RestoreAreaResponseSchema = z.object({
   // null for 0, the empty canvas)
   toEventId: z.int().nonnegative(),
   toEventAt: z.int().nonnegative().nullable(),
-  // Who placed pixels in the area after that moment, most pixels first: what the restore undoes
-  changedBy: z.array(
-    z.object({
-      userId: z.int().nonnegative(),
-      pixels: z.int().positive(),
-      firstAt: z.int().nonnegative(),
-      lastAt: z.int().nonnegative(),
-    })
-  ),
+  // Who placed pixels in the area after that moment, most pixels first: what the restore would
+  // undo. In a dry run only; null when the restore was written
+  changedBy: z
+    .array(
+      z.object({
+        userId: z.int().nonnegative(),
+        pixels: z.int().positive(),
+        firstAt: z.int().nonnegative(),
+        lastAt: z.int().nonnegative(),
+      })
+    )
+    .nullable(),
   // How many cells differ from that moment: written, or in a dry run would be written
   changes: z.int().nonnegative(),
   // How many cells got a new event, and the ids of those events (contiguous); both null
