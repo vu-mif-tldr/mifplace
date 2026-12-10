@@ -478,8 +478,11 @@ const placeLabel = computed(() => {
     overflow-y: auto;
   }
 
+  /* It ends at the canvas column: a rounded corner there, so it reads as the canvas's tray and
+     not as a strip cut short */
   .ticker {
     grid-area: ticker;
+    border-top-right-radius: 14px;
   }
 }
 </style>

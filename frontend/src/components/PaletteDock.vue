@@ -354,9 +354,9 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
     gap: 6px;
   }
 
+  /* As high as on a phone held upright: the side column must not shrink what a finger taps */
   .swatch {
-    height: 34px;
-    border-radius: 9px;
+    height: 38px;
   }
 
   .controls .place {
