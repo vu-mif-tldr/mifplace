@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   fromPosition,
   toPosition,
   type AuthUser,
+  type CanvasArea,
   type CanvasSize,
   type CanvasState,
   type PaletteColor,
 } from '@mifplace/shared';
-import { SignedOutError, getCanvas, getCanvasSize, getPalette, placePixel } from './api';
+import {
+  CooldownError,
+  LockedError,
+  SignedOutError,
+  getCanvas,
+  getCanvasSize,
+  getCooldown,
+  getPalette,
+  placePixel,
+} from './api';
 import { getSession } from './auth';
 import type { NewBloom } from './blooms';
 import { glowColor } from './glow';
@@ -16,6 +26,7 @@ import { connectLive, type LiveConnection, type LivePixel, type LiveState } from
 import { colorName, texts } from './texts';
 import { useActivity } from './useActivity';
 import { useBlooms } from './useBlooms';
+import { useCooldown } from './useCooldown';
 import { useTopLights } from './useTopLights';
 import { clickAction, type Cell } from './view';
 import ActivityTicker from './components/ActivityTicker.vue';
@@ -78,12 +89,46 @@ const ticker = ref<InstanceType<typeof ActivityTicker> | null>(null);
 const loading = ref(true);
 const loadError = ref(false);
 const pixelError = ref('');
+// The locked areas the server named in its refusals while this page is open (FR-17): a pick
+// inside one says so before the user waits out the cooldown for a refusal
+const lockedAreas = ref<CanvasArea[]>([]);
+const inArea = (area: CanvasArea, cell: Cell) =>
+  cell.x >= area.x0 && cell.x <= area.x1 && cell.y >= area.y0 && cell.y <= area.y1;
+const sameArea = (a: CanvasArea, b: CanvasArea) =>
+  a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
 const placing = ref(false);
 const ready = computed(() => !loading.value && !loadError.value);
 
-// Share of the cooldown that has passed, 0 to 100, or null when there is none. The server
-// has no cooldown yet (FR-8, MP-40/41), so the ring is always full.
-const cooldownProgress = ref<number | null>(null);
+// The countdown to the next pixel (FR-10). Selecting cells and looking around still work
+// while it runs; only placing waits. It is read from the server when the page opens (so a
+// reload keeps it), after every pixel, when the tab comes back and after a reconnect.
+const cooldown = useCooldown();
+
+// Said to screen readers when the countdown starts and ends, not every second
+const cooldownAnnouncement = ref('');
+watch(cooldown.waiting, (waiting) => {
+  cooldownAnnouncement.value = waiting
+    ? texts.cooldown(cooldown.remainingMs.value)
+    : texts.cooldownOver;
+});
+
+// Asks the server how long is left. Without an answer the countdown stays as it was: the
+// server checks every pixel anyway.
+async function refreshCooldown() {
+  try {
+    await cooldown.refresh(getCooldown);
+  } catch (error) {
+    if (sessionGone(error)) return;
+    console.error(error);
+  }
+}
+
+// Timers sleep in a background tab: when it comes back, work the time out again and ask
+function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return;
+  cooldown.sync();
+  void refreshCooldown();
+}
 
 // Flashes where other people's pixels have just arrived (MP-117)
 const { blooms, add: addBlooms } = useBlooms();
@@ -103,10 +148,12 @@ const liveState = ref<LiveState | null>(null);
 const online = ref<number | null>(null);
 
 // Get the palette, the canvas size (only the first time) and the pixels from the server
-// (all at once), draw the canvas and follow the live updates from its checkpoint
+// (all at once), draw the canvas and follow the live updates from its checkpoint. The
+// cooldown comes alongside, apart: the canvas shows without it.
 async function loadCanvas() {
   loading.value = true;
   loadError.value = false;
+  void refreshCooldown();
   try {
     const [colors, size, state] = await Promise.all([
       getPalette(),
@@ -150,7 +197,11 @@ function showSnapshot(size: CanvasSize, state: CanvasState) {
     {
       onPixels: paintLivePixels,
       onReset: reloadSnapshot,
-      onState: (state) => (liveState.value = state),
+      onState: (state) => {
+        // Back after a break (asleep, offline): the cooldown may have changed meanwhile
+        if (state === 'connected' && liveState.value === 'reconnecting') void refreshCooldown();
+        liveState.value = state;
+      },
       onOnline: (count) => (online.value = count),
       onRefused: () => void checkSession(),
     }
@@ -181,7 +232,8 @@ function paintLivePixels(pixels: LivePixel[]) {
   ticker.value?.announce(arrived);
 }
 
-// A click picks the cell; a second click on the picked cell places the pixel
+// A click picks the cell; a second click on the picked cell places the pixel (not while the
+// cooldown runs: place() waits, the cell stays picked)
 function onPick(cell: Cell) {
   if (clickAction(selectedCell.value, cell) === 'place') {
     void place();
@@ -191,23 +243,45 @@ function onPick(cell: Cell) {
   }
 }
 
-// Send the pixel to the server, draw it only if the server accepts it
+// Send the pixel to the server, draw it only if the server accepts it. Nothing while the
+// cooldown runs; the server would refuse it anyway.
 async function place() {
   const size = canvasSize.value;
   const cell = selectedCell.value;
   const color = selectedColor.value;
-  if (!size || !cell || !color || placing.value) return;
+  if (!size || !cell || !color || placing.value || cooldown.waiting.value) return;
 
   placing.value = true;
   try {
     // The server checks the position again, it does not trust the client
-    await placePixel(toPosition(size, cell.x, cell.y), color.id);
+    const placed = await placePixel(toPosition(size, cell.x, cell.y), color.id);
     pixelError.value = '';
+    // Placed: the areas this page thought locked there are open again
+    lockedAreas.value = lockedAreas.value.filter((area) => !inArea(area, cell));
     canvasView.value?.paint(cell, color.color);
     // Placed: let go of the cell, unless another one was picked while the request was out
     if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
+    // The cooldown starts: the answer says how long
+    cooldown.apply(placed);
   } catch (error) {
     if (sessionGone(error)) return;
+    // Not a failure: a pixel from another tab started the cooldown. The button counts down.
+    if (error instanceof CooldownError) {
+      pixelError.value = '';
+      cooldown.apply(error.state);
+      return;
+    }
+    // Not a failure either: the area is locked. The message says so, and the cell is let go,
+    // so the button no longer offers a pixel that cannot go there; another pick clears it.
+    if (error instanceof LockedError) {
+      const { x0, y0, x1, y1 } = error.area;
+      pixelError.value = texts.locked(x0, y0, x1, y1);
+      if (!lockedAreas.value.some((area) => sameArea(area, error.area))) {
+        lockedAreas.value = [...lockedAreas.value, error.area];
+      }
+      if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
+      return;
+    }
     console.error(error);
     pixelError.value = texts.placeFailed;
   } finally {
@@ -231,31 +305,52 @@ function letGo() {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   void loadCanvas();
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   live?.close();
 });
 
 const hint = computed(() => {
   const cell = selectedCell.value;
   if (!cell || !selectedColor.value) return texts.pickCell;
-  return texts.confirmHint(colorName(selectedColor.value.color), cell.x, cell.y);
+  // A cell in an area this page was refused in says so at once, also during the cooldown, as
+  // a hint: the lock may have been lifted since, and the server decides
+  const lock = lockedAreas.value.find((area) => inArea(area, cell));
+  if (lock) return texts.lockedBefore(lock.x0, lock.y0, lock.x1, lock.y1);
+  const name = colorName(selectedColor.value.color);
+  if (cooldown.waiting.value) return texts.waitHint(name, cell.x, cell.y);
+  return texts.confirmHint(name, cell.x, cell.y);
 });
-// The hints the bar under the canvas must fit, so it keeps its height (PaletteDock): the one
-// with no cell, and the one with the longest colour name and the widest coordinates, 8 in
-// every digit. The dock lays them over each other, so the higher of the two counts.
+// The hints the bar under the canvas must fit, so it keeps its height (PaletteDock): each one
+// the page may show, with the longest colour name and the widest coordinates, 8 in every digit.
+// The dock lays them over each other, so the highest of them counts, not the one with the most
+// characters: a character count is not a width.
 const hintsToFit = computed(() => {
   const names = palette.value.map((c) => colorName(c.color));
   const name = names.reduce((a, b) => (b.length > a.length ? b : a), '');
   const widest = (n: number) => Number(String(Math.max(0, n - 1)).replace(/\d/g, '8'));
   const size = canvasSize.value ?? { width: 0, height: 0 };
-  return [texts.pickCell, texts.confirmHint(name, widest(size.width), widest(size.height))];
+  const [x, y] = [widest(size.width), widest(size.height)];
+  return [
+    texts.pickCell,
+    texts.confirmHint(name, x, y),
+    texts.waitHint(name, x, y),
+    // The refusals take the hint's place, so they count too
+    texts.placeFailed,
+    texts.locked(x, y, x, y),
+    texts.lockedBefore(x, y, x, y),
+  ];
 });
-const placeLabel = computed(() =>
-  selectedCell.value ? texts.place(selectedCell.value.x, selectedCell.value.y) : texts.placeNothing
-);
+// While the cooldown runs the button counts down; else it says where the pixel goes
+const placeLabel = computed(() => {
+  if (cooldown.waiting.value) return texts.nextPixelIn(cooldown.remainingMs.value);
+  const cell = selectedCell.value;
+  return cell ? texts.place(cell.x, cell.y) : texts.placeNothing;
+});
 </script>
 
 <template>
@@ -263,7 +358,6 @@ const placeLabel = computed(() =>
     class="page"
     :style="{
       '--glow': glowColor(selectedColor?.color),
-      '--progress': `${cooldownProgress ?? 100}%`,
       '--energy': activity.energy,
     }"
   >
@@ -299,7 +393,9 @@ const placeLabel = computed(() =>
       :hints-to-fit="hintsToFit"
       :error="pixelError"
       :place-label="placeLabel"
-      :can-place="selectedCell !== null && !placing"
+      :can-place="selectedCell !== null && !placing && !cooldown.waiting.value"
+      :cooldown="cooldown.run.value"
+      :announcement="cooldownAnnouncement"
       @select="selectedColor = $event"
       @place="place"
     />

@@ -2,6 +2,7 @@ import http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { attachGateway, getClientIp, type GatewayOptions } from './gateway.js';
+import { rejections } from '../rejections.js';
 
 const defaultOptions: GatewayOptions = {
   path: '/api/ws',
@@ -21,7 +22,8 @@ const clients: WebSocket[] = [];
 async function createServer(
   overrides: Partial<GatewayOptions> = {},
   currentCount: () => number = () => 0,
-  onConnection: ConnectionHandler = () => {}
+  onConnection: ConnectionHandler = () => {},
+  countOfUser: (userId: number) => number = () => 0
 ): Promise<{
   address: string;
   server: http.Server;
@@ -34,7 +36,8 @@ async function createServer(
     server,
     { ...defaultOptions, ...overrides },
     currentCount,
-    onConnection
+    onConnection,
+    countOfUser
   );
 
   gateways.push(gateway);
@@ -317,6 +320,33 @@ describe('attachGateway with accounts', () => {
     // The server is still there for the next visitor
     broken = false;
     expect((await connect(`${address}/api/ws`, options)).status).toBeUndefined();
+  });
+
+  it('refuses a user above maxConnectionsPerUser with 429 and logs it', async () => {
+    const log = vi.spyOn(rejections, 'log').mockReturnValue(true);
+    const onConnection = vi.fn<ConnectionHandler>();
+    let open = 2;
+    const { address } = await createServer(
+      { authenticate, maxConnectionsPerUser: 2 },
+      () => open,
+      onConnection,
+      (userId) => (userId === owner.userId ? open : 0)
+    );
+    const options = { headers: { cookie: 'session=abc' } };
+
+    expect((await connect(`${address}/api/ws`, options)).status).toBe(429);
+    expect(onConnection).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(
+      429,
+      'GET',
+      '/api/ws',
+      'WS_MAX_CONNECTIONS_PER_USER',
+      'user 7'
+    );
+    // One of them closed: room again
+    open = 1;
+    expect((await connect(`${address}/api/ws`, options)).status).toBeUndefined();
+    expect(onConnection).toHaveBeenCalledOnce();
   });
 
   it('answers 401 before it counts the connections', async () => {

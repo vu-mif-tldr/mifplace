@@ -41,16 +41,46 @@ export const PaletteSchema = z
     error: 'palette color ids must be unique',
   });
 
+// The id a client gives one placement and sends again with every retry of it (MP-71): the
+// server answers a repeat with the pixel of the first request. Any string of 16 to 64 letters,
+// digits, "-" and "_"; a UUID (crypto.randomUUID()) is what the page sends.
+export const RequestIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{16,64}$/, 'requestId must be 16 to 64 letters, digits, - or _');
+
 // Body of POST /api/pixels (pos = position = y * width + x, see toPosition; colorIndex = palette color id).
 // Only the shape is checked here: whether the position is on the canvas is positionSchema.
+// requestId is optional: without it every request is a new pixel (scripts, older pages).
 export const PlacePixelRequestSchema = z.object({
   pos: z.int(),
   colorIndex: z.int(),
+  requestId: RequestIdSchema.optional(),
 });
 export type PlacePixelRequest = z.infer<typeof PlacePixelRequestSchema>;
 
-// 201 response of POST /api/pixels
-export const PlacePixelResponseSchema = z.object({
+// The cooldown of the signed-in user (FR-8, FR-10): how long one waits after a pixel and when
+// the next one is accepted. Every answer about placing carries it: GET /api/cooldown (after a
+// reload), the 201 and the cooldown 429 of POST /api/pixels.
+export const CooldownStateSchema = z.object({
+  // The length of the cooldown for this user now, in milliseconds (for a progress bar). 0: none,
+  // because the user is an administrator (FR-14) or the cooldown is off.
+  cooldownMs: z.int().nonnegative(),
+  // When the next pixel is accepted, Unix milliseconds by the server's clock; null: now
+  nextPlacementAt: z.int().nonnegative().nullable(),
+  // The same as a wait from the moment of the answer, so a client with a wrong clock can count
+  // down too; 0: now
+  retryAfterMs: z.int().nonnegative(),
+});
+export type CooldownState = z.infer<typeof CooldownStateSchema>;
+
+// 200 response of GET /api/cooldown
+export const CooldownResponseSchema = CooldownStateSchema.extend({
+  success: z.literal(true),
+});
+export type CooldownResponse = z.infer<typeof CooldownResponseSchema>;
+
+// 201 response of POST /api/pixels: the event id and the cooldown that starts with it
+export const PlacePixelResponseSchema = CooldownStateSchema.extend({
   success: z.literal(true),
   eventId: z.int(),
 });
@@ -97,6 +127,57 @@ export const ErrorResponseSchema = z.object({
   error: z.string(),
 });
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
+
+// 429 of POST /api/pixels while the user's cooldown runs. The per-IP rate limit answers 429 as
+// well, but without a code: the code tells the two apart.
+export const CooldownErrorResponseSchema = ErrorResponseSchema.extend({
+  code: z.literal('cooldown'),
+  ...CooldownStateSchema.shape,
+  nextPlacementAt: z.int().nonnegative(),
+  retryAfterMs: z.int().positive(),
+});
+export type CooldownErrorResponse = z.infer<typeof CooldownErrorResponseSchema>;
+
+// 422 of POST /api/pixels: the requestId was sent before with another pos or colorIndex. A
+// retry must repeat the request as it was; a new pixel needs a new id (MP-71).
+export const RequestIdReusedResponseSchema = ErrorResponseSchema.extend({
+  code: z.literal('request_id_reused'),
+});
+export type RequestIdReusedResponse = z.infer<typeof RequestIdReusedResponseSchema>;
+
+// A rectangle of cells: x0..x1 and y0..y1, both ends included, so one cell is x0 = x1, y0 = y1.
+// The corners must be in order; whether they are on the canvas is checked against its size
+// where the size is known (the backend).
+const areaCorners = {
+  x0: z.int().nonnegative(),
+  y0: z.int().nonnegative(),
+  x1: z.int().nonnegative(),
+  y1: z.int().nonnegative(),
+};
+const cornersInOrder = (area: { x0: number; y0: number; x1: number; y1: number }) =>
+  area.x0 <= area.x1 && area.y0 <= area.y1;
+const cornersMessage = { message: 'x0 must not be greater than x1, nor y0 greater than y1' };
+// An area in an answer: a key added later does not break a page loaded before it
+export const CanvasAreaSchema = z.object(areaCorners).refine(cornersInOrder, cornersMessage);
+export type CanvasArea = z.infer<typeof CanvasAreaSchema>;
+// An area in a request: strict, so a stray key (a dryRun inside the area) is a 400, never ignored
+export const CanvasAreaRequestSchema = z
+  .strictObject(areaCorners)
+  .refine(cornersInOrder, cornersMessage);
+
+// How many cells an area has
+export function areaCells(area: CanvasArea): number {
+  return (area.x1 - area.x0 + 1) * (area.y1 - area.y0 + 1);
+}
+
+// 423 of POST /api/pixels: the cell is inside an area an administrator locked (FR-17). Only
+// administrators place there until it is unlocked; waiting does not help.
+export const LockedErrorResponseSchema = ErrorResponseSchema.extend({
+  code: z.literal('locked'),
+  // The locked area the cell is in
+  area: CanvasAreaSchema,
+});
+export type LockedErrorResponse = z.infer<typeof LockedErrorResponseSchema>;
 
 // A failed check as one line for an error response or an MCP tool result,
 // e.g. "x: x must be less than canvas width (128)". Issues are joined with "; ".

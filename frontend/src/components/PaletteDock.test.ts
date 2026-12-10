@@ -19,6 +19,8 @@ function dock(props: Partial<InstanceType<typeof PaletteDock>['$props']> = {}) {
       error: '',
       placeLabel: 'Place',
       canPlace: true,
+      cooldown: null,
+      announcement: '',
       ...props,
     },
   });
@@ -64,5 +66,26 @@ describe('PaletteDock', () => {
     const enabled = dock();
     await enabled.getComponent(ConfirmButton).trigger('click');
     expect(enabled.emitted('place')).toHaveLength(1);
+  });
+
+  it('fills the bar from where the cooldown is, and keeps it full without one', async () => {
+    const free = dock();
+    expect(free.get('.fill').classes()).not.toContain('running');
+
+    const wrapper = dock({ cooldown: { id: 1, fromPercent: 25, durationMs: 45_000 } });
+    const fill = wrapper.get('.fill');
+    expect(fill.classes()).toContain('running');
+    expect(fill.attributes('style')).toContain('--from: 25%');
+    expect(fill.attributes('style')).toContain('animation-duration: 45000ms');
+
+    // A new state restarts the animation: a new element
+    await wrapper.setProps({ cooldown: { id: 2, fromPercent: 30, durationMs: 42_000 } });
+    expect(wrapper.get('.fill').element).not.toBe(fill.element);
+  });
+
+  it('says the start and the end of the cooldown politely to screen readers', () => {
+    const region = dock({ announcement: 'Jau gali dėti kitą pikselį.' }).get('.announcement');
+    expect(region.attributes('aria-live')).toBe('polite');
+    expect(region.text()).toBe('Jau gali dėti kitą pikselį.');
   });
 });

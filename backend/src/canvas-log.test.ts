@@ -43,10 +43,8 @@ describe('placePixel', () => {
     const canvas = loadCanvas(mif, size);
 
     assert.deepEqual(placePixel(mif, canvas, { user_id: 0, color_id: 6, position: 6 }, 5000), {
-      eventId: 1,
-      pos: 6,
-      colorId: 6,
-      timestamp: 5000,
+      event: { eventId: 1, pos: 6, colorId: 6, timestamp: 5000 },
+      repeated: false,
     });
 
     const snapshot = canvas.snapshot();
@@ -55,6 +53,24 @@ describe('placePixel', () => {
     assert.deepEqual(mif.getPixelHistory(6, 10), [
       { id: 1, user_id: 0, color_id: 6, position: 6, timestamp: 5000 },
     ]);
+    mif.close();
+  });
+
+  it('returns the first event for a repeated request id and leaves memory alone', () => {
+    const mif = openMifDb();
+    const canvas = loadCanvas(mif, size);
+    const pixel = { user_id: 0, color_id: 6, position: 6, request_id: 'retry-0123456789ab' };
+    const first = placePixel(mif, canvas, pixel, 5000);
+    placePixel(mif, canvas, { user_id: 0, color_id: 2, position: 6 }, 5500);
+    const before = canvas.snapshot();
+
+    assert.deepEqual(placePixel(mif, canvas, pixel, 6000, { cooldownMs: 60_000 }), {
+      event: first.event,
+      repeated: true,
+    });
+    // The later pixel stays on top: the repeat is not applied again
+    assert.deepEqual(canvas.snapshot(), before);
+    assert.equal(mif.getLastEventId(), 2);
     mif.close();
   });
 

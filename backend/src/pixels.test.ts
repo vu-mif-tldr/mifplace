@@ -70,6 +70,23 @@ test('POST /api/pixels - valid input returns 201', async () => {
   assert.strictEqual(data.eventId, 42);
 });
 
+test('POST /api/pixels - without accounts there is nobody to count a cooldown for', async () => {
+  const response = await fetch(`${BASE_URL}/api/pixels`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pos: 2011, colorIndex: 5 }),
+  });
+
+  assert.strictEqual(response.status, 201);
+  assert.deepStrictEqual(await response.json(), {
+    success: true,
+    eventId: 42,
+    cooldownMs: 0,
+    nextPlacementAt: null,
+    retryAfterMs: 0,
+  });
+});
+
 test('POST /api/pixels - a negative position returns 400', async () => {
   const response = await fetch(`${BASE_URL}/api/pixels`, {
     method: 'POST',

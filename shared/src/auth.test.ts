@@ -6,8 +6,10 @@ import {
   ChangePasswordRequestSchema,
   EmailTokenSchema,
   LoginRequestSchema,
+  MAX_PIXEL_COOLDOWN_MS,
   NewPasswordSchema,
   RegisterRequestSchema,
+  SetCooldownRequestSchema,
   hasSubaddress,
   isAllowedEmail,
 } from './auth.js';
@@ -78,6 +80,18 @@ describe('request schemas', () => {
     expect(ChangePasswordRequestSchema.safeParse({ newPassword: 'new-enough' }).success).toBe(
       false
     );
+  });
+
+  it('a cooldown is whole milliseconds from 0 to a day, or null for the default', () => {
+    const ok = (cooldownMs: unknown) => SetCooldownRequestSchema.safeParse({ cooldownMs }).success;
+    expect([0, 30_000, MAX_PIXEL_COOLDOWN_MS, null].map(ok)).toEqual([true, true, true, true]);
+    expect([-1, 1.5, MAX_PIXEL_COOLDOWN_MS + 1, '60000', undefined].map(ok)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it('an email token is 43 base64url characters', () => {

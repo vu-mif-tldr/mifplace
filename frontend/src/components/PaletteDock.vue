@@ -2,11 +2,13 @@
 import type { PaletteColor } from '@mifplace/shared';
 import { readableOn } from '../glow';
 import { colorName } from '../texts';
+import type { CooldownRun } from '../useCooldown';
 import ConfirmButton from './ConfirmButton.vue';
 
 // The bar under the canvas, kept small so the canvas is the main thing on the page: a hint (or
 // the error of the last pixel), the progress bar of the cooldown, then the palette in one row
-// with the button that places the pixel. On a narrow screen the palette wraps into two rows and
+// with the button that places the pixel. While the cooldown runs, the bar fills up and the
+// button counts down (the page gives its label); screen readers hear only its start and end. On a narrow screen the palette wraps into two rows and
 // the button goes under it.
 //
 // The hint keeps one height: under it, hidden, lie the longest hints the page may show, so the
@@ -21,6 +23,10 @@ defineProps<{
   error: string;
   placeLabel: string;
   canPlace: boolean;
+  // The cooldown running now, or null: the bar is full
+  cooldown: CooldownRun | null;
+  // Said to screen readers: the cooldown started or ended
+  announcement: string;
 }>();
 
 defineEmits<{ select: [color: PaletteColor]; place: [] }>();
@@ -35,11 +41,23 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
           <p v-for="(reserve, i) in hintsToFit" :key="i" class="message reserve" aria-hidden="true">
             {{ reserve }}
           </p>
-          <p v-if="error" class="message error">{{ error }}</p>
+          <p v-if="error" :key="error" class="message error" role="alert">{{ error }}</p>
           <p v-else class="message">{{ hint }}</p>
         </div>
       </div>
-      <div class="progress"><span class="fill"></span></div>
+      <div class="progress">
+        <span
+          v-if="cooldown"
+          :key="cooldown.id"
+          class="fill running"
+          :style="{
+            '--from': `${cooldown.fromPercent}%`,
+            animationDuration: `${cooldown.durationMs}ms`,
+          }"
+        ></span>
+        <span v-else class="fill"></span>
+      </div>
+      <p class="announcement" aria-live="polite">{{ announcement }}</p>
       <div class="controls">
         <div class="palette">
           <button
@@ -144,13 +162,36 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
 
 .error {
   justify-self: start;
+  animation: error-in 240ms ease-out;
   padding: 4px 10px;
   border-radius: 8px;
   background: rgb(255 179 192 / 16%);
   box-shadow: inset 0 0 0 1px rgb(255 179 192 / 45%);
 }
 
-/* The cooldown (--progress, set by App.vue): full while a pixel may be placed */
+/* A refusal arrives with a short nudge, so it is seen where the hint was */
+@keyframes error-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  60% {
+    transform: translateX(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .error {
+    animation: none;
+  }
+}
+
+/* The cooldown: full while a pixel may be placed. While it runs the bar fills from where the
+   cooldown is to the end by itself (a CSS animation, restarted with every new state). */
 .progress {
   height: 3px;
   overflow: hidden;
@@ -160,11 +201,36 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
 
 .fill {
   display: block;
-  width: var(--progress, 100%);
+  width: 100%;
   height: 100%;
   border-radius: 2px;
   background: var(--ok);
-  transition: width 1s linear;
+}
+
+.fill.running {
+  background: rgb(255 255 255 / 70%);
+  animation: refill linear forwards;
+}
+
+@keyframes refill {
+  from {
+    width: var(--from);
+  }
+
+  to {
+    width: 100%;
+  }
+}
+
+/* For screen readers only */
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .controls {
