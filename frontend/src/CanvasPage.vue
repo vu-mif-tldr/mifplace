@@ -325,15 +325,17 @@ const hint = computed(() => {
   if (cooldown.waiting.value) return texts.waitHint(name, cell.x, cell.y);
   return texts.confirmHint(name, cell.x, cell.y);
 });
-// The longest hint, so the bar under the canvas keeps its height (PaletteDock): the longest
-// colour name and the widest coordinates, 8 in every digit
-const longestHint = computed(() => {
+// The hints the bar under the canvas must fit, so it keeps its height (PaletteDock): each one
+// the page may show, with the longest colour name and the widest coordinates, 8 in every digit.
+// The dock lays them over each other, so the highest of them counts, not the one with the most
+// characters: a character count is not a width.
+const hintsToFit = computed(() => {
   const names = palette.value.map((c) => colorName(c.color));
   const name = names.reduce((a, b) => (b.length > a.length ? b : a), '');
   const widest = (n: number) => Number(String(Math.max(0, n - 1)).replace(/\d/g, '8'));
   const size = canvasSize.value ?? { width: 0, height: 0 };
   const [x, y] = [widest(size.width), widest(size.height)];
-  const hints = [
+  return [
     texts.pickCell,
     texts.confirmHint(name, x, y),
     texts.waitHint(name, x, y),
@@ -342,7 +344,6 @@ const longestHint = computed(() => {
     texts.locked(x, y, x, y),
     texts.lockedBefore(x, y, x, y),
   ];
-  return hints.reduce((a, b) => (b.length > a.length ? b : a));
 });
 // While the cooldown runs the button counts down; else it says where the pixel goes
 const placeLabel = computed(() => {
@@ -389,7 +390,7 @@ const placeLabel = computed(() => {
       :palette="palette"
       :selected-id="selectedColor?.id"
       :hint="hint"
-      :longest-hint="longestHint"
+      :hints-to-fit="hintsToFit"
       :error="pixelError"
       :place-label="placeLabel"
       :can-place="selectedCell !== null && !placing && !cooldown.waiting.value"

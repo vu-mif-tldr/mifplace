@@ -181,13 +181,20 @@ describe('CanvasPage', () => {
     wrapper.unmount();
   });
 
-  it('gives the dock the longest hint, so the bar under the canvas keeps its height', async () => {
+  it('gives the dock the longest hints, so the bar under the canvas keeps its height', async () => {
     const wrapper = await page();
     const dock = wrapper.getComponent(PaletteDock);
     // Juoda and Žydra are as long, the first is kept; on a 2x2 canvas the widest coordinate is 8
-    expect(dock.props('longestHint')).toBe(texts.confirmHint('Juoda', 8, 8));
+    expect(dock.props('hintsToFit')).toEqual([
+      texts.pickCell,
+      texts.confirmHint('Juoda', 8, 8),
+      texts.waitHint('Juoda', 8, 8),
+      texts.placeFailed,
+      texts.locked(8, 8, 8, 8),
+      texts.lockedBefore(8, 8, 8, 8),
+    ]);
     await pick(wrapper, 1, 1);
-    expect(dock.props('hint').length).toBe(dock.props('longestHint').length);
+    expect(dock.props('hint').length).toBe(dock.props('hintsToFit')[1].length);
     wrapper.unmount();
   });
 
@@ -293,10 +300,10 @@ describe('CanvasPage', () => {
 
   it('keeps room in the bar for the locked messages with the widest corners', async () => {
     const wrapper = await page();
-    const reserve = wrapper.getComponent(PaletteDock).props('longestHint') as string;
+    const reserves = wrapper.getComponent(PaletteDock).props('hintsToFit') as string[];
     // The canvas of these tests is small: its widest coordinate is 8
-    expect(reserve.length).toBeGreaterThanOrEqual(texts.locked(8, 8, 8, 8).length);
-    expect(reserve.length).toBeGreaterThanOrEqual(texts.lockedBefore(8, 8, 8, 8).length);
+    expect(reserves).toContain(texts.locked(8, 8, 8, 8));
+    expect(reserves).toContain(texts.lockedBefore(8, 8, 8, 8));
     wrapper.unmount();
   });
 

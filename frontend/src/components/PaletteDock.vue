@@ -11,15 +11,15 @@ import ConfirmButton from './ConfirmButton.vue';
 // button counts down (the page gives its label); screen readers hear only its start and end. On a narrow screen the palette wraps into two rows and
 // the button goes under it.
 //
-// The hint keeps one height: under it, hidden, lies the longest hint the page may show, so the
+// The hint keeps one height: under it, hidden, lie the longest hints the page may show, so the
 // bar does not grow or shrink when the hint changes. Otherwise the canvas above would move with
 // it, and on a phone the cell just picked would slide from under the finger.
 defineProps<{
   palette: PaletteColor[];
   selectedId: number | undefined;
   hint: string;
-  // The longest hint the page may show, for the height of the hint
-  longestHint: string;
+  // The longest hints the page may show, for the height of the hint
+  hintsToFit: string[];
   error: string;
   placeLabel: string;
   canPlace: boolean;
@@ -38,7 +38,9 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
       <div class="status">
         <span class="dot" :class="{ ready: canPlace }"></span>
         <div class="messages">
-          <p class="message reserve" aria-hidden="true">{{ longestHint }}</p>
+          <p v-for="(reserve, i) in hintsToFit" :key="i" class="message reserve" aria-hidden="true">
+            {{ reserve }}
+          </p>
           <p v-if="error" :key="error" class="message error" role="alert">{{ error }}</p>
           <p v-else class="message">{{ hint }}</p>
         </div>
@@ -133,7 +135,7 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   background: var(--ok);
 }
 
-/* The hint over the hidden longest one, in one cell: as high as the higher of the two */
+/* The hint over the hidden longest ones, in one cell: as high as the highest of them */
 .messages {
   display: grid;
   flex: 1;
