@@ -8,8 +8,6 @@ LICENSE
 
 # Local Claude Code settings, not part of the project
 .claude/
-# Local files of an agent run (100x), kept out of git by .git/info/exclude
-.100x/
 
 # Prototypes are standalone projects with their own Prettier config and ignores
 prototypes/

@@ -27,7 +27,6 @@
     "lint": "npm run lint --workspaces",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify:properties": "npx tsx --conditions=@mifplace/source verify/canvas-check.mjs",
     "test": "npm test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test"
