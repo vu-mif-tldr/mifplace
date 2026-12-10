@@ -324,4 +324,44 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
     padding: 10px 12px 12px;
   }
 }
+
+/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): the bar stands right of the canvas, low in
+   its column, near the thumb. The palette in two rows and the button under it, whatever the
+   width; the card a little tighter, as every pixel of height counts. margin-top: auto, not
+   flex-end, so a column too short for the card scrolls to its top. */
+@media (orientation: landscape) and (max-height: 640px) {
+  .dock {
+    flex-direction: column;
+    padding: 0 16px 12px 8px;
+  }
+
+  .card {
+    margin-top: auto;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border-radius: 18px;
+  }
+
+  .controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .palette {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .swatch {
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  .controls .place {
+    width: 100%;
+    height: 44px;
+  }
+}
 </style>

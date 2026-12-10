@@ -439,4 +439,44 @@ const placeLabel = computed(() => {
     margin: 0 4px;
   }
 }
+
+/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): on a screen wider than high and at most
+   640 px high the bar with the palette stands right of the canvas and runs down to the bottom,
+   and the ticker sits under the canvas. Stacked, the bar and the top bar took all the height
+   and the canvas got 0 px (MP-155). The side column scrolls should the bar not fit, so the
+   button is never cut off. */
+@media (orientation: landscape) and (max-height: 640px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 55vw, 400px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'strip strip'
+      'top top'
+      'stage dock'
+      'ticker dock';
+  }
+
+  .pixel-strip {
+    grid-area: strip;
+  }
+
+  .top-bar {
+    grid-area: top;
+  }
+
+  .stage {
+    grid-area: stage;
+    margin: 0 0 8px 16px;
+  }
+
+  .dock {
+    grid-area: dock;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .ticker {
+    grid-area: ticker;
+  }
+}
 </style>

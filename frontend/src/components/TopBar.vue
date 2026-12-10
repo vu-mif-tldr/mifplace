@@ -119,4 +119,31 @@ defineProps<{
     font-size: 22px;
   }
 }
+
+/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): a low bar, so the canvas keeps the height.
+   Everything stays, only smaller. */
+@media (orientation: landscape) and (max-height: 640px) {
+  .top-bar {
+    gap: 8px;
+    padding: 6px 16px 6px;
+  }
+
+  .top-bar :deep(.brand) {
+    gap: 12px;
+  }
+
+  .top-bar :deep(.logo) {
+    height: 32px;
+  }
+
+  .top-bar :deep(.name) {
+    font-size: 20px;
+  }
+
+  .online {
+    height: 30px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+}
 </style>
