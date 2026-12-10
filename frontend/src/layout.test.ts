@@ -102,6 +102,10 @@ describe('stripCell', () => {
     }
   });
 
+  it('keeps the sizes of main stacked, and a 24 px strip in the side layout', () => {
+    expect([STRIP_CELL, STRIP_PHONE_CELL, STRIP_SIDE_CELL]).toEqual([22, 16, 8]);
+  });
+
   it('makes the strip lower in the side layout than anywhere stacked', () => {
     expect(STRIP_SIDE_CELL).toBeLessThan(STRIP_PHONE_CELL);
     expect(STRIP_PHONE_CELL).toBeLessThan(STRIP_CELL);
@@ -120,6 +124,11 @@ describe('sideLayout', () => {
 
   it('is off where there is no matchMedia', () => {
     vi.stubGlobal('window', {});
+    expect(sideLayout()).toBe(false);
+  });
+
+  it('is off where there is no window at all', () => {
+    vi.stubGlobal('window', undefined);
     expect(sideLayout()).toBe(false);
   });
 });
