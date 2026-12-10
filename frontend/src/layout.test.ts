@@ -48,10 +48,11 @@ describe('the side layout query', () => {
   it('lets the side column scroll rather than cut off the button', () => {
     const body = mediaBody(read('CanvasPage.vue'), SIDE_LAYOUT_QUERY)!;
     expect(body).toMatch(/\.dock \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
-    // The card goes down with a margin, not with flex-end, which would hide its top
+    // The card is placed with auto margins and does not shrink: justify-content or flex-end
+    // would push its top out of the column, where scrolling cannot reach it
     const dock = mediaBody(read('components/PaletteDock.vue'), SIDE_LAYOUT_QUERY)!;
-    expect(dock).toMatch(/\.card \{[^}]*margin-top: auto;/);
-    expect(dock).not.toMatch(/flex-end/);
+    expect(dock).toMatch(/\.card \{[^}]*flex-shrink: 0;[^}]*margin-block: auto;/);
+    expect(dock).not.toMatch(/justify-content|flex-end/);
   });
 
   it('keeps the palette in two rows of 8 in the side column, whatever the width', () => {
@@ -65,8 +66,8 @@ describe('stripCell', () => {
     for (const [width, height] of [
       [568, 320],
       [844, 390],
-      [1024, 600],
-      [1600, 640],
+      [932, 430],
+      [480, 320],
     ]) {
       expect(stripCell(width, height, true)).toBe(STRIP_SIDE_CELL);
     }

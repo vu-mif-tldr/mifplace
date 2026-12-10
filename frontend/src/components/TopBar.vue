@@ -140,7 +140,7 @@ defineEmits<{ signOut: [] }>();
 
 /* The side layout (layout.ts, SIDE_LAYOUT_QUERY): a low bar, so the canvas keeps the height.
    Everything stays, only smaller. */
-@media (orientation: landscape) and (max-height: 640px) {
+@media (orientation: landscape) and (max-height: 500px) {
   .top-bar {
     gap: 8px;
     padding: 6px 16px 6px;
