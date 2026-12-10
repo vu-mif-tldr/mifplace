@@ -328,13 +328,16 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
 /* The side layout (layout.ts, SIDE_LAYOUT_QUERY): the bar stands right of the canvas, in the
    middle of its column, as the canvas is in the middle of its own. The palette in two rows and
    the button under it, whatever the width; the card a little tighter, as every pixel of height
-   counts. Auto margins, not justify-content, so a column too short for the card starts at the
-   card's top and scrolls down to its button. */
+   counts. Auto margins, not justify-content: center, so a column too short for the card starts
+   at the card's top and scrolls down to its button. */
 @media (orientation: landscape) and (max-height: 500px) {
   /* 8 px under the card, not 12: at 480x320 a two-line hint then still fits the column, and
      it does not scroll by a couple of pixels under the thumb */
   .dock {
     flex-direction: column;
+    /* Not the centre of the stacked bar: in a column it would centre the card and push its
+       top out of reach when the card is higher than the column */
+    justify-content: normal;
     padding: 0 16px 8px 8px;
   }
 

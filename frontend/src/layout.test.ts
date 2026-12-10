@@ -52,7 +52,10 @@ describe('the side layout query', () => {
     // would push its top out of the column, where scrolling cannot reach it
     const dock = mediaBody(read('components/PaletteDock.vue'), SIDE_LAYOUT_QUERY)!;
     expect(dock).toMatch(/\.card \{[^}]*flex-shrink: 0;[^}]*margin-block: auto;/);
-    expect(dock).not.toMatch(/justify-content|flex-end/);
+    expect(dock).toMatch(/\.dock \{[^}]*justify-content: normal;/);
+    expect(dock).not.toMatch(
+      /justify-content: (center|flex-end|end)|align-items: (center|flex-end)/
+    );
   });
 
   it('keeps the palette in two rows of 8 in the side column, whatever the width', () => {
