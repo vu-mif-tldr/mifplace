@@ -84,6 +84,24 @@ describe('stripCell', () => {
     expect(stripCell(721, 900, false)).toBe(STRIP_CELL);
   });
 
+  // Every size up to 2600 x 1600, both layouts: the cell is one of the three, never larger in
+  // the side layout than stacked at the same size, and never larger on a lower window
+  it('holds its rules for every size up to 2600 x 1600', () => {
+    const cells = [STRIP_SIDE_CELL, STRIP_PHONE_CELL, STRIP_CELL];
+    for (let width = 1; width <= 2600; width++) {
+      let above = stripCell(width, 1, false);
+      for (let height = 1; height <= 1600; height++) {
+        const stacked = stripCell(width, height, false);
+        const side = stripCell(width, height, true);
+        if (!cells.includes(stacked) || !cells.includes(side))
+          throw new Error(`${width}x${height}`);
+        if (side > stacked) throw new Error(`side larger at ${width}x${height}`);
+        if (stacked < above) throw new Error(`smaller on a higher window at ${width}x${height}`);
+        above = stacked;
+      }
+    }
+  });
+
   it('makes the strip lower in the side layout than anywhere stacked', () => {
     expect(STRIP_SIDE_CELL).toBeLessThan(STRIP_PHONE_CELL);
     expect(STRIP_PHONE_CELL).toBeLessThan(STRIP_CELL);
