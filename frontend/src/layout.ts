@@ -1,12 +1,13 @@
 // The canvas page has two layouts. Stacked: the strip, the top bar, the canvas, the bar with
 // the palette and the ticker, one under the other. Side: on a screen wider than high and at
-// most 640 px high (a phone held sideways, a small laptop window), the bar with the palette
-// stands right of the canvas, so the canvas keeps its height (MP-155). Stacked there, the bar
-// and the top bar took all the height and the canvas got 0 px.
+// most 500 px high (a phone held sideways), the bar with the palette stands right of the
+// canvas, so the canvas keeps its height (MP-155). Stacked there, the bar and the top bar took
+// all the height and the canvas got 0 px. Every phone held sideways is lower than 500 px; a
+// tablet or a desktop window is higher and keeps the stacked layout as it was.
 //
 // CSS cannot import this string, so CanvasPage.vue, PaletteDock.vue and TopBar.vue write it
 // out in their @media rules; layout.test.ts keeps them equal.
-export const SIDE_LAYOUT_QUERY = '(orientation: landscape) and (max-height: 640px)';
+export const SIDE_LAYOUT_QUERY = '(orientation: landscape) and (max-height: 500px)';
 
 // The cell of the pixel strip at the top, px: as many columns as fit at about this size each,
 // and the strip is three cells high. Smaller on a phone or a short window, so the canvas keeps

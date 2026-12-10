@@ -325,18 +325,20 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   }
 }
 
-/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): the bar stands right of the canvas, low in
-   its column, near the thumb. The palette in two rows and the button under it, whatever the
-   width; the card a little tighter, as every pixel of height counts. margin-top: auto, not
-   flex-end, so a column too short for the card scrolls to its top. */
-@media (orientation: landscape) and (max-height: 640px) {
+/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): the bar stands right of the canvas, in the
+   middle of its column, as the canvas is in the middle of its own. The palette in two rows and
+   the button under it, whatever the width; the card a little tighter, as every pixel of height
+   counts. Auto margins, not justify-content, so a column too short for the card starts at the
+   card's top and scrolls down to its button. */
+@media (orientation: landscape) and (max-height: 500px) {
   .dock {
     flex-direction: column;
     padding: 0 16px 12px 8px;
   }
 
   .card {
-    margin-top: auto;
+    flex-shrink: 0;
+    margin-block: auto;
     gap: 8px;
     padding: 10px 12px 12px;
     border-radius: 18px;

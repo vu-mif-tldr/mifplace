@@ -440,14 +440,14 @@ const placeLabel = computed(() => {
   }
 }
 
-/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): on a screen wider than high and at most
-   640 px high the bar with the palette stands right of the canvas and runs down to the bottom,
-   and the ticker sits under the canvas. Stacked, the bar and the top bar took all the height
-   and the canvas got 0 px (MP-155). The side column scrolls should the bar not fit, so the
-   button is never cut off. */
-@media (orientation: landscape) and (max-height: 640px) {
+/* The side layout (layout.ts, SIDE_LAYOUT_QUERY): on a phone held sideways the bar with the
+   palette stands right of the canvas and runs down to the bottom, and the ticker sits under
+   the canvas. Stacked, the bar and the top bar took all the height and the canvas got 0 px
+   (MP-155). The side column is wide enough for swatches about as wide as on an upright phone,
+   and scrolls should the bar not fit, so the button is never cut off. */
+@media (orientation: landscape) and (max-height: 500px) {
   .page {
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 55vw, 400px);
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 60vw, 400px);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       'strip strip'
