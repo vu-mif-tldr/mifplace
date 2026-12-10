@@ -1,0 +1,103 @@
+import { readFileSync } from 'node:fs';
+import {
+  SIDE_LAYOUT_QUERY,
+  STRIP_CELL,
+  STRIP_PHONE_CELL,
+  STRIP_SIDE_CELL,
+  sideLayout,
+  stripCell,
+} from './layout';
+
+// The files that lay out the side layout, each with its own @media rule for it (CSS cannot
+// import SIDE_LAYOUT_QUERY)
+const FILES = ['CanvasPage.vue', 'components/PaletteDock.vue', 'components/TopBar.vue'];
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+
+// The body of the @media rule with this query: from its "{" to the matching "}"
+function mediaBody(css: string, query: string): string | null {
+  const start = css.indexOf(`@media ${query} {`);
+  if (start < 0) return null;
+  let depth = 0;
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    if (css[i] === '}' && --depth === 0) return css.slice(css.indexOf('{', start) + 1, i);
+  }
+  return null;
+}
+
+describe('the side layout query', () => {
+  it.each(FILES)('%s uses the query of layout.ts, and no other landscape query', (file) => {
+    const css = read(file);
+    expect(mediaBody(css, SIDE_LAYOUT_QUERY)).not.toBeNull();
+    const landscape = css.match(/@media[^{]*orientation:\s*landscape[^{]*\{/g) ?? [];
+    expect(landscape).toEqual([`@media ${SIDE_LAYOUT_QUERY} {`]);
+  });
+
+  it('puts the bar beside the canvas, down to the bottom, and the ticker under the canvas', () => {
+    const body = mediaBody(read('CanvasPage.vue'), SIDE_LAYOUT_QUERY)!;
+    const areas = body.match(/grid-template-areas:([^;]*);/)![1].match(/'[^']*'/g);
+    expect(areas).toEqual(["'strip strip'", "'top top'", "'stage dock'", "'ticker dock'"]);
+    // The canvas row takes the height that is left, and cannot be squeezed below its content
+    // by the rows around it: they are as high as their content
+    expect(body).toMatch(/grid-template-rows:\s*auto auto minmax\(0, 1fr\) auto;/);
+    for (const part of ['pixel-strip', 'top-bar', 'stage', 'dock', 'ticker']) {
+      expect(body).toMatch(new RegExp(`\\.${part} \\{[^}]*grid-area:`));
+    }
+  });
+
+  it('lets the side column scroll rather than cut off the button', () => {
+    const body = mediaBody(read('CanvasPage.vue'), SIDE_LAYOUT_QUERY)!;
+    expect(body).toMatch(/\.dock \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
+    // The card goes down with a margin, not with flex-end, which would hide its top
+    const dock = mediaBody(read('components/PaletteDock.vue'), SIDE_LAYOUT_QUERY)!;
+    expect(dock).toMatch(/\.card \{[^}]*margin-top: auto;/);
+    expect(dock).not.toMatch(/flex-end/);
+  });
+
+  it('keeps the palette in two rows of 8 in the side column, whatever the width', () => {
+    const dock = mediaBody(read('components/PaletteDock.vue'), SIDE_LAYOUT_QUERY)!;
+    expect(dock).toMatch(/grid-template-columns: repeat\(8, minmax\(0, 1fr\)\);/);
+  });
+});
+
+describe('stripCell', () => {
+  it('is the smallest cell in the side layout, whatever the size', () => {
+    for (const [width, height] of [
+      [568, 320],
+      [844, 390],
+      [1024, 600],
+      [1600, 640],
+    ]) {
+      expect(stripCell(width, height, true)).toBe(STRIP_SIDE_CELL);
+    }
+  });
+
+  it('keeps the cells of the stacked layout as they were', () => {
+    expect(stripCell(390, 844, false)).toBe(STRIP_PHONE_CELL);
+    expect(stripCell(720, 1000, false)).toBe(STRIP_PHONE_CELL);
+    expect(stripCell(1280, 800, false)).toBe(STRIP_PHONE_CELL);
+    expect(stripCell(1280, 820, false)).toBe(STRIP_CELL);
+    expect(stripCell(721, 900, false)).toBe(STRIP_CELL);
+  });
+
+  it('makes the strip lower in the side layout than anywhere stacked', () => {
+    expect(STRIP_SIDE_CELL).toBeLessThan(STRIP_PHONE_CELL);
+    expect(STRIP_PHONE_CELL).toBeLessThan(STRIP_CELL);
+  });
+});
+
+describe('sideLayout', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks the browser with the query of the CSS', () => {
+    const matchMedia = vi.fn((query: string) => ({ matches: query === SIDE_LAYOUT_QUERY }));
+    vi.stubGlobal('window', { matchMedia });
+    expect(sideLayout()).toBe(true);
+    expect(matchMedia).toHaveBeenCalledWith(SIDE_LAYOUT_QUERY);
+  });
+
+  it('is off where there is no matchMedia', () => {
+    vi.stubGlobal('window', {});
+    expect(sideLayout()).toBe(false);
+  });
+});
