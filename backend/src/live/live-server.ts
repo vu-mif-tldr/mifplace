@@ -3,13 +3,7 @@ import type { SessionsEnded } from '../auth/sessions.js';
 import { Broadcaster, type LiveEvent } from './broadcaster.js';
 import { catchUp } from './catch-up.js';
 import { OnlineAnnouncer } from './online.js';
-import {
-  RESET,
-  encodeOnline,
-  parseResumeRequest,
-  type Checkpoint,
-  type PixelEvent,
-} from './protocol.js';
+import { RESET, parseResumeRequest, type Checkpoint, type PixelEvent } from './protocol.js';
 import type { Connection } from './registry.js';
 import { attachLiveTransport, type LiveTransportOptions } from './transport.js';
 
@@ -67,15 +61,12 @@ export function startLiveServer(
     // Registration and the first message happen in one synchronous step, so no batch can
     // slip in between (the broadcaster sends from a timer, never from here).
     onConnect(connection, url) {
-      if (resume(connection, url)) {
-        // The new page learns the count at once, everyone else with the next announcement
-        transport.registry.send(connection, encodeOnline(open()));
-      }
-      online.changed();
+      // The new page learns the count at once, everyone else with the next announcement
+      if (resume(connection, url)) online.joined(connection);
     },
 
-    onDisconnect() {
-      online.changed();
+    onDisconnect(connection) {
+      online.left(connection);
     },
 
     // Clients send nothing over the socket (docs/api.md), placements go through POST /api/pixels
@@ -121,8 +112,10 @@ export function startLiveServer(
     log.checkpoint()
   );
 
-  const online = new OnlineAnnouncer({ intervalMs: onlineMs }, open, (data) =>
-    transport.registry.broadcast(data)
+  const online = new OnlineAnnouncer<Connection>(
+    { intervalMs: onlineMs },
+    open,
+    (connection, data) => transport.registry.send(connection, data)
   );
 
   return {
