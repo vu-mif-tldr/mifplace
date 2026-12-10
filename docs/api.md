@@ -553,7 +553,7 @@ Sent when the resume checkpoint is malformed, unknown, mismatched, or too far be
 { "type": "online", "count": 7 }
 ```
 
-`count` is the number of open live connections, the receiving page included: open pages, not people (one person with two tabs counts twice; people cannot be told apart before sign-in). A page gets it right after it connects (after the catch-up `pixels`, if any; not with a `reset`), and every page gets it again when the number changes, at most once every `WS_ONLINE_MS` (2 seconds by default) and only if it differs from the last one sent. It does not touch the checkpoint. The page shows it while it is connected.
+`count` is the number of open live connections, the receiving page included: open pages, not people (one person with two tabs counts twice; people cannot be told apart before sign-in). A page gets it right after it connects (after the catch-up `pixels`, if any; not with a `reset`), and every page gets it again when the number changes, at most once every `WS_ONLINE_MS` (2 seconds by default) and only if it differs from the last count that page got, so a page never gets the same count twice in a row. It does not touch the checkpoint. The page shows it while it is connected.
 
 ### Ping/pong — connection heartbeat
 
