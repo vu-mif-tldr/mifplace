@@ -1,5 +1,6 @@
 import {
   CooldownError,
+  LockedError,
   PLACE_PIXEL_RETRY_DELAYS_MS,
   SignedOutError,
   getCanvas,
@@ -242,6 +243,38 @@ describe('api', () => {
         nextPlacementAt: 1_000_060_000,
         retryAfterMs: 44_500,
       });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('throws LockedError with the area for a locked area, and does not retry', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 423,
+        json: async () => ({
+          success: false,
+          code: 'locked',
+          error: 'An administrator locked this area: pixels cannot be placed here for now.',
+          area: { x0: 2, y0: 2, x1: 4, y1: 3 },
+        }),
+      });
+
+      const error = await placePixel(0, 0).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(LockedError);
+      expect((error as LockedError).area).toEqual({ x0: 2, y0: 2, x1: 4, y1: 3 });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('treats a 423 without the locked body (a proxy page, say) as a plain failure', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 423,
+        json: async () => ({ success: false, error: 'Locked' }),
+      });
+
+      const error = await placePixel(0, 0).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(LockedError);
+      expect((error as Error).message).toBe('Could not place the pixel');
       expect(fetchMock).toHaveBeenCalledOnce();
     });
 

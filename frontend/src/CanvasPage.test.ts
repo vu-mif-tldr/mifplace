@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import CanvasPage from './CanvasPage.vue';
 import {
   CooldownError,
+  LockedError,
   SignedOutError,
   getCanvas,
   getCanvasSize,
@@ -242,6 +243,60 @@ describe('CanvasPage', () => {
     expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.placeFailed);
     // Not placed: the cell stays picked, to try again
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says why when the area is locked, and logs no error', async () => {
+    vi.mocked(placePixel).mockRejectedValueOnce(new LockedError({ x0: 0, y0: 0, x1: 1, y1: 1 }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const wrapper = await page();
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 0, 0);
+    await flushPromises();
+    const message = 'Sritis (0, 0)–(1, 1) užrakinta. Pasirink kitą langelį.';
+    expect(texts.locked(0, 0, 1, 1)).toBe(message);
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(message);
+    expect(wrapper.text()).toContain(message);
+    expect(logged).not.toHaveBeenCalled();
+    // The cell is let go: no pixel can go there, so the button does not offer one
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
+    // Another cell of the same area says so at once, before any wait, as a hint, not a
+    // refusal: the lock may have been lifted since, the server decides. It stays picked.
+    await pick(wrapper, 1, 1);
+    const dock = wrapper.getComponent(PaletteDock);
+    expect(dock.props('error')).toBe('');
+    expect(dock.props('hint')).toBe('Sritis (0, 0)–(1, 1) buvo užrakinta. Gali bandyti dar kartą.');
+    expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
+    // A cell outside it has the usual hint
+    await pick(wrapper, 2, 2);
+    expect(dock.props('error')).toBe('');
+    expect(dock.props('hint')).not.toContain('užrakinta');
+    wrapper.unmount();
+  });
+
+  it('forgets a locked area once a pixel was placed in it: the lock was lifted', async () => {
+    vi.mocked(placePixel).mockRejectedValueOnce(new LockedError({ x0: 0, y0: 0, x1: 1, y1: 1 }));
+    const wrapper = await page();
+    await pick(wrapper, 0, 0);
+    await pick(wrapper, 0, 0);
+    await flushPromises();
+    // Lifted meanwhile: the next try is placed
+    await pick(wrapper, 1, 1);
+    await pick(wrapper, 1, 1);
+    await flushPromises();
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    await pick(wrapper, 0, 0);
+    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    expect(wrapper.getComponent(PaletteDock).props('hint')).not.toContain('užrakinta');
+    wrapper.unmount();
+  });
+
+  it('keeps room in the bar for the locked messages with the widest corners', async () => {
+    const wrapper = await page();
+    const reserve = wrapper.getComponent(PaletteDock).props('longestHint') as string;
+    // The canvas of these tests is small: its widest coordinate is 8
+    expect(reserve.length).toBeGreaterThanOrEqual(texts.locked(8, 8, 8, 8).length);
+    expect(reserve.length).toBeGreaterThanOrEqual(texts.lockedBefore(8, 8, 8, 8).length);
     wrapper.unmount();
   });
 

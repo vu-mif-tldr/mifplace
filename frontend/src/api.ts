@@ -3,9 +3,11 @@ import {
   CanvasStateSchema,
   CooldownErrorResponseSchema,
   CooldownResponseSchema,
+  LockedErrorResponseSchema,
   PaletteSchema,
   PlacePixelResponseSchema,
   zodErrorMessage,
+  type CanvasArea,
   type CanvasSize,
   type CanvasState,
   type CooldownState,
@@ -42,6 +44,14 @@ export class CooldownError extends Error {
       nextPlacementAt: Date.now() + retryAfterMs,
       retryAfterMs,
     };
+  }
+}
+
+// The server refused the pixel because an administrator locked the area it is in (FR-17).
+// Waiting does not help, so the page says why instead of retrying.
+export class LockedError extends Error {
+  constructor(readonly area: CanvasArea) {
+    super('The area is locked');
   }
 }
 
@@ -156,6 +166,10 @@ async function placedOrThrow(response: Response): Promise<PlacePixelResponse> {
       const { cooldownMs, nextPlacementAt, retryAfterMs } = body.data;
       throw new CooldownError(retryAfterMs, { cooldownMs, nextPlacementAt, retryAfterMs });
     }
+  }
+  if (response.status === 423) {
+    const body = LockedErrorResponseSchema.safeParse(await response.json().catch(() => null));
+    if (body.success) throw new LockedError(body.data.area);
   }
   check(response, 'Could not place the pixel');
   const placed = PlacePixelResponseSchema.safeParse(await response.json());

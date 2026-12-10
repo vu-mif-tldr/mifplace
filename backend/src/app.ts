@@ -10,12 +10,19 @@ import {
   type CooldownErrorResponse,
   type CooldownResponse,
   type ErrorResponse,
+  type LockedErrorResponse,
   type PaletteColor,
   type PlacePixelResponse,
   type RequestIdReusedResponse,
 } from '@mifplace/shared';
-import { CooldownError, RequestIdReusedError, type NewEvent } from '@mifplace/db';
-import { createAdminRouter, requireAdmin } from './auth/admin.js';
+import {
+  CooldownError,
+  LockedError,
+  RequestIdReusedError,
+  type NewEvent,
+  type PlacementRules,
+} from '@mifplace/db';
+import { createAdminRouter, requireAdmin, type RestoreArea } from './auth/admin.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { createAuthRouter, type AuthOptions } from './auth/router.js';
 import { createSessions } from './auth/sessions.js';
@@ -25,6 +32,7 @@ import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
 import { DEFAULT_RATE_LIMITS, limiter, perUser, type RateLimits } from './rate-limits.js';
+import { clientOf, rejections, requestPath } from './rejections.js';
 
 export interface AppConfig {
   // Read once at start: the canvas size does not change while the server runs.
@@ -38,15 +46,19 @@ export interface AppConfig {
   commit?: string;
   // Throws if the database is not reachable. Injected so the app can be built without a database.
   checkDbHealth: () => void;
-  // Saves a new pixel, sends it to the open pages and returns its event id. With a cooldown
-  // (milliseconds) it throws CooldownError instead when the user placed a pixel less than that
-  // ago: the check and the insert are one transaction (MifDb.appendEvent). An event with a
+  // Saves a new pixel, sends it to the open pages and returns its event id. It throws
+  // LockedError instead for a cell in a locked area (unless rules.ignoreLocks), and with a
+  // cooldown (rules.cooldownMs) CooldownError when the user placed a pixel less than that
+  // ago: the checks and the insert are one transaction (MifDb.appendEvent). An event with a
   // request_id the user has used before is a repeat: the id of the first event comes back,
   // nothing is saved or sent, and there is no cooldown check (or RequestIdReusedError).
   // `now` is the time of the request (milliseconds): the cooldown is checked against it and it
   // is the timestamp of the new event. The app passes it, so one clock serves the check, the
   // log and the answer.
-  appendEvent: (event: NewEvent, cooldownMs: number, now: number) => number;
+  appendEvent: (event: NewEvent, rules: PlacementRules, now: number) => number;
+  // Puts an area back the way it was at a moment, for POST /api/admin/restore (canvas-log.ts,
+  // areaRestorer). Left out, that route does not exist.
+  restoreArea?: RestoreArea;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
   // Requests per IP for every endpoint (rate-limits.ts); left out ones keep their defaults.
@@ -90,6 +102,7 @@ export function createApp({
   checkDbHealth: checkHealth,
   getCanvasState,
   appendEvent,
+  restoreArea,
   getLiveStats,
   rateLimits,
   trustProxy = false,
@@ -147,6 +160,7 @@ export function createApp({
           store: auth.store,
           cooldown: cooldown!,
           onSessionsEnded: auth.onSessionsEnded,
+          canvas: { size: canvasSize, paletteIds, restore: restoreArea },
           now: auth.now,
         },
         limits
@@ -253,7 +267,11 @@ export function createApp({
     (
       req,
       res: Response<
-        PlacePixelResponse | CooldownErrorResponse | RequestIdReusedResponse | ErrorResponse
+        | PlacePixelResponse
+        | CooldownErrorResponse
+        | LockedErrorResponse
+        | RequestIdReusedResponse
+        | ErrorResponse
       >
     ) => {
       // A missing or non-JSON body leaves req.body undefined, the schema rejects it too
@@ -276,6 +294,8 @@ export function createApp({
       // tabs or a script calling the API share one account and one log. An administrator
       // has none (FR-14).
       const cooldownMs = user && cooldown ? cooldown.forUser(user) : 0;
+      // Locked areas hold for everybody but the administrators (FR-17), whatever the page shows
+      const rules: PlacementRules = { cooldownMs, ignoreLocks: user?.role === 'admin' };
       // Read once: the database checks the cooldown against it and stores it with the event,
       // and the answer (the new cooldown, or Retry-After) is computed from the same instant.
       const placedAt = now();
@@ -289,7 +309,7 @@ export function createApp({
             // A retry of a request whose answer was lost sends the same id (MP-71)
             ...(requestId === undefined ? {} : { request_id: requestId }),
           },
-          cooldownMs,
+          rules,
           placedAt
         );
         return res.status(201).json({
@@ -308,6 +328,23 @@ export function createApp({
             success: false,
             code: 'request_id_reused',
             error: 'This requestId was already used for another pixel.',
+          });
+        }
+        if (error instanceof LockedError) {
+          const { x0, y0, x1, y1 } = error.lock;
+          // Once per client and lock a minute, so a vandal at a lock shows in the server log
+          rejections.log(
+            423,
+            req.method,
+            requestPath(req),
+            `locked area ${error.lock.id}`,
+            clientOf(req, res)
+          );
+          return res.status(423).json({
+            success: false,
+            code: 'locked',
+            error: 'An administrator locked this area: pixels cannot be placed here for now.',
+            area: { x0, y0, x1, y1 },
           });
         }
         if (error instanceof CooldownError) {

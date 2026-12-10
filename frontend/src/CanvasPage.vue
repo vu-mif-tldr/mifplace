@@ -4,12 +4,14 @@ import {
   fromPosition,
   toPosition,
   type AuthUser,
+  type CanvasArea,
   type CanvasSize,
   type CanvasState,
   type PaletteColor,
 } from '@mifplace/shared';
 import {
   CooldownError,
+  LockedError,
   SignedOutError,
   getCanvas,
   getCanvasSize,
@@ -87,6 +89,13 @@ const ticker = ref<InstanceType<typeof ActivityTicker> | null>(null);
 const loading = ref(true);
 const loadError = ref(false);
 const pixelError = ref('');
+// The locked areas the server named in its refusals while this page is open (FR-17): a pick
+// inside one says so before the user waits out the cooldown for a refusal
+const lockedAreas = ref<CanvasArea[]>([]);
+const inArea = (area: CanvasArea, cell: Cell) =>
+  cell.x >= area.x0 && cell.x <= area.x1 && cell.y >= area.y0 && cell.y <= area.y1;
+const sameArea = (a: CanvasArea, b: CanvasArea) =>
+  a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
 const placing = ref(false);
 const ready = computed(() => !loading.value && !loadError.value);
 
@@ -247,6 +256,8 @@ async function place() {
     // The server checks the position again, it does not trust the client
     const placed = await placePixel(toPosition(size, cell.x, cell.y), color.id);
     pixelError.value = '';
+    // Placed: the areas this page thought locked there are open again
+    lockedAreas.value = lockedAreas.value.filter((area) => !inArea(area, cell));
     canvasView.value?.paint(cell, color.color);
     // Placed: let go of the cell, unless another one was picked while the request was out
     if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
@@ -258,6 +269,17 @@ async function place() {
     if (error instanceof CooldownError) {
       pixelError.value = '';
       cooldown.apply(error.state);
+      return;
+    }
+    // Not a failure either: the area is locked. The message says so, and the cell is let go,
+    // so the button no longer offers a pixel that cannot go there; another pick clears it.
+    if (error instanceof LockedError) {
+      const { x0, y0, x1, y1 } = error.area;
+      pixelError.value = texts.locked(x0, y0, x1, y1);
+      if (!lockedAreas.value.some((area) => sameArea(area, error.area))) {
+        lockedAreas.value = [...lockedAreas.value, error.area];
+      }
+      if (selectedCell.value?.x === cell.x && selectedCell.value.y === cell.y) letGo();
       return;
     }
     console.error(error);
@@ -295,6 +317,10 @@ onUnmounted(() => {
 const hint = computed(() => {
   const cell = selectedCell.value;
   if (!cell || !selectedColor.value) return texts.pickCell;
+  // A cell in an area this page was refused in says so at once, also during the cooldown, as
+  // a hint: the lock may have been lifted since, and the server decides
+  const lock = lockedAreas.value.find((area) => inArea(area, cell));
+  if (lock) return texts.lockedBefore(lock.x0, lock.y0, lock.x1, lock.y1);
   const name = colorName(selectedColor.value.color);
   if (cooldown.waiting.value) return texts.waitHint(name, cell.x, cell.y);
   return texts.confirmHint(name, cell.x, cell.y);
@@ -307,7 +333,15 @@ const longestHint = computed(() => {
   const widest = (n: number) => Number(String(Math.max(0, n - 1)).replace(/\d/g, '8'));
   const size = canvasSize.value ?? { width: 0, height: 0 };
   const [x, y] = [widest(size.width), widest(size.height)];
-  const hints = [texts.pickCell, texts.confirmHint(name, x, y), texts.waitHint(name, x, y)];
+  const hints = [
+    texts.pickCell,
+    texts.confirmHint(name, x, y),
+    texts.waitHint(name, x, y),
+    // The refusals take the hint's place, so they count too
+    texts.placeFailed,
+    texts.locked(x, y, x, y),
+    texts.lockedBefore(x, y, x, y),
+  ];
   return hints.reduce((a, b) => (b.length > a.length ? b : a));
 });
 // While the cooldown runs the button counts down; else it says where the pixel goes

@@ -58,9 +58,11 @@ export const BLOOM_MS = bloomLifetime(BLOOM_EFFECTS);
 // At most this many on the page at once: the oldest go first
 export const MAX_BLOOMS = 60;
 
-// A bigger batch is a catch-up after a reconnect (up to thousands of pixels from the past):
-// it is painted without blooms
-export const MAX_BATCH_FOR_BLOOMS = 40;
+// A bigger batch is not people painting now: a catch-up after a reconnect (up to thousands of
+// pixels from the past) or an administrator's restore of an area. It is painted at once,
+// without blooms, top lights or ticker entries. People alone do not send this many pixels in
+// one 100 ms batch while the cooldown runs.
+export const MAX_BATCH_FOR_BLOOMS = 12;
 
 export type Bloom = { id: number; x: number; y: number; color: string; born: number };
 

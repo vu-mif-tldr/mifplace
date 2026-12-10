@@ -4,7 +4,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { CooldownError, MifDb, RequestIdReusedError, openDb, resolveDbPath } from './db.js';
+import {
+  CooldownError,
+  LockedError,
+  MifDb,
+  RequestIdReusedError,
+  MomentOutOfRangeError,
+  UnknownEventError,
+  openDb,
+  resolveDbPath,
+} from './db.js';
 import { REPO_ROOT } from './env.js';
 import { MIGRATIONS_DIR, loadMigrations, migrate } from './migrate.js';
 
@@ -560,6 +569,16 @@ describe('MifDb accounts', () => {
     assert.deepEqual(emails('gmail'), []);
   });
 
+  it('finds an account by its user id too, first, but never a system user', () => {
+    const { mif } = accountsDb();
+    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000);
+    mif.ensureVerifiedUser(`user${ona.id}@vu.lt`, 'h', 1000);
+    const emails = (text: string) => mif.searchUsers(text, 20, 2000).map((user) => user.email);
+    // The id of a restore's changedBy, and the same digits in an address after it
+    assert.deepEqual(emails(String(ona.id)), ['ona@vu.lt', `user${ona.id}@vu.lt`]);
+    assert.deepEqual(emails(' 0 '), []);
+  });
+
   it('deletes an account but keeps its row, its pixels and the admin log', () => {
     const { mif, db } = accountsDb();
     const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
@@ -618,25 +637,25 @@ describe('MifDb cooldown', () => {
     const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
     const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000).id;
 
-    const first = mif.appendEvent(pixel(jonas), 10_000, 60_000);
+    const first = mif.appendEvent(pixel(jonas), 10_000, { cooldownMs: 60_000 });
     assert.equal(mif.getLastPlacementAt(jonas), 10_000);
     assert.throws(
-      () => mif.appendEvent(pixel(jonas, 1), 69_999, 60_000),
+      () => mif.appendEvent(pixel(jonas, 1), 69_999, { cooldownMs: 60_000 }),
       (error: unknown) => error instanceof CooldownError && error.nextPlacementAt === 70_000
     );
     assert.equal(mif.getLastEventId(), first);
     // Someone else is not held back by it
-    mif.appendEvent(pixel(ona), 20_000, 60_000);
+    mif.appendEvent(pixel(ona), 20_000, { cooldownMs: 60_000 });
     // Exactly the cooldown later is fine
-    assert.equal(mif.appendEvent(pixel(jonas, 2), 70_000, 60_000), first + 2);
+    assert.equal(mif.appendEvent(pixel(jonas, 2), 70_000, { cooldownMs: 60_000 }), first + 2);
     assert.equal(mif.getLastPlacementAt(jonas), 70_000);
   });
 
   it('places without a check when the cooldown is 0', () => {
     const { mif } = cooldownDb();
-    mif.appendEvent(pixel(0), 1000, 60_000);
+    mif.appendEvent(pixel(0), 1000, { cooldownMs: 60_000 });
     mif.appendEvent(pixel(0), 1001);
-    mif.appendEvent(pixel(0), 1002, 0);
+    mif.appendEvent(pixel(0), 1002, { cooldownMs: 0 });
     assert.equal(mif.getLastEventId(), 3);
     assert.equal(mif.getLastPlacementAt(0), 1002);
     assert.equal(mif.getLastPlacementAt(99), undefined);
@@ -647,8 +666,8 @@ describe('MifDb cooldown', () => {
     mif.appendEvent(pixel(0), 50_000);
     mif.appendEvent(pixel(0), 40_000);
     assert.equal(mif.getLastPlacementAt(0), 40_000);
-    assert.throws(() => mif.appendEvent(pixel(0), 45_000, 10_000), CooldownError);
-    mif.appendEvent(pixel(0), 50_000, 10_000);
+    assert.throws(() => mif.appendEvent(pixel(0), 45_000, { cooldownMs: 10_000 }), CooldownError);
+    mif.appendEvent(pixel(0), 50_000, { cooldownMs: 10_000 });
   });
 
   it('finds the last pixel of a user through the index', () => {
@@ -746,20 +765,20 @@ describe('MifDb request id (MP-71)', () => {
     const { mif } = requestDb();
     const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
 
-    const first = mif.appendEventOnce(pixel(jonas, ID), 10_000, 60_000);
+    const first = mif.appendEventOnce(pixel(jonas, ID), 10_000, { cooldownMs: 60_000 });
     assert.deepEqual(first, { id: first.id, timestamp: 10_000, repeated: false });
     // Within the cooldown: the repeat is the same pixel, not a new one
-    assert.deepEqual(mif.appendEventOnce(pixel(jonas, ID), 12_000, 60_000), {
+    assert.deepEqual(mif.appendEventOnce(pixel(jonas, ID), 12_000, { cooldownMs: 60_000 }), {
       id: first.id,
       timestamp: 10_000,
       repeated: true,
     });
-    assert.equal(mif.appendEvent(pixel(jonas, ID), 13_000, 60_000), first.id);
+    assert.equal(mif.appendEvent(pixel(jonas, ID), 13_000, { cooldownMs: 60_000 }), first.id);
     assert.equal(mif.getLastEventId(), first.id);
     assert.equal(mif.getLastPlacementAt(jonas), 10_000);
     // A new id is a new pixel, and the cooldown applies to it
     assert.throws(
-      () => mif.appendEventOnce(pixel(jonas, 'another-id-0000001'), 14_000, 60_000),
+      () => mif.appendEventOnce(pixel(jonas, 'another-id-0000001'), 14_000, { cooldownMs: 60_000 }),
       CooldownError
     );
   });
@@ -823,12 +842,444 @@ describe('MifDb request id (MP-71)', () => {
     before.db.close();
 
     const after = requestDb(file);
-    assert.deepEqual(after.mif.appendEventOnce(pixel(0, ID), 2000, 60_000), {
+    assert.deepEqual(after.mif.appendEventOnce(pixel(0, ID), 2000, { cooldownMs: 60_000 }), {
       id: first,
       timestamp: 1000,
       repeated: true,
     });
     after.db.close();
     fs.rmSync(dir, { recursive: true });
+  });
+});
+
+describe('MifDb locked areas and restore (MP-153)', () => {
+  // A 128 x 128 canvas (migration 002): position = y * 128 + x
+  const W = 128;
+  const at = (x: number, y: number) => y * W + x;
+  function canvasDb(file = ':memory:'): { mif: MifDb; db: Database.Database; admin: number } {
+    const db = new Database(file);
+    db.pragma('foreign_keys = ON');
+    migrate(db, loadMigrations(MIGRATIONS_DIR));
+    const mif = new MifDb(db);
+    return { mif, db, admin: mif.ensureVerifiedUser('admin@vu.lt', 'h', 1).id };
+  }
+  const pixel = (user_id: number, x: number, y: number, color_id = 2) => ({
+    user_id,
+    color_id,
+    position: at(x, y),
+  });
+  // The colour of every cell of an area by its newest event, row by row; null: never painted
+  const colors = (db: Database.Database, x0: number, y0: number, x1: number, y1: number) => {
+    const newest = db.prepare(
+      'SELECT color_id FROM events WHERE position = ? ORDER BY id DESC LIMIT 1'
+    );
+    const rows: (number | null)[][] = [];
+    for (let y = y0; y <= y1; y += 1) {
+      const row: (number | null)[] = [];
+      for (let x = x0; x <= x1; x += 1) {
+        row.push((newest.get(at(x, y)) as { color_id: number } | undefined)?.color_id ?? null);
+      }
+      rows.push(row);
+    }
+    return rows;
+  };
+
+  it('refuses a pixel inside an active lock unless locks are ignored, and writes nothing', () => {
+    const { mif, admin } = canvasDb();
+    const lock = mif.lockArea(admin, { x0: 10, y0: 20, x1: 12, y1: 21 }, 1000).lock;
+    assert.equal(lock.removed_at, null);
+
+    // Every corner of the area is inside, the cells next to it are not
+    for (const [x, y] of [
+      [10, 20],
+      [12, 20],
+      [10, 21],
+      [12, 21],
+    ]) {
+      assert.throws(
+        () => mif.appendEvent(pixel(0, x, y), 2000),
+        (error: unknown) => error instanceof LockedError && error.lock.id === lock.id
+      );
+    }
+    assert.equal(mif.getLastEventId(), 0);
+    for (const [x, y] of [
+      [9, 20],
+      [13, 20],
+      [10, 19],
+      [10, 22],
+    ]) {
+      mif.appendEvent(pixel(0, x, y), 2000);
+    }
+    assert.equal(mif.getLastEventId(), 4);
+    // An administrator places there
+    mif.appendEvent(pixel(admin, 11, 20), 2000, { ignoreLocks: true });
+    assert.equal(mif.getLastEventId(), 5);
+  });
+
+  it('works on the cell, not the position: a lock does not wrap into the next row', () => {
+    const { mif, admin } = canvasDb();
+    mif.lockArea(admin, { x0: 126, y0: 5, x1: 127, y1: 5 }, 1000);
+    // (0, 6) is the position right after (127, 5)
+    mif.appendEvent(pixel(0, 0, 6), 2000);
+    assert.throws(() => mif.appendEvent(pixel(0, 127, 5), 2000), LockedError);
+  });
+
+  it('checks the lock before the cooldown, and a repeat of a pixel placed before the lock', () => {
+    const { mif, admin } = canvasDb();
+    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1).id;
+    const first = mif.appendEventOnce({ ...pixel(jonas, 3, 3), request_id: 'req-1' }, 1000, {
+      cooldownMs: 60_000,
+    });
+    mif.lockArea(admin, { x0: 0, y0: 0, x1: 7, y1: 7 }, 1500);
+    // The retry of the request placed before the lock gets its pixel back
+    assert.deepEqual(
+      mif.appendEventOnce({ ...pixel(jonas, 3, 3), request_id: 'req-1' }, 2000, {
+        cooldownMs: 60_000,
+      }),
+      { ...first, repeated: true }
+    );
+    // A new pixel there is refused for the lock, not the cooldown
+    assert.throws(
+      () => mif.appendEvent(pixel(jonas, 4, 4), 2000, { cooldownMs: 60_000 }),
+      LockedError
+    );
+  });
+
+  it('unlocks once, keeps the row and logs every lock and unlock', () => {
+    const { mif, db, admin } = canvasDb();
+    const area = { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const a = mif.lockArea(admin, area, 1000).lock;
+    const b = mif.lockArea(admin, { x0: 5, y0: 5, x1: 5, y1: 5 }, 1100).lock;
+    assert.deepEqual(
+      mif.getActiveLocks().map((lock) => lock.id),
+      [a.id, b.id]
+    );
+    const lifted = mif.unlockArea(admin, a.id, 2000);
+    assert.equal(lifted?.removed_at, 2000);
+    assert.equal(lifted?.removed_by, admin);
+    assert.equal(mif.unlockArea(admin, a.id, 3000), undefined);
+    assert.equal(mif.unlockArea(admin, 999, 3000), undefined);
+    assert.deepEqual(
+      mif.getActiveLocks().map((lock) => lock.id),
+      [b.id]
+    );
+    mif.appendEvent(pixel(0, 0, 0), 4000);
+    assert.equal(
+      (db.prepare('SELECT count(*) AS n FROM canvas_locks').get() as { n: number }).n,
+      2
+    );
+    assert.deepEqual(
+      mif
+        .getAdminLog(10)
+        .reverse()
+        .map((row) => [row.action, row.target_user_id, JSON.parse(row.details!), row.timestamp]),
+      [
+        ['lock', null, { lockId: a.id, area }, 1000],
+        ['lock', null, { lockId: b.id, area: { x0: 5, y0: 5, x1: 5, y1: 5 } }, 1100],
+        ['unlock', null, { lockId: a.id, area }, 2000],
+      ]
+    );
+    // The database refuses corners in the wrong order
+    assert.throws(() => mif.lockArea(admin, { x0: 2, y0: 0, x1: 1, y1: 0 }, 1), /CHECK/);
+  });
+
+  it('answers the lock in force when the same area is locked again', () => {
+    const { mif, admin } = canvasDb();
+    const area = { x0: 1, y0: 1, x1: 2, y1: 2 };
+    const first = mif.lockArea(admin, area, 1000);
+    assert.equal(first.created, true);
+    assert.deepEqual(mif.lockArea(admin, area, 2000), { lock: first.lock, created: false });
+    // Another area, even an overlapping one, is a lock of its own
+    assert.equal(mif.lockArea(admin, { ...area, x1: 3 }, 2000).created, true);
+    assert.equal(mif.getActiveLocks().length, 2);
+    assert.equal(mif.getAdminLog(10).length, 2);
+    // Once lifted, the area can be locked again
+    mif.unlockArea(admin, first.lock.id, 3000);
+    assert.equal(mif.lockArea(admin, area, 4000).created, true);
+  });
+
+  it('keeps the locks over a restart', () => {
+    const file = path.join(tmpDir(), 'locks.db');
+    const before = canvasDb(file);
+    before.mif.lockArea(before.admin, { x0: 0, y0: 0, x1: 3, y1: 3 }, 1000);
+    before.db.close();
+    const db = new Database(file);
+    db.pragma('foreign_keys = ON');
+    const mif = new MifDb(db);
+    assert.throws(() => mif.appendEvent(pixel(0, 2, 2), 2000), LockedError);
+    db.close();
+  });
+
+  it('restores an area to a past event: a picture worked out by hand comes back', () => {
+    const { mif, db, admin } = canvasDb();
+    const vandal = mif.ensureVerifiedUser('vandal@vu.lt', 'h', 1).id;
+    // The picture in (0,0)..(2,1): row 0 = 1 2 3, row 1 = 4 5 (never painted)
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    mif.appendEvent(pixel(0, 1, 0, 2), 1001);
+    mif.appendEvent(pixel(0, 2, 0, 3), 1002);
+    mif.appendEvent(pixel(0, 0, 1, 4), 1003);
+    const picture = mif.appendEvent(pixel(0, 1, 1, 5), 1004);
+    // The vandalism: three cells inside, one outside the area
+    mif.appendEvent(pixel(vandal, 0, 0, 7), 2000);
+    mif.appendEvent(pixel(vandal, 1, 1, 7), 2001);
+    mif.appendEvent(pixel(vandal, 2, 1, 7), 2002);
+    mif.appendEvent(pixel(vandal, 3, 0, 7), 2003);
+    const before = mif.getLastEventId();
+
+    const restored = mif.restoreArea(
+      admin,
+      { x0: 0, y0: 0, x1: 2, y1: 1 },
+      { eventId: picture },
+      {},
+      3000
+    );
+
+    assert.equal(restored.toEventId, picture);
+    assert.equal(restored.blankCells, 1);
+    // Only the two changed cells that had a colour then; (2,1) was blank then, so it stays
+    assert.deepEqual(
+      restored.events.map((e) => [e.id, e.position, e.color_id, e.user_id, e.timestamp]),
+      [
+        [before + 1, at(0, 0), 1, admin, 3000],
+        [before + 2, at(1, 1), 5, admin, 3000],
+      ]
+    );
+    assert.deepEqual(colors(db, 0, 0, 3, 1), [
+      [1, 2, 3, 7],
+      [4, 5, 7, null],
+    ]);
+    // Nothing is deleted: the history of a restored cell has the picture, the vandal, the restore
+    assert.deepEqual(
+      mif.getPixelHistory(at(0, 0), 10).map((e) => [e.user_id, e.color_id]),
+      [
+        [admin, 1],
+        [vandal, 7],
+        [0, 1],
+      ]
+    );
+    const log = mif.getAdminLog(1)[0];
+    assert.equal(log.id, restored.logId);
+    assert.deepEqual(
+      [log.action, log.target_user_id, JSON.parse(log.details!)],
+      [
+        'restore',
+        null,
+        {
+          area: { x0: 0, y0: 0, x1: 2, y1: 1 },
+          toEventId: picture,
+          blankColorId: null,
+          blankCells: 1,
+          written: 2,
+          firstEventId: before + 1,
+          lastEventId: before + 2,
+        },
+      ]
+    );
+  });
+
+  it('paints the cells painted on an empty canvas with blankColorId, and only those', () => {
+    const { mif, db, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 3), 1000);
+    mif.appendEvent(pixel(0, 1, 0, 6), 2000);
+    const area = { x0: 0, y0: 0, x1: 2, y1: 0 };
+    // Without a blank colour the two cells stay, and the answer counts them
+    const kept = mif.restoreArea(admin, area, { eventId: 0 }, {}, 3000);
+    assert.deepEqual([kept.changes, kept.blankCells, kept.events.length], [0, 2, 0]);
+    const restored = mif.restoreArea(admin, area, { eventId: 0 }, { blankColorId: 1 }, 3000);
+    assert.deepEqual([restored.toEventId, restored.toEventAt], [0, null]);
+    // Who painted since is the dry run's answer; the real restore does not read it
+    assert.equal(restored.changedBy, null);
+    assert.equal(restored.blankCells, 2);
+    // (2,0) was never painted and still is not: it already looks as it did, nothing is written
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[1, 1, null]]);
+    assert.equal(restored.events.length, 2);
+  });
+
+  it('answers who painted the area after the moment, most pixels first', () => {
+    const { mif, admin } = canvasDb();
+    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1).id;
+    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1).id;
+    mif.appendEvent(pixel(ona, 0, 0, 3), 1000);
+    mif.appendEvent(pixel(jonas, 0, 0, 4), 2000);
+    mif.appendEvent(pixel(jonas, 1, 1, 4), 3000);
+    mif.appendEvent(pixel(ona, 5, 5, 4), 3500); // outside the area
+    mif.appendEvent(pixel(ona, 1, 0, 5), 4000);
+    mif.appendEvent(pixel(jonas, 0, 1, 4), 5000);
+    const dry = mif.restoreArea(
+      admin,
+      { x0: 0, y0: 0, x1: 1, y1: 1 },
+      { at: 1500 },
+      { dryRun: true },
+      6000
+    );
+    assert.deepEqual([dry.toEventId, dry.toEventAt], [1, 1000]);
+    assert.deepEqual(dry.changedBy, [
+      { userId: jonas, pixels: 3, firstEventId: 2, firstAt: 2000, lastAt: 5000 },
+      { userId: ona, pixels: 1, firstEventId: 5, firstAt: 4000, lastAt: 4000 },
+    ]);
+  });
+
+  it('finds the moment by time: the newest event placed at or before it', () => {
+    const { mif, db, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    mif.appendEvent(pixel(0, 0, 0, 2), 2000);
+    mif.appendEvent(pixel(0, 0, 0, 3), 3000);
+    const cell = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    assert.equal(mif.restoreArea(admin, cell, { at: 2500 }, {}, 4000).toEventId, 2);
+    assert.deepEqual(colors(db, 0, 0, 0, 0), [[2]]);
+    // The first event's own time is in the log; the empty canvas is eventId 0, not a time
+    assert.equal(mif.restoreArea(admin, cell, { at: 1000 }, {}, 4000).toEventId, 1);
+  });
+
+  it('refuses a time before the first event or after now: seconds for milliseconds', () => {
+    const { mif, admin } = canvasDb();
+    const cell = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    // No events at all
+    assert.throws(
+      () => mif.restoreArea(admin, cell, { at: 5 }, {}, 4000),
+      (error: unknown) => error instanceof MomentOutOfRangeError && error.firstAt === null
+    );
+    mif.appendEvent(pixel(0, 0, 0, 1), 1_760_000_000_000);
+    const now = 1_760_000_100_000;
+    for (const at of [1_760_000_050, 1_759_999_999_999, now + 1]) {
+      assert.throws(
+        () => mif.restoreArea(admin, cell, { at }, { blankColorId: 0 }, now),
+        (error: unknown) =>
+          error instanceof MomentOutOfRangeError &&
+          error.at === at &&
+          error.firstAt === 1_760_000_000_000 &&
+          error.now === now,
+        String(at)
+      );
+    }
+    assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [1, 0]);
+    assert.equal(mif.restoreArea(admin, cell, { at: now }, {}, now).toEventId, 1);
+  });
+
+  it('answers a dry run with what would change and writes nothing, not even the admin log', () => {
+    const { mif, db, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    mif.appendEvent(pixel(0, 0, 0, 7), 2000);
+    mif.appendEvent(pixel(0, 1, 0, 7), 2000);
+    const area = { x0: 0, y0: 0, x1: 2, y1: 0 };
+    const dry = mif.restoreArea(admin, area, { eventId: 1 }, { blankColorId: 1, dryRun: true });
+    assert.deepEqual(dry, {
+      toEventId: 1,
+      toEventAt: 1000,
+      changedBy: [{ userId: 0, pixels: 2, firstEventId: 2, firstAt: 2000, lastAt: 2000 }],
+      events: [],
+      changes: 2,
+      blankCells: 1,
+      logId: null,
+    });
+    assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [3, 0]);
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, null]]);
+    // The real one changes exactly what the dry run said
+    const real = mif.restoreArea(admin, area, { eventId: 1 }, { blankColorId: 1 });
+    assert.equal(real.changes, 2);
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[1, 1, null]]);
+    // And a restore to the event before it undoes all of it, the blank colour too: that colour
+    // only went on cells that had one
+    mif.restoreArea(admin, area, { eventId: real.events[0]!.id - 1 });
+    assert.deepEqual(colors(db, 0, 0, 2, 0), [[7, 7, null]]);
+  });
+
+  it('writes nothing for an area that did not change, and still logs the restore', () => {
+    const { mif, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    mif.appendEvent(pixel(0, 50, 50, 2), 2000);
+    const restored = mif.restoreArea(admin, { x0: 0, y0: 0, x1: 9, y1: 9 }, { eventId: 1 });
+    assert.deepEqual([restored.events.length, mif.getLastEventId()], [0, 2]);
+    const details = JSON.parse(mif.getAdminLog(1)[0].details!);
+    assert.equal(details.written, 0);
+    assert.equal(details.firstEventId, undefined);
+  });
+
+  it('refuses a moment after the last event and an area off the canvas, writing nothing', () => {
+    const { mif, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    assert.throws(
+      () => mif.restoreArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, { eventId: 2 }),
+      (error: unknown) =>
+        error instanceof UnknownEventError && error.eventId === 2 && error.lastEventId === 1
+    );
+    for (const area of [
+      { x0: 120, y0: 0, x1: 128, y1: 0 },
+      { x0: 3, y0: 0, x1: 2, y1: 0 },
+      { x0: 0, y0: 2, x1: 0, y1: 1 },
+      { x0: -1, y0: 0, x1: 0, y1: 0 },
+    ]) {
+      assert.throws(
+        () => mif.restoreArea(admin, area, { eventId: 0 }, { blankColorId: 1 }),
+        RangeError,
+        JSON.stringify(area)
+      );
+    }
+    assert.throws(
+      () => mif.restoreArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, { eventId: -1 }),
+      RangeError
+    );
+    assert.deepEqual([mif.getLastEventId(), mif.getAdminLog(10).length], [1, 0]);
+  });
+
+  it('places a restore inside a locked area: it is an administrator acting', () => {
+    const { mif, db, admin } = canvasDb();
+    mif.appendEvent(pixel(0, 0, 0, 1), 1000);
+    mif.appendEvent(pixel(0, 0, 0, 7), 2000);
+    mif.lockArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, 2500);
+    mif.restoreArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, { eventId: 1 });
+    assert.deepEqual(colors(db, 0, 0, 0, 0), [[1]]);
+  });
+
+  it('reads the past colour of a cell through the index', () => {
+    const { db } = canvasDb();
+    const plan = db
+      .prepare(
+        'EXPLAIN QUERY PLAN SELECT color_id FROM events WHERE position = ? AND id <= ? ORDER BY id DESC LIMIT 1'
+      )
+      .all(1, 1) as { detail: string }[];
+    assert.match(
+      plan.map((row) => row.detail).join(' '),
+      /USING (COVERING )?INDEX events_position/
+    );
+  });
+
+  it('migration 011 keeps the admin log', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    const migrations = loadMigrations(MIGRATIONS_DIR);
+    migrate(
+      db,
+      migrations.filter((m) => m.version < 11)
+    );
+    const admin = (
+      db
+        .prepare(
+          `INSERT INTO users (email, password_hash, created_at) VALUES ('admin@vu.lt', 'h', 1)
+           RETURNING id`
+        )
+        .get() as { id: number }
+    ).id;
+    db.prepare(
+      `INSERT INTO admin_log (admin_id, action, target_user_id, details, timestamp)
+         VALUES (?, 'set_cooldown', NULL, '5000', 2000)`
+    ).run(admin);
+    migrate(db, migrations);
+    assert.deepEqual(db.prepare('SELECT id, action, details FROM admin_log').all(), [
+      { id: 1, action: 'set_cooldown', details: '5000' },
+    ]);
+    const mif = new MifDb(db);
+    mif.lockArea(admin, { x0: 0, y0: 0, x1: 0, y1: 0 }, 3000);
+    assert.equal(mif.getAdminLog(1)[0]?.id, 2);
+    // A canvas action has no account; an account action still needs one
+    const log = (action: string, target: number | null) =>
+      db
+        .prepare(
+          'INSERT INTO admin_log (admin_id, action, target_user_id, timestamp) VALUES (?, ?, ?, 1)'
+        )
+        .run(admin, action, target);
+    assert.throws(() => log('restore', admin), /CHECK constraint/);
+    assert.throws(() => log('unblock', null), /CHECK constraint/);
+    assert.throws(() => log('repaint', null), /CHECK constraint/);
   });
 });

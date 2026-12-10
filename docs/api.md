@@ -159,6 +159,7 @@ The backend validates that `pos` is an integer in `0 <= pos < width * height`, a
 | `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`             |
 | `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                          |
 | `422`  | `requestId` used before for another pixel        | `{"success":false,"code":"request_id_reused","error":"This requestId was already used..."}` |
+| `423`  | The cell is in a [locked area](#locked-areas)    | `{"success":false,"code":"locked","error":"An administrator locked this area: ...",...}`    |
 | `429`  | The user's cooldown still runs                   | `{"success":false,"code":"cooldown","error":"Wait 45 s before placing another pixel.",...}` |
 | `429`  | Per-IP or per-user limit reached (no `code`)     | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
 | `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                                 |
@@ -172,7 +173,8 @@ When the answer to `POST /api/pixels` is lost (the network dropped, a `5xx`, the
 - **`requestId`:** a string the client makes for one placement, 16 to 64 letters, digits, `-` or `_` (`RequestIdSchema` in `@mifplace/shared`); the page sends `crypto.randomUUID()`. It goes in the body, not in a header such as `Idempotency-Key`: the request schema checks it with the other fields, and a client cannot send the id without the body it belongs to. Optional: without it every request is a new pixel, as for older pages, `dev:pixel-rain` and `curl`. A wrong format is a `400` like any other field.
 - **A repeat** (the user already has a pixel with this `requestId`, same `pos` and `colorIndex`): `201` with the `eventId` of the first pixel and the [cooldown](#cooldown) state of now, measured from that pixel. Nothing is stored, the cooldown is not checked (the repeat is the pixel that started it) and nothing goes out on the [WebSocket](#2-websocket--apiws) again. This holds after a restart of the server and with no time limit: the id is kept with the event in the log (`events.request_id`, migration 010), and a unique index on `(user_id, request_id)` lets the database refuse a second pixel with the same id. The ids of different users do not meet.
 - **The same `requestId` with another `pos` or `colorIndex`:** `422` with `code` `request_id_reused`, nothing is stored. A new pixel needs a new id.
-- **The page** (`placePixel` in `frontend/src/api.ts`) retries when no answer comes or the answer is a `5xx`: twice, after 0.5 s and 1.5 s, always with the same `requestId`. It never retries a `4xx`: a `400`, a `401` or a `429` will not change by asking again.
+- **The page** (`placePixel` in `frontend/src/api.ts`) retries when no answer comes or the answer is a `5xx`: twice, after 0.5 s and 1.5 s, always with the same `requestId`. It never retries a `4xx`: a `400`, a `401`, a `423` or a `429` will not change by asking again.
+- **A lock added after the first request** does not refuse its repeat: the pixel was placed before the lock, and the repeat answers with it.
 
 ### Cooldown
 
@@ -296,16 +298,20 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 
 ### Administrators: `/api/admin/*`
 
-What an administrator can do to accounts (FR-13) and to the cooldown (FR-16). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value).
+What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
 
-| Route                                    | Body               | Does                                                                                 |
-| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------ |
-| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text                                    |
-| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in |
-| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                      |
-| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                  |
-| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                   |
-| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                              |
+| Route                                    | Body               | Does                                                                                       |
+| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first |
+| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in       |
+| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                            |
+| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                        |
+| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                         |
+| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                    |
+| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                   |
+| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)              |
+| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                               |
+| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                        |
 
 `:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action:
 
@@ -332,14 +338,151 @@ The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number
 
 `defaultCooldownMs` is `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` says whether `cooldownMs` is an administrator's value.
 
-| Status | `code`            | Case                                                                                                                                    |
-| ------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first) |
-| `401`  | `unauthenticated` | No session                                                                                                                              |
-| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                              |
-| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account)                                                                         |
+| Status | `code`            | Case                                                                                                                                                                 |
+| ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
+| `400`  | `invalid_request` | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
+| `401`  | `unauthenticated` | No session                                                                                                                                                           |
+| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                                                           |
+| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                                                       |
 
 The role is read from the database on every request, so a role taken away stops working at once.
+
+#### Areas
+
+An `area` is a rectangle of cells, `x0..x1` and `y0..y1` with both ends included, so one cell is `{"x0":5,"y0":7,"x1":5,"y1":7}`. The corners must be in order (`x0 <= x1`, `y0 <= y1`) and on the canvas (`x1 < width`, `y1 < height`). The schema is `CanvasAreaSchema` in `@mifplace/shared`.
+
+#### Locked areas
+
+A locked area (FR-17) refuses pixels from everybody but the administrators. The server checks the lock in the same database transaction that stores the pixel, before the [cooldown](#cooldown). So it also refuses a pixel sent a moment after the lock, however many tabs send it. The database keeps locks (`canvas_locks`, migration 011), and they hold after a restart until an administrator lifts them. Lifting keeps the row with who lifted it and when.
+
+`POST /api/admin/locks` with `{ "area": {...} }` answers `201`. If a lock over exactly those cells is already in force, it answers `200` with that lock and adds none, so lifting it once opens the area. Overlapping areas are separate locks. `GET` answers `{"success":true,"locks":[...]}` and `DELETE /api/admin/locks/:id` answers `200` with the lock it lifted:
+
+```json
+{
+  "success": true,
+  "lock": {
+    "id": 3,
+    "area": { "x0": 10, "y0": 20, "x1": 25, "y1": 31 },
+    "createdBy": 1,
+    "createdAt": 1760000000000
+  }
+}
+```
+
+The server refuses a user's pixel inside the area with `423` and `code` `locked`. It stores nothing and starts no cooldown. The page says which area is locked, from `area` ("Sritis (10, 20)–(25, 31) užrakinta. Pasirink kitą langelį."), lets go of the cell and does not retry.
+
+```json
+{
+  "success": false,
+  "code": "locked",
+  "error": "An administrator locked this area: pixels cannot be placed here for now.",
+  "area": { "x0": 10, "y0": 20, "x1": 25, "y1": 31 }
+}
+```
+
+The canvas does not show locked areas yet. A user finds one by placing in it.
+
+#### Restoring an area
+
+`POST /api/admin/restore` puts an area back the way it was at a moment (FR-15), for example after vandalism. Lock the area first, or the vandal can draw over it again at once.
+
+```json
+{ "area": { "x0": 10, "y0": 20, "x1": 25, "y1": 31 }, "at": 1760000000000, "blankColorId": 1 }
+```
+
+- **The moment** is exactly one of two fields. `at` is a time in Unix ms and means the newest pixel placed at or before it. `eventId` is an event id from the log, and `0` is the empty canvas before the first pixel. For `at`, the server takes the event with the highest id whose time is not after `at`. These answer `400`: an `eventId` after the last event, and an `at` before the first pixel or after the server's clock. So a time in seconds instead of milliseconds fails, instead of restoring the area to an empty canvas.
+- **`dryRun: true`** answers what the restore would do and writes nothing: no pixels, no live message, no admin log row. Try it first. The answer says which moment the server picked (`toEventId` and its time `toEventAt`) and who placed pixels in the area after it (`changedBy`). If `changedBy` holds honest users too, the moment is too early.
+- **Fields:** the body has only `area`, one moment, `blankColorId` and `dryRun`. Any other field, in the body or inside `area`, is a `400` that names it, so a misspelt `dry_run` never runs a real restore.
+- **What it writes:** a cell whose colour now differs from its colour at the moment gets a new pixel of the administrator, with the time of the request. The restore deletes and changes nothing (ADR-0001). The history keeps the pixels it undid and the restore after them, and a timelapse (FR-20) and the history of a cell show both. Cells that did not change get nothing. A locked area does not stop a restore.
+- **Cells painted on an empty canvas:** a cell that had no colour at the moment and has one now cannot become unpainted again, because there is no event for that. Without `blankColorId` it keeps its colour, and the answer counts it in `blankCells`. `blankCells` also counts such cells that already have the blank colour, so it can be larger than `written`. With `blankColorId` (a palette id) it gets that colour. A cell with no colour then and now gets nothing either way.
+- **Undoing a restore:** restore the same area to `firstEventId - 1` of its answer. Every cell gets back its colour from before the restore, the cells painted with `blankColorId` too. Pixels placed in the area after the restore go as well. A restore that wrote nothing has `firstEventId` `null` and nothing to undo.
+- **Size and time:** at most 4096 cells (64 x 64) per request; a larger area takes several. The limit keeps one restore to one live message of about 70 KB. Measured on 1 000 000 events, a 64 x 64 restore that changes every cell takes about 9 ms. A dry run also reads every pixel of the area after the moment: going back to the first event of that log, 537 000 pixels, took about 120 ms. Both run in a write transaction, so other requests wait meanwhile.
+- **The open pages** get the new pixels on the [WebSocket](#2-websocket--apiws) like any others, in one `pixels` message (the restore is one step, and the server sends what came within 100 ms together). A page that reconnects later catches up from the log.
+- **The admin log** gets one `restore` row. It holds the area, the moment (`toEventId`, and `at` when given), `blankColorId` and `blankCells`. It also holds how many pixels the restore wrote and the ids of the first and the last, which are consecutive.
+
+`200`:
+
+```json
+{
+  "success": true,
+  "dryRun": false,
+  "toEventId": 5120,
+  "toEventAt": 1760000000000,
+  "changedBy": null,
+  "changes": 37,
+  "written": 37,
+  "firstEventId": 6001,
+  "lastEventId": 6037,
+  "blankCells": 4
+}
+```
+
+`toEventId` is the moment that was used and `toEventAt` its time (`null` for `0`). `changedBy` is `null` here: only a dry run answers it, as a list of who placed pixels in the area after the moment, most pixels first, with the id of their first pixel there and the times of their first and last (`[{ "userId": 42, "pixels": 39, "firstEventId": 5121, "firstAt": 1760000190000, "lastAt": 1760000370000 }]`). A restore to `firstEventId - 1` puts the area back to just before that user began. `changes` is how many cells differ from the moment: in a dry run the cells that would be written, otherwise the same as `written`. `firstEventId` and `lastEventId` are `null` when nothing was written. `blankCells` counts the cells painted on an empty canvas (see above).
+
+#### An administrator's session, step by step
+
+There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and paste one block at a time, reading each answer before the next. The page's own origin and session cookie make the calls work. The corners of `area` are the coordinates the page shows under the mouse and in the loupe.
+
+Helpers, once. `admin` throws with the server's reason on any refusal, so a failed step stops there.
+
+```js
+const admin = async (method, path, body) => {
+  const res = await fetch(`/api/admin${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  const answer = await res.json();
+  if (!answer.success) throw new Error(`${res.status}: ${answer.error}`);
+  return answer;
+};
+const time = (ms) => (ms === null ? 'the empty canvas' : new Date(ms).toLocaleTimeString());
+const area = { x0: 50, y0: 52, x1: 77, y1: 66 };
+```
+
+1. Stop the vandal. Keep `lock.id` for step 5.
+
+```js
+const { lock } = await admin('POST', '/locks', { area });
+```
+
+2. Look at everyone who painted the area, from the empty canvas on, and find the vandal's row. `blankColorId: 1` (white, as the page draws an empty cell) also clears what was scribbled on cells nobody had painted; without it those cells stay, counted in `blankCells`.
+
+```js
+const all = await admin('POST', '/restore', { area, eventId: 0, blankColorId: 1, dryRun: true });
+console.table(
+  all.changedBy.map((row) => ({ ...row, from: time(row.firstAt), to: time(row.lastAt) }))
+);
+```
+
+3. Look at the restore to just before the vandal's first pixel (here the vandal is user 42; `GET /api/admin/users?query=42` shows the account).
+
+```js
+const vandalId = 42; // put the userId of the vandal's row from the table of step 2 here
+const vandal = all.changedBy.find((row) => row.userId === vandalId);
+if (!vandal) throw new Error(`user ${vandalId} is not in the table of step 2`);
+const moment = { eventId: vandal.firstEventId - 1, blankColorId: 1 };
+const dry = await admin('POST', '/restore', { area, ...moment, dryRun: true });
+console.log(`back to ${time(dry.toEventAt)}: ${dry.changes} cells change`);
+console.table(dry.changedBy);
+```
+
+4. Restore. The answer says how many cells it wrote; keep `firstEventId` for an undo.
+
+```js
+const restored = await admin('POST', '/restore', { area, ...moment });
+console.log(`written: ${restored.written}, first event ${restored.firstEventId}`);
+```
+
+5. Only if it was the wrong moment, undo it. When the area is safe, lift the lock.
+
+```js
+// await admin('POST', '/restore', { area, eventId: restored.firstEventId - 1 });
+// await admin('DELETE', `/locks/${lock.id}`);
+```
+
+Picking the moment: a moment a little too late leaves the vandal's first pixels in place, and `changedBy` cannot show that, because it only lists pixels after the moment. That is why step 2 starts from the empty canvas and step 3 uses the vandal's `firstEventId - 1`. If an honest user painted in the area after the vandal began, the table of step 3 lists them too: their pixels there go as well. `at` (a time in Unix ms) works in place of `eventId`, for example `Date.now() - 10 * 60_000`; a time before the first pixel is a `400` that says so.
 
 ## 2. WebSocket — `/api/ws`
 

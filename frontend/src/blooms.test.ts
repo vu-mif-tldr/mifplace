@@ -33,6 +33,13 @@ describe('addBlooms', () => {
     expect(addBlooms(first, big, BLOOM_MS)).toEqual([]);
   });
 
+  it('blooms a batch of up to 12 pixels, not a restore of 13 (MP-153)', () => {
+    expect(MAX_BATCH_FOR_BLOOMS).toBe(12);
+    const batch = (n: number) => Array.from({ length: n }, (_, i) => pixel(i));
+    expect(addBlooms([], batch(12), 0)).toHaveLength(12);
+    expect(addBlooms([], batch(13), 0)).toEqual([]);
+  });
+
   it('keeps only the newest MAX_BLOOMS', () => {
     let blooms = addBlooms([], [], 0);
     for (let i = 0; i < MAX_BLOOMS + 5; i++) blooms = addBlooms(blooms, [pixel(i)], i);
