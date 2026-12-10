@@ -331,9 +331,11 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
    counts. Auto margins, not justify-content, so a column too short for the card starts at the
    card's top and scrolls down to its button. */
 @media (orientation: landscape) and (max-height: 500px) {
+  /* 8 px under the card, not 12: at 480x320 a two-line hint then still fits the column, and
+     it does not scroll by a couple of pixels under the thumb */
   .dock {
     flex-direction: column;
-    padding: 0 16px 12px 8px;
+    padding: 0 16px 8px 8px;
   }
 
   .card {
