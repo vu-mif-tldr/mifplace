@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { SIDE_LAYOUT_QUERY, sideLayout, stripCell } from '../layout';
 
 // The strip of coloured pixels along the top of the page: decoration only. The pixels thin out
 // downwards and pop in one after another when the page opens. Always the same pattern (a fixed
-// seed). As many columns as fit at about CELL px each, so the strip runs from edge to edge in
+// seed). As many columns as fit at about one cell each (stripCell in layout.ts), so the strip runs from edge to edge in
 // whole pixels. Drawn as one SVG with crisp edges: neighbours share an edge exactly, with no
 // hairline gaps or overlaps between them.
-const CELL = 22;
-const PHONE_CELL = 16;
 const MAX_COLUMNS = 120;
 const ROWS = 3;
 const COLORS = [
@@ -50,18 +49,29 @@ const pixels = computed(() =>
 
 function fit(width: number) {
   if (width <= 0) return;
-  // A narrow or a short window gets smaller pixels, so the canvas keeps its room
-  const cell = width <= 720 || window.innerHeight < 820 ? PHONE_CELL : CELL;
+  // A narrow or a short window gets smaller pixels, so the canvas keeps its room (layout.ts)
+  const cell = stripCell(width, window.innerHeight, sideLayout());
   columns.value = Math.min(MAX_COLUMNS, Math.max(1, Math.round(width / cell)));
 }
 
 let observer: InstanceType<typeof window.ResizeObserver> | null = null;
+let stripWidth = 0;
+// The side layout can turn on or off while the width stays (a window made lower): fit again
+const side = typeof window.matchMedia === 'function' ? window.matchMedia(SIDE_LAYOUT_QUERY) : null;
+const refit = () => fit(stripWidth);
 onMounted(() => {
   if (!stripEl.value || typeof window.ResizeObserver === 'undefined') return;
-  observer = new window.ResizeObserver(([entry]) => fit(entry.contentRect.width));
+  observer = new window.ResizeObserver(([entry]) => {
+    stripWidth = entry.contentRect.width;
+    fit(stripWidth);
+  });
   observer.observe(stripEl.value);
+  side?.addEventListener('change', refit);
 });
-onUnmounted(() => observer?.disconnect());
+onUnmounted(() => {
+  observer?.disconnect();
+  side?.removeEventListener('change', refit);
+});
 </script>
 
 <template>
