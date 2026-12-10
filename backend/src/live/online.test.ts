@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnlineAnnouncer } from './online.js';
 
+const online = (count: number) => `{"type":"online","count":${count}}`;
+
 describe('OnlineAnnouncer', () => {
   let count = 0;
-  let sent: string[] = [];
-  let announcer: OnlineAnnouncer;
+  let sent: [string, string][] = [];
+  let announcer: OnlineAnnouncer<string>;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -13,7 +15,7 @@ describe('OnlineAnnouncer', () => {
     announcer = new OnlineAnnouncer(
       { intervalMs: 1000 },
       () => count,
-      (data) => sent.push(data)
+      (page, data) => sent.push([page, data])
     );
   });
   afterEach(() => {
@@ -21,33 +23,77 @@ describe('OnlineAnnouncer', () => {
     vi.useRealTimers();
   });
 
-  it('sends the count once per interval, however many changes came', () => {
+  it('tells a page that joins the count at once', () => {
     count = 1;
-    announcer.changed();
+    announcer.joined('a');
+    expect(sent).toEqual([['a', online(1)]]);
+  });
+
+  it('tells the others once per interval, however many changes came', () => {
+    count = 1;
+    announcer.joined('a');
+    count = 2;
+    announcer.joined('b');
     count = 3;
-    announcer.changed();
+    announcer.joined('c');
+    sent = [];
     vi.advanceTimersByTime(999);
     expect(sent).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(sent).toEqual(['{"type":"online","count":3}']);
+    expect(sent).toEqual([
+      ['a', online(3)],
+      ['b', online(3)],
+    ]);
+  });
+
+  // MP-161: the first announcement went to everyone, the page that had just been told included
+  it('does not tell a page the count it was told when it joined', () => {
+    count = 1;
+    announcer.joined('a');
+    vi.advanceTimersByTime(1000);
+    count = 2;
+    announcer.joined('b');
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([
+      ['a', online(1)],
+      ['b', online(2)],
+      ['a', online(2)],
+    ]);
+  });
+
+  it('tells the others when a page leaves, and not the page that left', () => {
+    count = 2;
+    announcer.joined('a');
+    announcer.joined('b');
+    vi.advanceTimersByTime(1000);
+    sent = [];
+    count = 1;
+    announcer.left('b');
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([['a', online(1)]]);
   });
 
   it('sends nothing when the count is back where it was', () => {
     count = 2;
-    announcer.changed();
+    announcer.joined('a');
+    announcer.joined('b');
     vi.advanceTimersByTime(1000);
+    sent = [];
     count = 3;
-    announcer.changed();
+    announcer.joined('c');
     count = 2;
+    announcer.left('c');
     vi.advanceTimersByTime(1000);
-    expect(sent).toEqual(['{"type":"online","count":2}']);
+    expect(sent).toEqual([['c', online(3)]]);
   });
 
   it('sends nothing after close', () => {
     count = 1;
-    announcer.changed();
+    announcer.joined('a');
     announcer.close();
-    announcer.changed();
+    sent = [];
+    count = 2;
+    announcer.joined('b');
     vi.advanceTimersByTime(5000);
     expect(sent).toEqual([]);
   });

@@ -131,13 +131,26 @@ describe('live server', () => {
     const { ws } = await start();
     const a = await connect(ws);
     await vi.waitFor(() => expect(a.online).toEqual([1]));
+    // The announcement of a's own connect is due by now: a already has that count (MP-161)
+    await new Promise((resolve) => setTimeout(resolve, 60));
 
     const b = await connect(ws);
-    await vi.waitFor(() => expect(b.online[0]).toBe(2));
     await vi.waitFor(() => expect(a.online).toEqual([1, 2]));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(b.online).toEqual([2]);
 
     b.ws.close();
     await vi.waitFor(() => expect(a.online).toEqual([1, 2, 1]));
+  });
+
+  it('tells a page that joins inside an interval its count once', async () => {
+    const { ws } = await start({ onlineMs: 100 });
+    const a = await connect(ws);
+    const b = await connect(ws);
+    await vi.waitFor(() => expect(a.online).toEqual([1, 2]), { timeout: 1000 });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(a.online).toEqual([1, 2]);
+    expect(b.online).toEqual([2]);
   });
 
   it('sends the count of a wave of connects as one message', async () => {
