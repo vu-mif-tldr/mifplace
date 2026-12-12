@@ -6,10 +6,11 @@ import { resolveFromRoot } from './env.js';
 
 export type Db = Database.Database;
 
-// An account has an email and a password hash; a system user (user 0 of the seed scripts) has
-// neither and cannot sign in.
+// An account has an email (and optionally a Clerk user id and/or legacy password hash);
+// a system user (user 0 of the seed scripts) has none and cannot sign in.
 export interface UserRow {
   id: number;
+  clerk_user_id: string | null;
   email: string | null;
   password_hash: string | null;
   role: UserRole;
@@ -261,7 +262,9 @@ export class MifDb {
   private readonly deleteWaitlistToken;
   private readonly deletePendingWaitlist;
   private readonly selectUserByEmail;
+  private readonly selectUserByClerkId;
   private readonly selectUserById;
+  private readonly upsertClerkUserTx;
   private readonly registerUserTx;
   private readonly upsertVerifiedUser;
   private readonly insertEmailToken;
@@ -332,7 +335,42 @@ export class MifDb {
     );
 
     this.selectUserByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
+    this.selectUserByClerkId = db.prepare('SELECT * FROM users WHERE clerk_user_id = ?');
     this.selectUserById = db.prepare('SELECT * FROM users WHERE id = ?');
+    const insertClerkUser = db.prepare(
+      `INSERT INTO users (clerk_user_id, email, created_at, verified_at)
+         VALUES (?, ?, ?, ?)
+         RETURNING *`
+    );
+    const updateClerkUserEmail = db.prepare(
+      `UPDATE users
+         SET email = ?, verified_at = COALESCE(verified_at, ?)
+         WHERE id = ?
+         RETURNING *`
+    );
+    const linkClerkUser = db.prepare(
+      `UPDATE users
+         SET clerk_user_id = ?, verified_at = COALESCE(verified_at, ?)
+         WHERE id = ?
+         RETURNING *`
+    );
+    this.upsertClerkUserTx = db.transaction(
+      (clerkUserId: string, email: string, now: number): UserRow => {
+        const normalized = email.trim().toLowerCase();
+        const byClerk = this.selectUserByClerkId.get(clerkUserId) as UserRow | undefined;
+        if (byClerk) {
+          if (byClerk.email !== normalized || byClerk.verified_at === null) {
+            return updateClerkUserEmail.get(normalized, now, byClerk.id) as UserRow;
+          }
+          return byClerk;
+        }
+        const byEmail = this.selectUserByEmail.get(normalized) as UserRow | undefined;
+        if (byEmail) {
+          return linkClerkUser.get(clerkUserId, now, byEmail.id) as UserRow;
+        }
+        return insertClerkUser.get(clerkUserId, normalized, now, now) as UserRow;
+      }
+    );
     // A repeated registration of an address that is not verified yet replaces the password and
     // restarts the day it has to be verified in. A verified account is left alone (no row back).
     const upsertPendingUser = db.prepare(
@@ -508,8 +546,8 @@ export class MifDb {
     // says whose it was: no address, no password. The address leaves the waitlist too.
     const emptyUser = db.prepare(
       `UPDATE users
-         SET email = NULL, password_hash = NULL, verified_at = NULL, role = 'user',
-             banned_at = NULL, ban_reason = NULL
+         SET clerk_user_id = NULL, email = NULL, password_hash = NULL, verified_at = NULL,
+             role = 'user', banned_at = NULL, ban_reason = NULL
          WHERE id = ?`
     );
     const deleteWaitlistEmail = db.prepare('DELETE FROM waitlist WHERE email = ?');
@@ -963,6 +1001,17 @@ export class MifDb {
   // The account with this address (as stored: trimmed, lower case), verified or not.
   findUserByEmail(email: string): UserRow | undefined {
     return this.selectUserByEmail.get(email) as UserRow | undefined;
+  }
+
+  // The account linked to this Clerk user id, if any.
+  findUserByClerkId(clerkUserId: string): UserRow | undefined {
+    return this.selectUserByClerkId.get(clerkUserId) as UserRow | undefined;
+  }
+
+  // Finds or creates the local user row for a Clerk user, linking by email if a legacy row
+  // already exists. Always marks verified_at so admin role syncing applies immediately.
+  upsertClerkUser(clerkUserId: string, email: string, now: number = Date.now()): UserRow {
+    return this.upsertClerkUserTx(clerkUserId, email, now);
   }
 
   // Creates an account that still has to verify its address, or, if the address has one that

@@ -23,9 +23,8 @@ import {
   type PlacementRules,
 } from '@mifplace/db';
 import { createAdminRouter, requireAdmin, type RestoreArea } from './auth/admin.js';
+import { createAuthRouter, createClerkProvider, type AuthOptions } from './auth/clerk.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
-import { createAuthRouter, type AuthOptions } from './auth/router.js';
-import { createSessions } from './auth/sessions.js';
 import { PixelCooldown, cooldownState } from './cooldown.js';
 import { createWaitlistRouter, type WaitlistOptions } from './waitlist.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
@@ -130,38 +129,37 @@ export function createApp({
   if (waitlist) app.use('/api/waitlist', createWaitlistRouter(waitlist, limits));
 
   if (auth) {
-    const sessions = auth.sessions ?? createSessions(auth);
-    // Their errors carry a code (docs/api.md), so a body that is not JSON is invalid_request
-    // here; the handler at the end answers for the other routes.
-    app.use(
-      '/api/auth',
-      createAuthRouter({ ...auth, sessions }, limits),
-      apiErrors({ codes: true })
-    );
-    // Closed by default: everything under /api from here on needs a session, so a route
-    // added below is protected without saying so. A request that changes something must
-    // also come from our own page. The limiter per IP goes first: without it a request
+    const clerk = auth.authenticate ? undefined : (auth.clerk ?? createClerkProvider());
+    const resolvedAuth: AuthOptions = clerk ? { ...auth, clerk } : auth;
+    if (clerk) app.use('/api', clerk.middleware);
+
+    // Public auth inspection route (GET /api/auth/me)
+    app.use('/api/auth', createAuthRouter(resolvedAuth, limits), apiErrors({ codes: true }));
+    // Closed by default: everything under /api from here on needs a verified Clerk session,
+    // so a route added below is protected without saying so. A request that changes something
+    // must also come from our own page. The limiter per IP goes first: without it a request
     // without a session would be answered before any limit counts it. The one per user
     // needs the session, so it comes after the check.
     app.use(
       '/api',
       limiter('RATE_LIMIT_SESSION_PER_MINUTE', limits.sessionPerMinute),
-      requireSession(sessions),
+      requireSession(resolvedAuth),
       perUser('RATE_LIMIT_SESSION_PER_USER_PER_MINUTE', limits.sessionPerUserPerMinute),
-      sameOrigin(auth.allowedOrigins ?? [])
+      sameOrigin(resolvedAuth.allowedOrigins ?? [])
     );
 
-    // For administrators only: what they can do to accounts
+    // For administrators only: what they can do to accounts, cooldowns, and the canvas
     app.use(
       '/api/admin',
       requireAdmin(),
       createAdminRouter(
         {
-          store: auth.store,
+          store: resolvedAuth.store,
           cooldown: cooldown!,
-          onSessionsEnded: auth.onSessionsEnded,
+          onSessionsEnded: resolvedAuth.onSessionsEnded,
+          revokeUserSessions: clerk?.revokeUserSessions,
           canvas: { size: canvasSize, paletteIds, restore: restoreArea },
-          now: auth.now,
+          now: resolvedAuth.now,
         },
         limits
       ),

@@ -1,12 +1,12 @@
 import type { RequestHandler, Response } from 'express';
 import type { AuthErrorResponse } from '@mifplace/shared';
 import { isAllowedOrigin } from '../origin.js';
-import type { Sessions, SessionUser } from './sessions.js';
+import { authenticateExpressRequest, type AuthOptions, type SessionUser } from './clerk.js';
 
 // What stands in front of the routes: who may call them and from where.
 
-// The session cookie is sent by the browser on its own, so a request that changes something
-// must come from our page (the Origin header), not from a form on another site.
+// A request that changes something must come from our page (the Origin header), not from a
+// form on another site.
 export function sameOrigin(allowedOrigins: readonly string[]): RequestHandler {
   return (req, res: Response<AuthErrorResponse>, next) => {
     if (req.method === 'GET' || req.method === 'HEAD') return next();
@@ -19,19 +19,23 @@ export function sameOrigin(allowedOrigins: readonly string[]): RequestHandler {
   };
 }
 
-// Lets a request through only with a session; the routes after it find the user with
-// sessionUser(). A blocked user has no session. Answered before the per-route limits, after
-// the shared one of all these routes (RATE_LIMIT_SESSION_PER_MINUTE, app.ts).
-export function requireSession(sessions: Sessions): RequestHandler {
-  return (req, res: Response<AuthErrorResponse>, next) => {
-    const user = sessions.authenticate(req.headers.cookie);
-    if (!user) {
-      return res
-        .status(401)
-        .json({ success: false, code: 'unauthenticated', error: 'Not signed in.' });
+// Lets a request through only with a verified Clerk session mapped to a non-banned local
+// user; the routes after it find the user with sessionUser(). Answered before the per-route
+// limits, after the shared one of all these routes (RATE_LIMIT_SESSION_PER_MINUTE, app.ts).
+export function requireSession(options: AuthOptions): RequestHandler {
+  return async (req, res: Response<AuthErrorResponse>, next) => {
+    try {
+      const result = await authenticateExpressRequest(req, options);
+      if (!result.ok) {
+        return res
+          .status(result.status)
+          .json({ success: false, code: result.code, error: result.error });
+      }
+      res.locals.user = result.user;
+      return next();
+    } catch (error) {
+      return next(error);
     }
-    res.locals.user = user;
-    return next();
   };
 }
 

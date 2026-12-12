@@ -3,88 +3,52 @@ import {
   AuthUserResponseSchema,
   type AuthErrorCode,
   type AuthUser,
-  type ForgotPasswordRequest,
-  type LoginRequest,
-  type RegisterRequest,
-  type ResetPasswordRequest,
-  type VerifyEmailRequest,
 } from '@mifplace/shared';
 
-// The accounts: /api/auth (docs/api.md, "Accounts"). The session is a cookie the browser keeps
-// and sends by itself, so nothing about it is stored here.
+// Clerk session integration for API requests and backend user resolution (GET /api/auth/me).
 
-// Why a request failed: the code of the server, or one of ours when the server gave none.
-// 'rate_limited' is a per-IP or per-user limit (429 without a code), 'network' means no answer at all.
-export type AuthFailure = AuthErrorCode | 'rate_limited' | 'network';
+export type TokenGetter = () => Promise<string | null>;
 
-export type AuthResult<T = undefined> = { ok: true; value: T } | { ok: false; code: AuthFailure };
+// What the page knows about the visitor from the backend:
+// - AuthUser: signed in and allowed to use the canvas
+// - 'anonymous': not signed in (401)
+// - { denied }: signed into Clerk, but refused by backend policy (e.g. banned, email_not_allowed)
+export type Session = AuthUser | 'anonymous' | { denied: AuthErrorCode };
 
-// What the page knows about the visitor: the signed-in user, or nobody
-export type Session = AuthUser | 'anonymous';
+let tokenGetter: TokenGetter | null = null;
 
-async function failure(response: Response): Promise<AuthFailure> {
-  const body = AuthErrorResponseSchema.safeParse(await response.json().catch(() => undefined));
-  if (body.success && body.data.code) return body.data.code;
-  return response.status === 429 ? 'rate_limited' : 'internal';
+// Registers Clerk's getToken() so API calls automatically attach Authorization: Bearer <token>.
+export function setTokenGetter(getter: TokenGetter | null): void {
+  tokenGetter = getter;
 }
 
-// Sends a JSON body to an account route. `read` takes the value out of a successful answer.
-async function post<T>(
-  path: string,
-  body: unknown,
-  read: (response: Response) => Promise<T>
-): Promise<AuthResult<T>> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/auth${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    return { ok: false, code: 'network' };
+export async function getAuthToken(): Promise<string | null> {
+  if (!tokenGetter) return null;
+  return tokenGetter();
+}
+
+// Fetch wrapper that attaches a Clerk Bearer token when a token getter is active.
+export async function authFetch(input: string, init?: RequestInit): Promise<Response> {
+  const token = await getAuthToken();
+  if (!token) {
+    return init === undefined ? fetch(input) : fetch(input, init);
   }
-  if (!response.ok) return { ok: false, code: await failure(response) };
-  return { ok: true, value: await read(response) };
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  return fetch(input, { ...init, headers });
 }
 
-const nothing = () => Promise.resolve(undefined);
-
-// Who is signed in. Throws when the server cannot be asked: the page then offers to try again.
+// Who is signed in according to the backend. Throws when the server cannot be asked:
+// the page then offers to try again.
 export async function getSession(): Promise<Session> {
-  const response = await fetch('/api/auth/me');
+  const response = await authFetch('/api/auth/me');
   if (response.status === 401) return 'anonymous';
+  if (response.status === 403) {
+    const body = AuthErrorResponseSchema.safeParse(await response.json().catch(() => undefined));
+    return { denied: body.success && body.data.code ? body.data.code : 'forbidden' };
+  }
   if (!response.ok) throw new Error('Could not load the session');
   const body = AuthUserResponseSchema.safeParse(await response.json());
   if (!body.success) throw new Error('The session from the server is invalid');
   return body.data.user;
-}
-
-export function signIn(email: string, password: string): Promise<AuthResult<AuthUser>> {
-  return post('/login', { email, password } satisfies LoginRequest, async (response) => {
-    return AuthUserResponseSchema.parse(await response.json()).user;
-  });
-}
-
-// The server only sends an email; the account works once the link in it is confirmed.
-export function register(email: string, password: string): Promise<AuthResult> {
-  return post('/register', { email, password } satisfies RegisterRequest, nothing);
-}
-
-// The token of the link in the registration email.
-export function verifyEmail(token: string): Promise<AuthResult> {
-  return post('/verify', { token } satisfies VerifyEmailRequest, nothing);
-}
-
-export function forgotPassword(email: string): Promise<AuthResult> {
-  return post('/password/forgot', { email } satisfies ForgotPasswordRequest, nothing);
-}
-
-// The token of the link in the "forgot password" email.
-export function resetPassword(token: string, password: string): Promise<AuthResult> {
-  return post('/password/reset', { token, password } satisfies ResetPasswordRequest, nothing);
-}
-
-export function signOut(): Promise<AuthResult> {
-  return post('/logout', undefined, nothing);
 }

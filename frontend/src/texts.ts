@@ -103,6 +103,21 @@ export const authTexts = {
   shortPassword: 'Slaptažodis turi būti bent 10 simbolių.',
   longPassword: 'Slaptažodis per ilgas: daugiausia 128 simboliai.',
   passwordsDiffer: 'Slaptažodžiai nesutampa.',
+
+  // VU email verification gate for users signed in via a non-VU social account
+  vuEmailTitle: 'Patvirtink VU el. paštą',
+  vuEmailLead:
+    'Norėdamas pasiekti drobę, pridėk ir patvirtink savo VU el. pašto adresą (@vu.lt arba @*.vu.lt).',
+  sendCode: 'Siųsti patvirtinimo kodą',
+  codeLabel: 'Patvirtinimo kodas',
+  codePlaceholder: '123456',
+  codeLead: (email: string) => `Įvesk 6 skaitmenų kodą, kurį išsiuntėme adresu ${email}.`,
+  verifyCode: 'Patvirtinti el. paštą',
+  resendCode: 'Siųsti kodą dar kartą',
+  changeEmail: 'Keisti el. pašto adresą',
+  enterCode: 'Įvesk patvirtinimo kodą.',
+  vuEmailRequired:
+    'Tinka tik @vu.lt arba @*.vu.lt adresai (pvz., vardas.pavarde@mif.stud.vu.lt), be „+“ ženklo.',
 };
 
 // What to say when an account request fails, by the code of the answer (auth.ts). The English

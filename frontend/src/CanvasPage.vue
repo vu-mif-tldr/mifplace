@@ -43,10 +43,8 @@ import TopLights from './components/TopLights.vue';
 
 defineProps<{ user: AuthUser }>();
 const emit = defineEmits<{
-  // The user asked to sign out
-  signOut: [];
   // The server says there is no session any more: it expired, the user signed out in another
-  // tab or changed the password elsewhere, or the account was blocked
+  // tab, or the account was blocked
   signedOut: [];
 }>();
 
@@ -62,7 +60,8 @@ function sessionGone(error: unknown): boolean {
 // nothing to conclude and the connection simply keeps trying.
 async function checkSession() {
   try {
-    if ((await getSession()) === 'anonymous') emit('signedOut');
+    const current = await getSession();
+    if (current === 'anonymous' || 'denied' in current) emit('signedOut');
   } catch {
     // No answer: nothing to conclude
   }
@@ -366,8 +365,6 @@ const placeLabel = computed(() => {
     <TopBar
       :live-state="ready ? liveState : null"
       :online="liveState === 'connected' ? online : null"
-      :email="user.email"
-      @sign-out="emit('signOut')"
     />
 
     <main class="stage">

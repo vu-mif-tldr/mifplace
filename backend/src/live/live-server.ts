@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import type { SessionsEnded } from '../auth/sessions.js';
+import type { SessionsEnded } from '../auth/clerk.js';
 import { Broadcaster, type LiveEvent } from './broadcaster.js';
 import { catchUp } from './catch-up.js';
 import { OnlineAnnouncer } from './online.js';
