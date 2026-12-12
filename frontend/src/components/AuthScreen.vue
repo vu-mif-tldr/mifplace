@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Show, SignInButton, SignUpButton, UserButton, useUser } from '@clerk/vue';
+import { Show, SignInButton, UserButton, useClerk, useUser } from '@clerk/vue';
 import {
   AccountEmailSchema,
   hasSubaddress,
@@ -11,7 +11,8 @@ import { authError, authTexts as t } from '../texts';
 import BrandMark from './BrandMark.vue';
 
 // What a visitor sees instead of the canvas:
-// 1. Signed out: Clerk Sign In / Sign Up buttons (modal flow).
+// 1. Signed out: Clerk Sign In (modal flow) and Join the waitlist: sign-ups are in Clerk's
+//    waitlist mode, so a newcomer asks to join and signs up once approved.
 // 2. Signed in without a verified @vu.lt / @*.vu.lt email: an inline VU email verification
 //    gate backed by Clerk's EmailAddress OTP flow.
 // 3. Denied for another reason (e.g. banned): refusal notice + Clerk UserButton.
@@ -24,6 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const { user } = useUser();
+const clerk = useClerk();
 
 const needsVuEmail = computed(
   () => props.deniedCode === 'email_not_allowed' || props.deniedCode === 'email_not_verified'
@@ -228,9 +230,9 @@ function resetEmailStep() {
           <SignInButton mode="modal">
             <button type="button" class="submit">{{ t.signIn }}</button>
           </SignInButton>
-          <SignUpButton mode="modal">
-            <button type="button" class="secondary">{{ t.register }}</button>
-          </SignUpButton>
+          <button type="button" class="secondary" @click="clerk?.openWaitlist()">
+            {{ t.joinWaitlist }}
+          </button>
         </div>
       </Show>
     </div>

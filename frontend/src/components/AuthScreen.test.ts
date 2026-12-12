@@ -8,6 +8,7 @@ const prepareVerification = vi.fn();
 const attemptVerification = vi.fn();
 const createEmailAddress = vi.fn();
 const reload = vi.fn();
+const openWaitlist = vi.fn();
 
 const clerkUser = ref<{
   emailAddresses: Array<{
@@ -22,12 +23,12 @@ const clerkUser = ref<{
 
 vi.mock('@clerk/vue', () => ({
   useUser: () => ({ user: clerkUser }),
+  useClerk: () => ref({ openWaitlist }),
   Show: {
     props: ['when'],
     template: '<div :data-show="when"><slot /></div>',
   },
   SignInButton: { template: '<div class="clerk-sign-in"><slot /></div>' },
-  SignUpButton: { template: '<div class="clerk-sign-up"><slot /></div>' },
   UserButton: { template: '<div class="clerk-user-button" />' },
 }));
 
@@ -50,13 +51,18 @@ beforeEach(() => {
 });
 
 describe('AuthScreen', () => {
-  it('renders branding and Clerk sign-in and sign-up triggers when signed out', () => {
+  it('renders branding, the Clerk sign-in trigger and Join the waitlist when signed out', async () => {
     const wrapper = mount(AuthScreen);
     expect(wrapper.text()).toContain('VU/place');
     expect(wrapper.text()).toContain(t.about);
     expect(wrapper.get('.clerk-sign-in').text()).toBe(t.signIn);
-    expect(wrapper.get('.clerk-sign-up').text()).toBe(t.register);
     expect(wrapper.find('.clerk-user-button').exists()).toBe(false);
+
+    // Sign-ups are in Clerk's waitlist mode: the second button opens Clerk's waitlist
+    const join = wrapper.get('button.secondary');
+    expect(join.text()).toBe(t.joinWaitlist);
+    await join.trigger('click');
+    expect(openWaitlist).toHaveBeenCalledOnce();
   });
 
   it('renders a denial message and Clerk UserButton when banned', () => {

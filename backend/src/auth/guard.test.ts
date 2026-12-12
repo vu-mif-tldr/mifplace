@@ -6,7 +6,6 @@ import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate, type NewEvent } from '@mifplace/db';
 import { createApp } from '../app.js';
 import type { RateLimits } from '../rate-limits.js';
-import { ConsoleMailer } from '../mailer.js';
 import type { AuthOptions, SessionsEnded } from './clerk.js';
 import { createFakeClerk } from './clerk.test.js';
 
@@ -32,7 +31,6 @@ async function start(options: Partial<AuthOptions> = {}, rateLimits: Partial<Rat
   raw.pragma('foreign_keys = ON');
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
   mif = new MifDb(raw);
-  const mailer = new ConsoleMailer(() => {});
   const clerk = createFakeClerk();
   const clock = { now: 1_000_000_000_000 };
   const placed: NewEvent[] = [];
@@ -44,7 +42,6 @@ async function start(options: Partial<AuthOptions> = {}, rateLimits: Partial<Rat
     getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: (event) => placed.push(event),
     rateLimits,
-    waitlist: { store: mif, mailer, publicUrl: 'http://localhost:3000' },
     auth: {
       store: mif,
       emailDomains: ['vu.lt'],
@@ -105,10 +102,9 @@ describe('routes without a session', () => {
     assert.equal((await call('GET', '/api/canvas', { token: 'invalid-token' })).status, 401);
   });
 
-  it('still answers the health check, /api/auth/config, /api/auth/me and the waitlist', async () => {
+  it('still answers the health check, /api/auth/config and /api/auth/me', async () => {
     const { call } = await start({ publishableKey: 'pk_test_example' });
     assert.equal((await call('GET', '/health')).status, 200);
-    assert.equal((await call('POST', '/api/waitlist', { body: { email: 'a@vu.lt' } })).status, 202);
     const config = await call('GET', '/api/auth/config');
     assert.equal(config.status, 200);
     assert.deepEqual(config.body, { success: true, publishableKey: 'pk_test_example' });
