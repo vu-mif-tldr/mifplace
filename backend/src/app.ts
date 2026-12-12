@@ -137,6 +137,7 @@ export function createApp({
             signingSecret: resolvedAuth.webhookSigningSecret,
             store: resolvedAuth.store,
             onSessionsEnded: resolvedAuth.onSessionsEnded,
+            now: resolvedAuth.now,
           },
           limits
         ),

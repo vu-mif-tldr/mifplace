@@ -58,6 +58,9 @@ export const AdminUserSchema = z.object({
   verifiedAt: z.int().nullable(),
   bannedAt: z.int().nullable(),
   banReason: z.string().nullable(),
+  // When the owner deleted their Clerk account; null for an account in use. A deleted account
+  // keeps its address and can still be blocked, so it stays blocked if the person comes back.
+  deletedAt: z.int().nullable(),
   // Signed-in browsers: the active sessions of the account in Clerk. Null when Clerk did not
   // answer in time or failed, and for an account that is not linked to Clerk.
   sessions: z.int().nonnegative().nullable(),

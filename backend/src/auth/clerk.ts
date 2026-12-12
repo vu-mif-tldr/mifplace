@@ -82,7 +82,7 @@ export interface AuthOptions {
   // Public Clerk Publishable Key (pk_...) exposed to the SPA via GET /api/auth/config so a
   // single Docker image works with any Clerk instance, set at runtime in app.env.
   publishableKey?: string;
-  // CLERK_WEBHOOK_SIGNING_SECRET: with it POST /api/webhooks/clerk exists and empties the
+  // CLERK_WEBHOOK_SIGNING_SECRET: with it POST /api/webhooks/clerk exists and marks deleted the
   // account of a user deleted in Clerk (clerk-deleted.ts). Left out, that route does not exist.
   webhookSigningSecret?: string;
   // Clerk provider; defaults to the real @clerk/express provider.
@@ -261,7 +261,14 @@ export async function resolveSessionUser(
     return { ok: false, status: 403, code: 'banned', error: 'This account is blocked.' };
   }
 
-  if (!row || row.email === null || !isEligibleEmail(row.email, emailDomains)) {
+  // A deleted account (migration 015) goes through upsertClerkUser too, which makes it active
+  // again: the person signed in, so their Clerk account exists.
+  if (
+    !row ||
+    row.deleted_at !== null ||
+    row.email === null ||
+    !isEligibleEmail(row.email, emailDomains)
+  ) {
     const emails = (await clerk?.getVerifiedEmails(identity.userId)) ?? [];
     if (emails.length === 0) {
       return {

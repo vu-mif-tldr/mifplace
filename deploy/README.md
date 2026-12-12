@@ -92,8 +92,10 @@ Needs SSH access to the server with `sudo`.
 ## Clerk webhook
 
 When a person deletes their account in Clerk (or an administrator deletes it in the Clerk
-Dashboard), Clerk calls `POST https://vu.place/api/webhooks/clerk` and the app empties the local
-account: the address goes, the pixels stay without a name ([docs/api.md](../docs/api.md#clerk-webhook-post-apiwebhooksclerk)).
+Dashboard), Clerk calls `POST https://vu.place/api/webhooks/clerk` and the app marks the local account
+deleted and closes its live connections. The row keeps its address, its pixels and a block
+([docs/api.md](../docs/api.md#clerk-webhook-post-apiwebhooksclerk)). The first start of this
+version adds the column (migration 015), so copy the database first (see [Update](#update)).
 Without the webhook the app finds such accounts only at its next start.
 
 1. Clerk Dashboard → the production instance → Configure → **Webhooks** → Add Endpoint. Endpoint
@@ -107,15 +109,15 @@ Without the webhook the app finds such accounts only at its next start.
    sudo docker compose logs app | grep 'Clerk webhook'
    ```
 
-   The log must say `Clerk webhook: POST /api/webhooks/clerk (user.deleted)`, not `Clerk webhook:
-off`.
+   The log must say `Clerk webhook: POST /api/webhooks/clerk (user.deleted)`, not
+   `Clerk webhook: off`.
 
 3. **Check.** On the endpoint page → Testing, send the example `user.deleted`. Its Message
-   Attempts must show `200`, and the app log `Clerk webhook: user.deleted for a user without an
-account here, nothing to do` (the example user does not exist here). A `400` means a secret
-   that does not belong to this endpoint: the app logs `Refused 400 POST /api/webhooks/clerk:
-webhook signature`. Clerk retries a failed event for some days, so a fixed secret still gets
-   it.
+   Attempts must show `200`, and the app log the line
+   `Clerk webhook: user.deleted for a user without an account here (or marked already), nothing to do`
+   (the example user does not exist here). A `400` means a secret that does not belong to this
+   endpoint: the app logs `Refused 400 POST /api/webhooks/clerk: webhook signature`. Clerk
+   retries a failed event for some days, so a fixed secret still gets it.
 
 **Cloudflare must not challenge this path.** Clerk's sender (Svix) is a server: it cannot solve a
 challenge, it only sees a `403` and retries until it gives up. Checked on 2026-12-13: Bot Fight
@@ -132,7 +134,7 @@ reaches the app (`401` from the app, no `cf-mitigated` header). Keep it that way
   Cloudflare challenged or blocked.
 
 At every start the app also asks Clerk which of its linked users still exist (Backend API, 100
-per request) and empties the accounts of the deleted ones: `sudo docker compose logs app | grep
+per request) and marks the accounts of the deleted ones: `sudo docker compose logs app | grep
 'Clerk accounts'`. If Clerk cannot be asked, that line says so and the app starts anyway. If not a
 single user is found (the keys of another Clerk instance in `app.env`), nothing is changed.
 

@@ -18,6 +18,8 @@ export interface UserRow {
   verified_at: number | null;
   banned_at: number | null;
   ban_reason: string | null;
+  // Set when the owner deleted their Clerk account (migration 015); the row keeps its address
+  deleted_at: number | null;
 }
 
 // An account as an administrator sees it. Its sessions live in Clerk, the admin routes ask there.
@@ -253,7 +255,7 @@ export class MifDb {
   private readonly blockUserTx;
   private readonly unblockUserTx;
   private readonly logEndSessionsTx;
-  private readonly deleteAccountTx;
+  private readonly markAccountDeletedTx;
   private readonly selectAdminLog;
   private readonly selectLastPlacement;
   private readonly selectEventByRequest;
@@ -289,7 +291,8 @@ export class MifDb {
     this.selectUserByClerkId = db.prepare('SELECT * FROM users WHERE clerk_user_id = ?');
     this.selectUserById = db.prepare('SELECT * FROM users WHERE id = ?');
     this.selectClerkUsers = db.prepare(
-      'SELECT id, clerk_user_id FROM users WHERE clerk_user_id IS NOT NULL ORDER BY id'
+      `SELECT id, clerk_user_id FROM users
+         WHERE clerk_user_id IS NOT NULL AND deleted_at IS NULL ORDER BY id`
     );
     const insertClerkUser = db.prepare(
       `INSERT INTO users (clerk_user_id, email, created_at, verified_at)
@@ -298,13 +301,13 @@ export class MifDb {
     );
     const updateClerkUserEmail = db.prepare(
       `UPDATE users
-         SET email = ?, verified_at = COALESCE(verified_at, ?)
+         SET email = ?, verified_at = COALESCE(verified_at, ?), deleted_at = NULL
          WHERE id = ?
          RETURNING *`
     );
     const linkClerkUser = db.prepare(
       `UPDATE users
-         SET clerk_user_id = ?, verified_at = COALESCE(verified_at, ?)
+         SET clerk_user_id = ?, verified_at = COALESCE(verified_at, ?), deleted_at = NULL
          WHERE id = ?
          RETURNING *`
     );
@@ -313,7 +316,12 @@ export class MifDb {
         const normalized = email.trim().toLowerCase();
         const byClerk = this.selectUserByClerkId.get(clerkUserId) as UserRow | undefined;
         if (byClerk) {
-          if (byClerk.email !== normalized || byClerk.verified_at === null) {
+          // A deleted account that signs in again is no longer deleted
+          if (
+            byClerk.email !== normalized ||
+            byClerk.verified_at === null ||
+            byClerk.deleted_at !== null
+          ) {
             return updateClerkUserEmail.get(normalized, now, byClerk.id) as UserRow;
           }
           return byClerk;
@@ -348,7 +356,7 @@ export class MifDb {
          WHERE u.email IS NOT NULL AND (u.email LIKE @pattern ESCAPE '\\' OR u.id = @id)
          ORDER BY u.id = @id DESC, u.email LIMIT @limit`
     );
-    // Only accounts: a system user or a deleted account has no address
+    // Only accounts (a system user has no address); a deleted one too, with its deleted_at
     this.selectAccount = db.prepare(
       'SELECT u.* FROM users u WHERE u.id = @userId AND u.email IS NOT NULL'
     );
@@ -381,19 +389,16 @@ export class MifDb {
       }
     );
 
-    // The row stays, because the event log and the admin log refer to it, but nothing in it
-    // says whose it was: no address, no password.
-    const emptyUser = db.prepare(
-      `UPDATE users
-         SET clerk_user_id = NULL, email = NULL, password_hash = NULL, verified_at = NULL,
-             role = 'user', banned_at = NULL, ban_reason = NULL
-         WHERE id = ?`
+    // Only the mark: the address, the Clerk id, the role and a block stay, so the account can
+    // be found by an administrator and comes back as it was (block included) if the person
+    // signs up again with the same address. Only an account, and only once.
+    const markDeleted = db.prepare(
+      `UPDATE users SET deleted_at = ?
+         WHERE id = ? AND email IS NOT NULL AND deleted_at IS NULL`
     );
-    this.deleteAccountTx = db.transaction((userId: number): boolean => {
-      const user = this.selectUserById.get(userId) as UserRow | undefined;
-      if (!user || user.email === null) return false;
+    this.markAccountDeletedTx = db.transaction((userId: number, now: number): boolean => {
+      if (markDeleted.run(now, userId).changes === 0) return false;
       deleteTokensOf.run(userId);
-      emptyUser.run(userId);
       return true;
     });
     this.selectAdminLog = db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?');
@@ -825,8 +830,9 @@ export class MifDb {
     return this.selectClerkUsers.all() as Array<{ id: number; clerk_user_id: string }>;
   }
 
-  // Finds or creates the local user row for a Clerk user, linking by email if a legacy row
-  // already exists. Always marks verified_at so admin role syncing applies immediately.
+  // Finds or creates the local user row for a Clerk user, linking by email if a row already
+  // exists (from the password sign-in, or a deleted account signing up again, which is then no
+  // longer deleted). Always marks verified_at so admin role syncing applies immediately.
   upsertClerkUser(clerkUserId: string, email: string, now: number = Date.now()): UserRow {
     return this.upsertClerkUserTx(clerkUserId, email, now);
   }
@@ -847,7 +853,7 @@ export class MifDb {
     return this.selectAccounts.all({ pattern, id, limit }) as AdminUserRow[];
   }
 
-  // One account by the id of its user. Undefined for a system user and a deleted account.
+  // One account by the id of its user, deleted or not. Undefined for a system user.
   getAccount(userId: number): AdminUserRow | undefined {
     return this.selectAccount.get({ userId }) as AdminUserRow | undefined;
   }
@@ -873,11 +879,10 @@ export class MifDb {
     return this.logEndSessionsTx(adminId, userId, now);
   }
 
-  // Deletes an account at its owner's request (also when the owner deleted it in Clerk): the
-  // address, the password and the link to Clerk are gone, the pixels stay in the log without an
-  // owner anyone could name. False if there is no such account.
-  deleteAccount(userId: number): boolean {
-    return this.deleteAccountTx(userId);
+  // Marks an account deleted, after its owner deleted their Clerk account. Nothing in the row is
+  // erased (see migration 015). False if there is no such account or it is marked already.
+  markAccountDeleted(userId: number, now: number = Date.now()): boolean {
+    return this.markAccountDeletedTx(userId, now);
   }
 
   // The latest actions of administrators, newest first.

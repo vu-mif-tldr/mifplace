@@ -107,21 +107,25 @@ async function start(
     return { status: res.status, body: (await res.json()) as { success: boolean; error?: string } };
   }
 
-  // A user who signed in through Clerk: GET /api/auth/me makes the local row
-  async function signedIn(email: string, clerkUserId: string) {
+  // GET /api/auth/me as a user who signed in through Clerk: makes or finds the local row
+  async function me(email: string, clerkUserId: string) {
     const token = clerk.signIn(email, clerkUserId);
     const res = await fetch(`${base}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    assert.equal(res.status, 200);
+    return { status: res.status, body: (await res.json()) as { code?: string } };
+  }
+
+  async function signedIn(email: string, clerkUserId: string) {
+    assert.equal((await me(email, clerkUserId)).status, 200);
     return mif!.findUserByClerkId(clerkUserId)!;
   }
 
-  return { post, signedIn, ended, db: mif, base };
+  return { post, me, signedIn, ended, db: mif, base };
 }
 
 describe('POST /api/webhooks/clerk', () => {
-  it('empties the account of a user deleted in Clerk and closes its live connections', async () => {
+  it('marks the account of a user deleted in Clerk and closes its live connections', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { post, signedIn, ended, db } = await start();
     const jonas = await signedIn('jonas@mif.stud.vu.lt', 'user_jonas');
@@ -131,16 +135,41 @@ describe('POST /api/webhooks/clerk', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, { success: true });
 
-    assert.equal(db.findUserByClerkId('user_jonas'), undefined);
-    assert.equal(db.findUserByEmail('jonas@mif.stud.vu.lt'), undefined);
-    assert.equal(db.getAccount(jonas.id), undefined);
+    // Nothing erased: the same row, address and Clerk id, now with the mark
+    const row = db.findUserByClerkId('user_jonas')!;
+    assert.equal(row.id, jonas.id);
+    assert.equal(row.email, 'jonas@mif.stud.vu.lt');
+    assert.equal(typeof row.deleted_at, 'number');
+    assert.equal(db.listClerkUsers().length, 1);
     // Somebody else is not touched
-    assert.equal(db.findUserByClerkId('user_ona')?.id, ona.id);
+    assert.equal(db.findUserByClerkId('user_ona')?.deleted_at, null);
+    assert.equal(ona.deleted_at, null);
     assert.deepEqual(ended, [{ userId: jonas.id }]);
     // The log names the local id, never the address or the Clerk id
     assert.deepEqual(webhookLines(log), [
-      `Clerk webhook: user ${jonas.id} was deleted in Clerk, the account is emptied`,
+      `Clerk webhook: user ${jonas.id} was deleted in Clerk, the account is marked deleted`,
     ]);
+  });
+
+  it('brings a deleted account back, block included, when the person signs up again', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { post, me, signedIn, db } = await start();
+    const jonas = await signedIn('jonas@mif.stud.vu.lt', 'user_jonas');
+    const ona = await signedIn('ona@mif.stud.vu.lt', 'user_ona');
+    db.blockUser(ona.id, jonas.id, 'spam');
+    await post(userDeleted('user_jonas'));
+    await post(userDeleted('user_ona'));
+
+    // A new Clerk account with Ona's address: her old row again, active, with its pixels
+    assert.equal((await me('ona@mif.stud.vu.lt', 'user_ona_2')).status, 200);
+    const back = db.findUserByClerkId('user_ona_2')!;
+    assert.equal(back.id, ona.id);
+    assert.equal(back.deleted_at, null);
+    // Jonas was blocked: deleting the Clerk account and signing up again does not lift it
+    const blocked = await me('jonas@mif.stud.vu.lt', 'user_jonas_2');
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.body.code, 'banned');
+    assert.equal(db.findUserByClerkId('user_jonas_2')?.id, jonas.id);
   });
 
   it('refuses a request whose signature does not match, and changes nothing', async () => {
@@ -182,7 +211,7 @@ describe('POST /api/webhooks/clerk', () => {
     const { post, signedIn, ended, db } = await start();
     const jonas = await signedIn('jonas@mif.stud.vu.lt', 'user_jonas');
 
-    // Never signed in here: nothing to empty, but no error that Clerk would retry
+    // Never signed in here: nothing to mark, but no error that Clerk would retry
     assert.deepEqual(await post(userDeleted('user_unknown')), {
       status: 200,
       body: { success: true },
@@ -193,8 +222,11 @@ describe('POST /api/webhooks/clerk', () => {
     const body = userDeleted('user_jonas');
     const headers = svixHeaders(body);
     assert.equal((await post(body, headers)).status, 200);
+    const markedAt = db.findUserByClerkId('user_jonas')!.deleted_at;
+    assert.equal(typeof markedAt, 'number');
     assert.equal((await post(body, headers)).status, 200);
-    assert.equal(db.findUserByClerkId('user_jonas'), undefined);
+    // The second one changes nothing, not even the time of the mark
+    assert.equal(db.findUserByClerkId('user_jonas')!.deleted_at, markedAt);
     // The live connections were closed once, by the first one
     assert.deepEqual(ended, [{ userId: jonas.id }]);
     assert.equal(webhookLines(log).length, 3);
@@ -287,13 +319,13 @@ describe('forgetUsersDeletedInClerk (the check at start)', () => {
     return { db: mif, ids, rows };
   }
 
-  it('empties the accounts Clerk no longer has, asking in batches', async () => {
+  it('marks the accounts Clerk no longer has, asking in batches', async () => {
     const { db, ids, rows } = setup(5);
     const { directory, batches, lookups } = fakeDirectory(['user_1', 'user_3', 'user_5']);
     const ended: SessionsEnded[] = [];
     const lines: string[] = [];
 
-    const emptied = await forgetUsersDeletedInClerk({
+    const marked = await forgetUsersDeletedInClerk({
       store: db,
       clerk: directory,
       onSessionsEnded: (which) => ended.push(which),
@@ -301,16 +333,17 @@ describe('forgetUsersDeletedInClerk (the check at start)', () => {
       log: (line) => lines.push(line),
     });
 
-    assert.deepEqual(emptied, [rows[1].id, rows[3].id]);
+    assert.deepEqual(marked, [rows[1].id, rows[3].id]);
     assert.deepEqual(batches, [ids.slice(0, 2), ids.slice(2, 4), ids.slice(4)]);
     // Only the ones missing from the list are asked about one by one
     assert.deepEqual(lookups, ['user_2', 'user_4']);
-    assert.equal(db.findUserByClerkId('user_2'), undefined);
-    assert.equal(db.findUserByEmail('student4@vu.lt'), undefined);
+    assert.equal(typeof db.findUserByClerkId('user_2')?.deleted_at, 'number');
+    assert.equal(typeof db.findUserByEmail('student4@vu.lt')?.deleted_at, 'number');
+    assert.equal(db.findUserByClerkId('user_1')?.deleted_at, null);
     assert.equal(db.listClerkUsers().length, 3);
     assert.deepEqual(ended, [{ userId: rows[1].id }, { userId: rows[3].id }]);
     assert.deepEqual(lines, [
-      `Clerk accounts: 5 checked, 2 deleted in Clerk and emptied here (users ${rows[1].id}, ${rows[3].id})`,
+      `Clerk accounts: 5 checked, 2 deleted in Clerk and marked deleted here (users ${rows[1].id}, ${rows[3].id})`,
     ]);
 
     // The next start finds nothing more to do
@@ -360,7 +393,7 @@ describe('forgetUsersDeletedInClerk (the check at start)', () => {
     ]);
   });
 
-  it('stops when one lookup fails, before emptying anything', async () => {
+  it('stops when one lookup fails, before marking anything', async () => {
     const { db } = setup(3);
     const { directory } = fakeDirectory(['user_1']);
     directory.userExists = async (id) => {
@@ -372,31 +405,31 @@ describe('forgetUsersDeletedInClerk (the check at start)', () => {
       await forgetUsersDeletedInClerk({ store: db, clerk: directory, log: (l) => lines.push(l) }),
       undefined
     );
-    // user_2 was found deleted before the failure, but is not emptied on half an answer
+    // user_2 was found deleted before the failure, but is not marked on half an answer
     assert.equal(db.listClerkUsers().length, 3);
     assert.equal(lines.length, 1);
   });
 
-  it('does not throw when the database fails while emptying', async () => {
+  it('does not throw when the database fails while marking', async () => {
     const { db, rows } = setup(3);
     const { directory } = fakeDirectory(['user_1']);
     const store = {
       findUserByClerkId: (id: string) => db.findUserByClerkId(id),
       listClerkUsers: () => db.listClerkUsers(),
-      deleteAccount: (userId: number) => {
+      markAccountDeleted: (userId: number) => {
         if (userId === rows[2].id) throw new Error('The database connection is not open');
-        return db.deleteAccount(userId);
+        return db.markAccountDeleted(userId);
       },
     };
     const lines: string[] = [];
-    const emptied = await forgetUsersDeletedInClerk({
+    const marked = await forgetUsersDeletedInClerk({
       store,
       clerk: directory,
       log: (l) => lines.push(l),
     });
-    assert.deepEqual(emptied, [rows[1].id]);
+    assert.deepEqual(marked, [rows[1].id]);
     assert.deepEqual(lines, [
-      'Clerk accounts: stopped after emptying 1 (The database connection is not open)',
+      'Clerk accounts: stopped after marking 1 (The database connection is not open)',
     ]);
   });
 

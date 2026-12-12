@@ -7,8 +7,8 @@ import { clientOf, rejections, requestPath } from '../rejections.js';
 import { WEBHOOK_BODY_LIMIT } from '../request-limits.js';
 import type { SessionsEnded } from './clerk.js';
 
-// A person who deletes their account in Clerk must not stay in our database with their address.
-// The news reaches the server two ways, and both empty the local account with the same code:
+// A person who deletes their account in Clerk must not stay an active account here. The news
+// reaches the server two ways, and both mark the local account deleted with the same code:
 //
 // - POST /api/webhooks/clerk: Clerk calls it when a user is deleted (event user.deleted),
 //   signed with the secret of the endpoint in the Clerk Dashboard.
@@ -16,14 +16,15 @@ import type { SessionsEnded } from './clerk.js';
 //   deletions whose webhook never arrived: the server was down, the endpoint was not set up yet,
 //   Clerk gave up retrying.
 //
-// The row itself stays, because the event log refers to it (MifDb.deleteAccount): the pixels
-// keep a user id, but nothing in the row says whose it was.
+// Nothing is erased (MifDb.markAccountDeleted, migration 015): the row keeps its address, its
+// Clerk id, its role and a block, and gets deleted_at. The pixels keep their author. Signing up
+// again in Clerk with the same address brings the person back to this account, block included.
 
 // What this needs from the database (MifDb implements it).
 export interface ClerkDeletionStore {
   findUserByClerkId(clerkUserId: string): UserRow | undefined;
   listClerkUsers(): Array<{ id: number; clerk_user_id: string }>;
-  deleteAccount(userId: number): boolean;
+  markAccountDeleted(userId: number, now?: number): boolean;
 }
 
 // What the check at start needs from Clerk (createClerkProvider implements it, tests fake it).
@@ -38,16 +39,17 @@ export interface ClerkUserDirectory {
 // How many users one list request asks for: the Backend API takes up to 100 ids per filter.
 export const CLERK_LOOKUP_BATCH = 100;
 
-// Empties the local account of a user deleted in Clerk and closes its live connections, like a
+// Marks the local account of a user deleted in Clerk and closes its live connections, like a
 // block does. Returns the local user id, or undefined when no account here is linked to that
-// Clerk user (never signed in here, or emptied already: a repeated event changes nothing).
-export function forgetClerkUser(
+// Clerk user or it is marked already (a repeated event changes nothing).
+export function markClerkUserDeleted(
   store: ClerkDeletionStore,
   clerkUserId: string,
-  onSessionsEnded?: (ended: SessionsEnded) => void
+  onSessionsEnded?: (ended: SessionsEnded) => void,
+  now: number = Date.now()
 ): number | undefined {
   const row = store.findUserByClerkId(clerkUserId);
-  if (!row || !store.deleteAccount(row.id)) return undefined;
+  if (!row || !store.markAccountDeleted(row.id, now)) return undefined;
   onSessionsEnded?.({ userId: row.id });
   return row.id;
 }
@@ -57,13 +59,14 @@ export interface ClerkWebhookOptions {
   signingSecret: string;
   store: ClerkDeletionStore;
   onSessionsEnded?: (ended: SessionsEnded) => void;
+  now?: () => number;
 }
 
 // POST /api/webhooks/clerk. app.ts mounts it before the Clerk middleware and the session check:
 // Clerk's servers have no session, the signature is what proves the request is Clerk's.
 // The handlers in order, for app.post().
 export function clerkWebhookHandlers(
-  { signingSecret, store, onSessionsEnded }: ClerkWebhookOptions,
+  { signingSecret, store, onSessionsEnded, now = Date.now }: ClerkWebhookOptions,
   limits: Pick<RateLimits, 'webhookPerMinute'>
 ): RequestHandler[] {
   return [
@@ -92,12 +95,12 @@ export function clerkWebhookHandlers(
         return res.status(400).json({ success: false, error: 'user.deleted without a user id' });
       }
       // A database error throws: the 500 makes Clerk send the event again later
-      const userId = forgetClerkUser(store, clerkUserId, onSessionsEnded);
+      const userId = markClerkUserDeleted(store, clerkUserId, onSessionsEnded, now());
       // The local id only, never the address (it is gone anyway) or the Clerk id
       console.log(
         userId === undefined
-          ? 'Clerk webhook: user.deleted for a user without an account here, nothing to do'
-          : `Clerk webhook: user ${userId} was deleted in Clerk, the account is emptied`
+          ? 'Clerk webhook: user.deleted for a user without an account here (or marked already), nothing to do'
+          : `Clerk webhook: user ${userId} was deleted in Clerk, the account is marked deleted`
       );
       return res.json({ success: true });
     },
@@ -129,9 +132,10 @@ export interface ClerkCheckOptions {
   log?: (line: string) => void;
 }
 
-// The check at start: every local account linked to a Clerk user Clerk no longer has is emptied.
+// The check at start: every local account linked to a Clerk user Clerk no longer has is marked
+// deleted (accounts marked already are not asked about again).
 // Never throws: if Clerk cannot be asked, one line goes to the log, nothing changes, and the
-// next start tries again. Returns the emptied user ids, undefined when the check did not run.
+// next start tries again. Returns the marked user ids, undefined when the check did not run.
 export async function forgetUsersDeletedInClerk({
   store,
   clerk,
@@ -166,8 +170,8 @@ export async function forgetUsersDeletedInClerk({
   }
 
   // Not a single one found: far more likely the keys of another Clerk instance (development
-  // keys with the production database) than everybody deleting their account. Emptying is
-  // final, so nothing is touched.
+  // keys with the production database) than everybody deleting their account. Marking every
+  // account deleted would be wrong for all of them, so nothing is touched.
   if (gone.length === linked.length) {
     log(
       `Clerk accounts: none of the ${linked.length} stored here exist in Clerk, nothing changed. ` +
@@ -176,21 +180,21 @@ export async function forgetUsersDeletedInClerk({
     return undefined;
   }
 
-  const emptied: number[] = [];
+  const marked: number[] = [];
   try {
     for (const user of gone) {
-      const id = forgetClerkUser(store, user.clerk_user_id, onSessionsEnded);
-      if (id !== undefined) emptied.push(id);
+      const id = markClerkUserDeleted(store, user.clerk_user_id, onSessionsEnded);
+      if (id !== undefined) marked.push(id);
     }
   } catch (error) {
     // The database failed, or was closed by a shutdown meanwhile; the rest waits for the next start
-    log(`Clerk accounts: stopped after emptying ${emptied.length} (${describeError(error)})`);
-    return emptied;
+    log(`Clerk accounts: stopped after marking ${marked.length} (${describeError(error)})`);
+    return marked;
   }
   log(
-    emptied.length === 0
+    marked.length === 0
       ? `Clerk accounts: ${linked.length} checked, none deleted in Clerk`
-      : `Clerk accounts: ${linked.length} checked, ${emptied.length} deleted in Clerk and emptied here (users ${emptied.join(', ')})`
+      : `Clerk accounts: ${linked.length} checked, ${marked.length} deleted in Clerk and marked deleted here (users ${marked.join(', ')})`
   );
-  return emptied;
+  return marked;
 }

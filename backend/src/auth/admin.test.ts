@@ -31,6 +31,7 @@ type Account = {
   role: string;
   bannedAt: number | null;
   banReason: string | null;
+  deletedAt: number | null;
   sessions: number | null;
 };
 type Json = {
@@ -169,6 +170,29 @@ describe('admin routes', () => {
     );
     assert.equal((await call('GET', '/api/admin/users', { token: admin })).status, 400);
     assert.equal((await call('GET', '/api/admin/users?query=', { token: admin })).status, 400);
+  });
+
+  it('shows an account deleted in Clerk with deletedAt, and can still block it', async () => {
+    const { call, signUp, idOf, db } = await start();
+    const admin = await signUp(ADMIN);
+    await signUp(USER);
+    db.markAccountDeleted(idOf(USER), 123);
+
+    const found = await call('GET', '/api/admin/users?query=jonas', { token: admin });
+    assert.deepEqual(
+      found.body.users?.map((u) => [u.email, u.deletedAt]),
+      [[USER, 123]]
+    );
+    // Blocked while deleted: if the person signs up again with this address, it holds
+    const blocked = await call('POST', `/api/admin/users/${idOf(USER)}/block`, {
+      token: admin,
+      body: { reason: 'spam' },
+    });
+    assert.equal(blocked.status, 200);
+    assert.equal(blocked.body.user?.deletedAt, 123);
+    assert.equal(typeof blocked.body.user?.bannedAt, 'number');
+    const admins = await call('GET', '/api/admin/users?query=admin', { token: admin });
+    assert.equal(admins.body.users?.[0].deletedAt, null);
   });
 
   it('blocks an account: revokes its sessions, denies access, and unblocking brings it back', async () => {
