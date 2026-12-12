@@ -357,8 +357,13 @@ describe('an account not linked to Clerk', () => {
   async function withLegacyAccount() {
     const started = await start();
     const admin = await started.signUp(ADMIN);
-    const legacy = started.db.ensureVerifiedUser('old@vu.lt', 'hash', 1000);
-    assert.equal(legacy.clerk_user_id, null);
+    const legacy = started.raw
+      .prepare(
+        `INSERT INTO users (email, password_hash, created_at, verified_at)
+           VALUES ('old@vu.lt', 'hash', 1000, 1000) RETURNING id`
+      )
+      .get() as { id: number };
+    assert.equal(started.db.findUserByEmail('old@vu.lt')?.clerk_user_id, null);
     return { ...started, admin, id: legacy.id };
   }
 
