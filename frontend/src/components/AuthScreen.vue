@@ -9,6 +9,7 @@ import {
 } from '@mifplace/shared';
 import { authError, authTexts as t } from '../texts';
 import BrandMark from './BrandMark.vue';
+import PixelField from './PixelField.vue';
 
 // What a visitor sees instead of the canvas:
 // 1. Signed out: Clerk Sign In (modal flow) and Join the waitlist: sign-ups are in Clerk's
@@ -144,12 +145,11 @@ function resetEmailStep() {
 
 <template>
   <div class="auth">
-    <div class="column">
+    <PixelField />
+    <main class="card" :class="{ busy }">
       <header class="intro">
-        <span class="ring" :class="{ busy }">
-          <BrandMark :size="36" :name="false" />
-        </span>
-        <h1>VU/place</h1>
+        <BrandMark class="mark" :size="64" :name="false" />
+        <h1>VU<span class="slash">/</span>place<span class="cursor" aria-hidden="true"></span></h1>
         <p class="about">{{ t.about }}</p>
       </header>
 
@@ -233,36 +233,80 @@ function resetEmailStep() {
           <button type="button" class="secondary" @click="clerk?.openWaitlist()">
             {{ t.joinWaitlist }}
           </button>
+          <p class="audience">{{ t.audience }}</p>
         </div>
       </Show>
-    </div>
+    </main>
   </div>
 </template>
 
 <style scoped>
 /* The same bordo as the canvas page, lit from below in the neutral light: nobody holds a
-   colour yet. The canvas itself is not shown before sign-in. */
+   colour yet. Behind the card pixels come and go (PixelField); the real canvas is not shown
+   before sign-in. */
 .auth {
+  position: relative;
   min-height: 100dvh;
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  padding: 40px 24px;
+  padding: 40px 16px;
+  overflow: hidden;
   background:
     radial-gradient(
       70% 55% at 50% 100%,
-      color-mix(in srgb, var(--glow) 30%, transparent),
+      color-mix(in srgb, var(--glow) 26%, transparent),
       transparent
     ),
     var(--stage);
 }
 
-.column {
+.card {
+  position: relative;
   width: 100%;
-  max-width: 360px;
+  max-width: 400px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  gap: 32px;
+  padding: 36px 32px 32px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--stage-deep) 82%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 8%) inset,
+    0 30px 80px -20px rgb(0 0 0 / 55%);
+  animation: rise 0.5s ease-out both;
+}
+
+/* Waiting for Clerk: a light runs along the top edge of the card */
+.card.busy::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 28px;
+  right: 28px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--glow), transparent) 0 0 / 40% 100% no-repeat;
+  animation: run 1.1s linear infinite;
+}
+
+@keyframes run {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 .intro {
@@ -271,42 +315,52 @@ function resetEmailStep() {
   align-items: flex-start;
 }
 
-.ring {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 96px;
-  margin-bottom: 24px;
-}
-
-.ring::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--glow);
-  mask: radial-gradient(circle closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-}
-
-.ring.busy::before {
-  background: conic-gradient(var(--glow) 0 28%, rgb(255 255 255 / 16%) 0);
-  animation: turn 1.1s linear infinite;
-}
-
-@keyframes turn {
-  to {
-    transform: rotate(360deg);
-  }
+.mark {
+  margin-bottom: 28px;
 }
 
 h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 44px;
+  font-size: 52px;
   line-height: 1;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
+}
+
+.slash {
+  color: var(--glow);
+}
+
+/* A pixel after the name, changing colour like the ones behind the card */
+.cursor {
+  display: inline-block;
+  width: 0.26em;
+  height: 0.26em;
+  margin-left: 0.08em;
+  background: #ffc90e;
+  animation: hue 6s steps(1) infinite;
+}
+
+@keyframes hue {
+  0% {
+    background: #ffc90e;
+  }
+  17% {
+    background: #00a2e8;
+  }
+  33% {
+    background: #22b14c;
+  }
+  50% {
+    background: #ed1c24;
+  }
+  67% {
+    background: #a349a4;
+  }
+  83% {
+    background: #ffffff;
+  }
 }
 
 h2 {
@@ -334,7 +388,15 @@ h2 {
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+}
+
+.audience {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  color: rgb(255 255 255 / 62%);
 }
 
 .field {
@@ -351,19 +413,27 @@ h2 {
 
 .field input {
   width: 100%;
-  height: 46px;
+  height: 48px;
   box-sizing: border-box;
   padding: 0 14px;
   border: 1px solid rgb(255 255 255 / 22%);
-  border-radius: 12px;
-  background: rgb(0 0 0 / 24%);
+  border-radius: 14px;
+  background: rgb(0 0 0 / 22%);
   color: var(--text);
   font-size: 15px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.field input::placeholder {
+  color: rgb(255 255 255 / 40%);
 }
 
 .field input:focus {
   outline: none;
   border-color: #ffffff;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 12%);
 }
 
 .message.error {
@@ -379,20 +449,37 @@ h2 {
   padding-top: 4px;
 }
 
-.submit {
+.submit,
+.secondary {
   width: 100%;
   height: 52px;
-  border: 0;
   border-radius: 26px;
-  background: #ffffff;
-  color: var(--ink);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    transform 0.12s,
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.submit {
+  border: 0;
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 8px 24px -10px rgb(0 0 0 / 60%);
 }
 
 .submit:hover:not(:disabled) {
-  opacity: 0.92;
+  box-shadow:
+    0 8px 24px -10px rgb(0 0 0 / 60%),
+    0 0 0 4px rgb(255 255 255 / 18%);
+}
+
+.submit:active:not(:disabled),
+.secondary:active {
+  transform: scale(0.985);
 }
 
 .submit:disabled {
@@ -401,19 +488,13 @@ h2 {
 }
 
 .secondary {
-  width: 100%;
-  height: 52px;
-  border: 1px solid rgb(255 255 255 / 28%);
-  border-radius: 26px;
-  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 26%);
+  background: rgb(255 255 255 / 6%);
   color: var(--text);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .secondary:hover {
-  background: rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 12%);
   border-color: rgb(255 255 255 / 45%);
 }
 
@@ -438,5 +519,31 @@ h2 {
 
 .link:hover:not(:disabled) {
   text-decoration-color: #ffffff;
+}
+
+/* BrandMark shrinks its logo on narrow screens; here the words of the logo must still read */
+@media (max-width: 720px) {
+  .card .mark :deep(.logo) {
+    height: 52px;
+  }
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 28px 22px 24px;
+    border-radius: 24px;
+  }
+
+  h1 {
+    font-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .cursor,
+  .card.busy::before {
+    animation: none;
+  }
 }
 </style>
