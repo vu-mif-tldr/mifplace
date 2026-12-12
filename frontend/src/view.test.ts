@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   cellAt,
   cellCenter,
@@ -180,6 +181,12 @@ describe('labelSide', () => {
     expect(labelSide(88, 100, 25, 70, 176, 176)).toBe('above');
     expect(labelSide(88, 25 + LABEL_HEIGHT, 25, 70, 176, 176)).toBe('above');
     expect(labelSide(88, 25 + LABEL_HEIGHT - 1, 25, 70, 176, 176)).toBe('below');
+  });
+
+  it('knows where SelectionRing.vue puts a label beside the ring', () => {
+    const css = readFileSync(new URL('./components/SelectionRing.vue', import.meta.url), 'utf8');
+    expect(/\.label \{\s*top: -(\d+)px;/.exec(css)?.[1]).toBe(String(LABEL_RISE));
+    expect(LABEL_RISE).toBe(14);
   });
 
   it('goes below or above at the top or bottom edge of a zoomed-in view', () => {
