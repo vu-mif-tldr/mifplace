@@ -1,4 +1,4 @@
-import { authError, authTexts, colorName, texts } from './texts';
+import { authError, colorName, texts } from './texts';
 
 describe('colorName', () => {
   it('names the colours of the default palette, whatever the case', () => {
@@ -35,29 +35,10 @@ describe('texts', () => {
   });
 });
 
-describe('authTexts', () => {
-  it('puts the address into the messages about emails', () => {
-    expect(authTexts.registeredLead('ona@vu.lt')).toContain('ona@vu.lt');
-    expect(authTexts.forgotSentLead('ona@vu.lt')).toContain('ona@vu.lt');
-  });
-});
-
 describe('authError', () => {
-  it('has its own words for the failures a visitor can do something about', () => {
+  it('has its own words for a blocked account, general ones for anything else', () => {
     const general = authError('internal');
-    for (const code of [
-      'invalid_credentials',
-      'email_not_verified',
-      'banned',
-      'too_many_attempts',
-      'rate_limited',
-      'email_not_allowed',
-      'mail_unavailable',
-      'busy',
-      'network',
-    ]) {
-      expect(authError(code), code).not.toBe(general);
-    }
+    expect(authError('banned')).not.toBe(general);
     expect(authError('something new')).toBe(general);
   });
 });

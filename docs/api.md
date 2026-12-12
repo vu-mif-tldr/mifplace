@@ -6,21 +6,18 @@
 
 **Rate limits.** Every endpoint counts requests per client IP on its own; above the limit the answer is `429` with the usual body `{"success":false,"error":"..."}`, without a `code` (the [cooldown](#cooldown) `429` of `POST /api/pixels` has one). The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../.env.example)):
 
-| Endpoint                          | Setting                             | Default  |
-| --------------------------------- | ----------------------------------- | -------- |
-| `GET /api/palette`                | `RATE_LIMIT_PALETTE_PER_MINUTE`     | 120/min  |
-| `GET /api/canvas/size`            | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE` | 120/min  |
-| `GET /api/canvas`                 | `RATE_LIMIT_CANVAS_PER_MINUTE`      | 20/min   |
-| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`      | 300/min  |
-| `GET /api/cooldown`               | `RATE_LIMIT_COOLDOWN_PER_MINUTE`    | 120/min  |
-| `POST /api/auth/register`         | `RATE_LIMIT_AUTH_REGISTER_PER_HOUR` | 100/hour |
-| `POST /api/auth/login`            | `RATE_LIMIT_AUTH_LOGIN_PER_MINUTE`  | 60/min   |
-| `POST /api/auth/password/*`       | `RATE_LIMIT_AUTH_PASSWORD_PER_HOUR` | 30/hour  |
-| Other `/api/auth/*`               | `RATE_LIMIT_AUTH_PER_MINUTE`        | 120/min  |
-| `/api/admin/*` (all together)     | `RATE_LIMIT_ADMIN_PER_MINUTE`       | 120/min  |
-| Every `/api` route with a session | `RATE_LIMIT_SESSION_PER_MINUTE`     | 600/min  |
-| `POST /api/webhooks/clerk`        | `RATE_LIMIT_WEBHOOK_PER_MINUTE`     | 60/min   |
-| The page, its files, the 404 page | `RATE_LIMIT_OTHER_PER_MINUTE`       | 120/min  |
+| Endpoint                                                        | Setting                             | Default |
+| --------------------------------------------------------------- | ----------------------------------- | ------- |
+| `GET /api/palette`                                              | `RATE_LIMIT_PALETTE_PER_MINUTE`     | 120/min |
+| `GET /api/canvas/size`                                          | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE` | 120/min |
+| `GET /api/canvas`                                               | `RATE_LIMIT_CANVAS_PER_MINUTE`      | 20/min  |
+| `POST /api/pixels`                                              | `RATE_LIMIT_PIXELS_PER_MINUTE`      | 300/min |
+| `GET /api/cooldown`                                             | `RATE_LIMIT_COOLDOWN_PER_MINUTE`    | 120/min |
+| `GET /api/auth/me`, `GET /api/auth/config` (each its own count) | `RATE_LIMIT_AUTH_PER_MINUTE`        | 120/min |
+| `/api/admin/*` (all together)                                   | `RATE_LIMIT_ADMIN_PER_MINUTE`       | 120/min |
+| Every `/api` route with a session                               | `RATE_LIMIT_SESSION_PER_MINUTE`     | 600/min |
+| `POST /api/webhooks/clerk`                                      | `RATE_LIMIT_WEBHOOK_PER_MINUTE`     | 60/min  |
+| The page, its files, the 404 page                               | `RATE_LIMIT_OTHER_PER_MINUTE`       | 120/min |
 
 The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
 
@@ -33,20 +30,21 @@ The routes that need a session (see "Sessions" below) also count together, befor
 
 These only stop a script that floods the API. They are not the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
 
-**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/auth/*` and `/api/admin/*`, 64 KiB for `POST /api/webhooks/clerk`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
+**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/admin/*`, 64 KiB for `POST /api/webhooks/clerk`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
 
-**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, `webhook signature`, or `wrong passwords`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
+**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `webhook signature`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
 
-**Sessions.** Every `/api` route needs a session, the cookie a visitor gets by signing in ([Accounts](#accounts-apiauth)). The exceptions are `/api/auth/*` and [`POST /api/webhooks/clerk`](#clerk-webhook-post-apiwebhooksclerk), which Clerk signs instead; `GET /health` is public too. A route added later is closed without saying so.
+**Sessions.** Every `/api` route needs a Clerk session of a person who may use the canvas ([Accounts](#accounts-apiauth)): Clerk's token as `Authorization: Bearer <token>`, which the page sends, or Clerk's `__session` cookie, which the browser sends by itself. The exceptions are `GET /api/auth/me`, `GET /api/auth/config` and [`POST /api/webhooks/clerk`](#clerk-webhook-post-apiwebhooksclerk), which Clerk signs instead; `GET /health` is public too. A route added later is closed without saying so.
 
-| Status | Body                                                                         | Case                                                          |
-| ------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `401`  | `{"success":false,"code":"unauthenticated","error":"Not signed in."}`        | No session: none was sent, it expired, or the user is blocked |
-| `403`  | `{"success":false,"code":"forbidden_origin","error":"This request must..."}` | A request other than `GET` from a page of another site        |
+| Status | Body                                                                         | Case                                                                                                       |
+| ------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `401`  | `{"success":false,"code":"unauthenticated","error":"Not signed in."}`        | No Clerk session: none was sent, or it expired or was revoked                                              |
+| `403`  | `{"success":false,"code":"banned","error":"This account is blocked."}`       | Signed in, but refused: also `email_not_verified`, `email_not_allowed` (see [Accounts](#accounts-apiauth)) |
+| `403`  | `{"success":false,"code":"forbidden_origin","error":"This request must..."}` | A request other than `GET` from a page of another site                                                     |
 
-The `401` is answered before the per-IP limit of the route is counted. The page shows the sign-in screens when it gets one. `POST /api/pixels` stores the pixel with the user of the session (FR-19).
+The `401` is answered before the per-IP limit of the route is counted. The page shows the sign-in screens when it gets one, and the screen of the refusal for a `403` from `GET /api/auth/me`. `POST /api/pixels` stores the pixel with the user of the session (FR-19).
 
-**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/auth/*`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/auth/*` and `/api/admin/*` add the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
+**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/admin/*` adds the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
 
 | Status | `error`                  | Case                                                 |
 | ------ | ------------------------ | ---------------------------------------------------- |
@@ -168,7 +166,7 @@ The body is checked with the request schema from `@mifplace/shared` (`PlacePixel
 
 When the answer to `POST /api/pixels` is lost (the network dropped, a `5xx`, the server restarted), the client cannot know whether the pixel was placed. It sends the request again, with the same `requestId` (MP-71, NFR-4):
 
-- **`requestId`:** a string the client makes for one placement, 16 to 64 letters, digits, `-` or `_` (`RequestIdSchema` in `@mifplace/shared`); the page sends `crypto.randomUUID()`. It goes in the body, not in a header such as `Idempotency-Key`: the request schema checks it with the other fields, and a client cannot send the id without the body it belongs to. Optional: without it every request is a new pixel, as for older pages, `dev:pixel-rain` and `curl`. A wrong format is a `400` like any other field.
+- **`requestId`:** a string the client makes for one placement, 16 to 64 letters, digits, `-` or `_` (`RequestIdSchema` in `@mifplace/shared`); the page sends `crypto.randomUUID()`. It goes in the body, not in a header such as `Idempotency-Key`: the request schema checks it with the other fields, and a client cannot send the id without the body it belongs to. Optional: without it every request is a new pixel, as for older pages and `curl`. A wrong format is a `400` like any other field.
 - **A repeat** (the user already has a pixel with this `requestId`, same `pos` and `colorIndex`): `201` with the `eventId` of the first pixel and the [cooldown](#cooldown) state of now, measured from that pixel. Nothing is stored, the cooldown is not checked (the repeat is the pixel that started it) and nothing goes out on the [WebSocket](#2-websocket--apiws) again. This holds after a restart of the server and with no time limit: the id is kept with the event in the log (`events.request_id`, migration 010), and a unique index on `(user_id, request_id)` lets the database refuse a second pixel with the same id. The ids of different users do not meet.
 - **The same `requestId` with another `pos` or `colorIndex`:** `422` with `code` `request_id_reused`, nothing is stored. A new pixel needs a new id.
 - **The page** (`placePixel` in `frontend/src/api.ts`) retries when no answer comes or the answer is a `5xx`: twice, after 0.5 s and 1.5 s, always with the same `requestId`. It never retries a `4xx`: a `400`, a `401`, a `423` or a `429` will not change by asking again.
@@ -212,65 +210,47 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 
 ### Accounts: `/api/auth/*`
 
-People register with an email address and a password; a session cookie keeps the browser signed in. Every other `/api` route and the WebSocket need that session (see "Sessions" above).
+The accounts are Clerk's: signing up (Clerk's waitlist in production), signing in, passwords and email codes, sessions and every email. The server has no routes for them. It keeps one row per person in its own database (`users`) for the pixels, the role and the block, and answers two routes:
 
-| Route                            | Body                                   | Success                      |
-| -------------------------------- | -------------------------------------- | ---------------------------- |
-| `POST /api/auth/register`        | `{ "email", "password" }`              | `202`, an email is sent      |
-| `POST /api/auth/verify`          | `{ "token" }`                          | `200`, the address counts    |
-| `POST /api/auth/login`           | `{ "email", "password" }`              | `200` with `user`, cookie    |
-| `POST /api/auth/logout`          | none                                   | `200`, cookie deleted        |
-| `GET /api/auth/me`               | none                                   | `200` with `user`            |
-| `POST /api/auth/password/forgot` | `{ "email" }`                          | `202`, an email is sent      |
-| `POST /api/auth/password/reset`  | `{ "token", "password" }`              | `200`, all sessions closed   |
-| `POST /api/auth/password/change` | `{ "currentPassword", "newPassword" }` | `200`, other sessions closed |
-| `DELETE /api/auth/account`       | `{ "password" }`                       | `200`, the account is gone   |
-
-Success bodies are `{"success":true}`; `login` and `me` add the user:
+| Route                  | Success                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `GET /api/auth/me`     | `200` with `user`: who is signed in, and may use the canvas                       |
+| `GET /api/auth/config` | `200` with `publishableKey`: Clerk's publishable key, for a page built without it |
 
 ```json
 { "success": true, "user": { "email": "jonas@mif.stud.vu.lt", "role": "user" } }
 ```
 
-`role` is `user` or `admin`. The schemas are in `@mifplace/shared` (`auth.ts`).
+`role` is `user` or `admin`. The schemas are in `@mifplace/shared` (`auth.ts`). Both routes answer with `Cache-Control: no-store`.
 
 **Rules**
 
-- **Address:** trimmed and lower-cased. Only the domains of `ALLOWED_EMAIL_DOMAINS` and their subdomains may register (`vu.lt` by default), and not addresses with `+` before the `@` (they reach the same mailbox, so one person could have many accounts).
-- **Password:** 10 to 128 characters, no other rules. Stored only as an Argon2id hash.
-- **Verification:** the email links to `PUBLIC_URL/#/verify/<token>`; the page there has a button that sends `POST /api/auth/verify` (a button, because mail scanners open every link). The link works once, for 24 hours; an account not verified by then is deleted. Verifying does not sign in. Registering again before verifying replaces the password and makes earlier links invalid.
-- **Reset:** the email links to `PUBLIC_URL/#/reset/<token>`, valid once, for 1 hour. A reset also verifies the address.
-- **Session:** the cookie `session` (`__Host-session` over HTTPS) is `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS, and lasts 90 days. The server keeps only a hash of it. A blocked user has no session.
+- **Who may use the canvas:** a Clerk account with a verified address in a domain of `ALLOWED_EMAIL_DOMAINS` or its subdomains (`vu.lt` by default), and not one with `+` before the `@` (it reaches the same mailbox, so one person could have many accounts). The account may have other addresses too: the server takes the first verified one that is allowed, the primary address first. Addresses are trimmed and lower-cased.
+- **The local account** is made on the first request of a person, with the verified addresses the server gets from the Clerk Backend API. An account of the earlier password sign-in with the same address is linked to the Clerk account instead, so its pixels stay its own.
+- **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when such an address first signs in; an address taken out of the list loses the role at the next start.
+- **Blocked accounts** (`POST /api/admin/users/:id/block`) are refused by every route, Clerk sessions or not.
 - **Deleting an account** happens in Clerk: the person deletes it in their Clerk profile, or an administrator in the Clerk Dashboard. Clerk tells the server with the [webhook](#clerk-webhook-post-apiwebhooksclerk), and the server empties the local account: the address, the link to the Clerk user, the role and a block are removed, its live connections are closed. The pixels stay in the log: their user row is kept, emptied, so nobody can be named as their author. Signing up again with the same address in Clerk is a new account, with none of the old pixels. A deletion whose webhook never arrived (the server was down, the endpoint not set up) is found at the next start: the server asks Clerk which of its linked users still exist and empties the rest the same way.
-- **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when such an address is verified; an address taken out of the list loses the role at the next start.
-- **Who is registered stays private:** `register` and `forgot` answer `202` whether the address has an account or not (its owner gets an email saying so); `login` answers the same `401` for an unknown address and a wrong password.
-- **Same site only:** a request other than `GET` with an `Origin` header of another site is refused (`403`). The page's own host is allowed, `WS_ALLOWED_ORIGINS` adds others.
-- **Limits besides the per-IP ones:** 5 wrong passwords for one account from one IP in 15 minutes, or 30 from anywhere in an hour, then `429`. One address gets at most one email a minute and 5 a day (above that still `202`, without an email, and a repeated registration changes nothing). All emails of the server together: `MAIL_PER_HOUR` (40).
+- **Same site only:** a request other than `GET` with an `Origin` header of another site is refused (`403 forbidden_origin`). The page's own host is allowed, `WS_ALLOWED_ORIGINS` adds others.
 
-**Errors** have the usual body plus a `code` the page can pick its text by:
+**Errors** have the usual body plus a `code` the page can pick its text by. The same answers come from every route that needs a session:
 
 ```json
-{ "success": false, "code": "invalid_credentials", "error": "Wrong email or password." }
+{
+  "success": false,
+  "code": "email_not_allowed",
+  "error": "A verified vu.lt email address (without \"+\") is required."
+}
 ```
 
-| Status | `code`                | Case                                                                  |
-| ------ | --------------------- | --------------------------------------------------------------------- |
-| `400`  | `invalid_request`     | The body does not match the schema (schema message in `error`)        |
-| `400`  | `invalid_request`     | The body is not valid JSON (`Malformed JSON body`)                    |
-| `413`  | `invalid_request`     | The body is larger than 4 KiB (`Request body too large`)              |
-| `400`  | `email_not_allowed`   | `register`: domain not allowed, or an address with `+`                |
-| `401`  | `invalid_credentials` | `login`: unknown address or wrong password                            |
-| `401`  | `unauthenticated`     | `me`, `password/change`: no session, or it expired                    |
-| `403`  | `invalid_credentials` | `password/change`, `DELETE account`: the password is wrong            |
-| `403`  | `email_not_verified`  | `login`: right password, address not verified; the link is sent again |
-| `403`  | `banned`              | `login`: the account is blocked                                       |
-| `403`  | `forbidden_origin`    | The request comes from another site                                   |
-| `404`  | `invalid_token`       | `verify`, `password/reset`: unknown, used or expired link             |
-| `429`  | `too_many_attempts`   | Too many wrong passwords for this account                             |
-| `429`  | none                  | Per-IP limit reached (see rate limits above)                          |
-| `503`  | `mail_unavailable`    | The email could not be sent, or `MAIL_PER_HOUR` is used up            |
-| `503`  | `busy`                | Too many passwords are being checked at once, try again               |
-| `500`  | `internal`            | Anything else                                                         |
+| Status | `code`               | Case                                                                    |
+| ------ | -------------------- | ----------------------------------------------------------------------- |
+| `401`  | `unauthenticated`    | No Clerk session, or it expired or was revoked                          |
+| `403`  | `email_not_verified` | Signed in to Clerk, but the account has no verified address             |
+| `403`  | `email_not_allowed`  | No verified address is allowed: another domain, or an address with `+`  |
+| `403`  | `banned`             | The account is blocked                                                  |
+| `429`  | none                 | Per-IP limit reached (see rate limits above)                            |
+| `503`  | `internal`           | `config`: the server has no `CLERK_PUBLISHABLE_KEY`                     |
+| `500`  | `internal`           | Anything else, such as the Clerk Backend API failing on a first sign-in |
 
 ### Clerk webhook: `POST /api/webhooks/clerk`
 
@@ -290,22 +270,22 @@ Clerk sends an event again later after any answer other than `2xx`, so a `500` o
 
 ### Administrators: `/api/admin/*`
 
-What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
+What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the Clerk session of an administrator, for example from the browser console of the page, where the browser sends Clerk's `__session` cookie by itself. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
 
-| Route                                    | Body               | Does                                                                                       |
-| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
-| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first |
-| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in       |
-| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                            |
-| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                        |
-| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                         |
-| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                    |
-| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                   |
-| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)              |
-| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                               |
-| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                        |
+| Route                                    | Body               | Does                                                                                               |
+| ---------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------- |
+| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first         |
+| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: it cannot sign in, its Clerk sessions are revoked, its live connections closed |
+| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                                    |
+| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out (revokes its Clerk sessions); its owner can sign in again   |
+| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                                 |
+| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                            |
+| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                           |
+| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)                      |
+| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                                       |
+| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                                |
 
-`:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action:
+`:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action (`sessions/end` adds `ended`, see below):
 
 ```json
 {
@@ -320,7 +300,17 @@ What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to
 }
 ```
 
-Times are Unix milliseconds, `sessions` is the number of signed-in browsers.
+Times are Unix milliseconds. `sessions` is the number of signed-in browsers: the active sessions of the account in Clerk, which the server asks for every account it answers with (for a search, for all of them at once). It is `null` when Clerk failed or did not answer within 5 seconds, and for an account not linked to Clerk (a row left from the old password sign-in, without `clerk_user_id`); `null` means "not known", not `0`. After a block or `sessions/end` it is `0` (or `null` for an account not linked to Clerk).
+
+A block and `sessions/end` wait for Clerk to revoke every active session of the account, then close its live connections (WebSocket, close code `4401`), and answer only after that. `sessions/end` answers how many sessions Clerk revoked:
+
+```json
+{ "success": true, "user": { "id": 12, "sessions": 0, "...": "..." }, "ended": 2 }
+```
+
+For an account not linked to Clerk nothing is asked of Clerk: `ended` is `0`, `sessions` is `null`, and its live connections are closed all the same.
+
+When Clerk fails or does not answer within 5 seconds, both routes answer `502` with the code `clerk_unavailable`, and the live connections are closed anyway. After a block the block is in force all the same (the account is refused on every request, Clerk session or not); only its Clerk sessions may be left, so the `error` text points to `sessions/end`. `sessions/end` can simply be repeated: it revokes whatever is still active. Each attempt is written to `admin_log` (`block`, `end_sessions`), also when Clerk then failed.
 
 The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number from `0` (off) to `86400000` (a day), or `null` to go back to `PIXEL_COOLDOWN_SECONDS`. Both answer:
 
@@ -330,13 +320,14 @@ The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number
 
 `defaultCooldownMs` is `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` says whether `cooldownMs` is an administrator's value.
 
-| Status | `code`            | Case                                                                                                                                                                 |
-| ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
-| `400`  | `invalid_request` | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
-| `401`  | `unauthenticated` | No session                                                                                                                                                           |
-| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                                                           |
-| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                                                       |
+| Status | `code`              | Case                                                                                                                                                                 |
+| ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_request`   | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
+| `400`  | `invalid_request`   | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
+| `401`  | `unauthenticated`   | No session                                                                                                                                                           |
+| `403`  | `forbidden`         | The signed-in user is not an administrator                                                                                                                           |
+| `404`  | `not_found`         | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                                                       |
+| `502`  | `clerk_unavailable` | A block or `sessions/end`: Clerk failed or did not answer within 5 seconds, its sessions may not be revoked (the block is in force, the live connections are closed) |
 
 The role is read from the database on every request, so a role taken away stops working at once.
 
@@ -414,7 +405,7 @@ The canvas does not show locked areas yet. A user finds one by placing in it.
 
 #### An administrator's session, step by step
 
-There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and paste one block at a time, reading each answer before the next. The page's own origin and session cookie make the calls work. The corners of `area` are the coordinates the page shows under the mouse and in the loupe.
+There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and paste one block at a time, reading each answer before the next. The page's own origin and Clerk's `__session` cookie make the calls work. The corners of `area` are the coordinates the page shows under the mouse and in the loupe.
 
 Helpers, once. `admin` throws with the server's reason on any refusal, so a failed step stops there.
 
@@ -480,7 +471,7 @@ Picking the moment: a moment a little too late leaves the vandal's first pixels 
 
 WebSocket delivers **pixel updates from server to client**. Clients place pixels through HTTP `POST /api/pixels`. The connection also uses standard WebSocket **ping/pong control frames** for connection health; those are not application JSON pixel messages.
 
-**Only for signed-in visitors.** The upgrade request needs the session cookie, which the browser sends by itself; without a session the server answers `401` instead of upgrading. When a session ends other than by expiring (sign-out, a new password, a block), the server closes its connections with code `4401`. A browser cannot see why an upgrade was refused, so when a connection is closed with `4401` or a new one is not accepted, the page asks `GET /api/auth/me` and shows the sign-in screens if nobody is signed in; otherwise it keeps reconnecting as described below. A plain drop, such as a restart of the server, does not make the pages ask.
+**Only for signed-in visitors.** The upgrade request needs Clerk's `__session` cookie, which the browser sends by itself (or an `Authorization: Bearer` header), of a person who may use the canvas; otherwise the server answers `401` instead of upgrading. When an administrator blocks the account or ends its sessions, the server closes its connections with code `4401`. A browser cannot see why an upgrade was refused, so when a connection is closed with `4401` or a new one is not accepted, the page asks `GET /api/auth/me` and shows the sign-in screens if nobody is signed in; otherwise it keeps reconnecting as described below. A plain drop, such as a restart of the server, does not make the pages ask.
 
 ### Connecting and resuming
 
@@ -560,7 +551,7 @@ The **backend starts a heartbeat timer for each WebSocket connection**. When no 
 
 ## 3. Frontend/backend flow
 
-1. **Initial page load:** frontend requests `GET /api/palette`, `GET /api/canvas/size` and `GET /api/canvas` once, stores the palette, dimensions, full flat color array, `eventId`, and `timestamp`.
+1. **Initial page load:** once Clerk has signed the visitor in and `GET /api/auth/me` answers `200`, frontend requests `GET /api/palette`, `GET /api/canvas/size` and `GET /api/canvas` once, stores the palette, dimensions, full flat color array, `eventId`, and `timestamp`.
 2. **Subscribe:** frontend opens `/api/ws?afterEventId=<eventId>&afterTimestamp=<timestamp>`; backend sends any events missed since the snapshot, then streams live updates.
 3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos`, `colorIndex` and a new `requestId` (the same one again on a retry); backend validates, answers a repeat with the first pixel, checks the cooldown, saves, and broadcasts the event to all connected clients. The answer carries the cooldown that starts; after a reload the page asks `GET /api/cooldown`.
 4. **Apply updates:** frontend changes only the positions specified by incoming `pixels` events; it does not fetch the full canvas again after each update.
