@@ -356,6 +356,7 @@ const placeLabel = computed(() => {
 <template>
   <div
     class="page"
+    :class="{ loaded: ready }"
     :style="{
       '--glow': glowColor(selectedColor?.color),
       '--energy': activity.energy,
@@ -469,7 +470,15 @@ const placeLabel = computed(() => {
 
   .stage {
     grid-area: stage;
-    margin: 0 0 8px 16px;
+    margin: 0 0 4px 16px;
+  }
+
+  /* While the canvas loads or failed to load, the bar and the ticker are hidden: the message
+     takes the whole width, not the canvas column beside an empty one */
+  .page:not(.loaded) .stage {
+    grid-column: 1 / -1;
+    grid-row: 3 / 5;
+    margin-right: 16px;
   }
 
   .dock {
@@ -479,10 +488,13 @@ const placeLabel = computed(() => {
   }
 
   /* It ends at the canvas column: a rounded corner there, so it reads as the canvas's tray and
-     not as a strip cut short */
-  .ticker {
+     not as a strip cut short. As low as on an upright phone (ActivityTicker.vue), so the
+     canvas keeps 200 px on a 360 px phone held sideways with the browser bar showing */
+  .page .ticker {
     grid-area: ticker;
+    height: 32px;
     border-top-right-radius: 14px;
+    font-size: 12px;
   }
 }
 </style>

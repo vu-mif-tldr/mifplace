@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { SIDE_LAYOUT_QUERY, sideLayout, stripCell } from '../layout';
+import { SIDE_LAYOUT_QUERY, STRIP_SIDE_MAX_COLUMNS, sideLayout, stripColumns } from '../layout';
 
 // The strip of coloured pixels along the top of the page: decoration only. The pixels thin out
 // downwards and pop in one after another when the page opens. Always the same pattern (a fixed
 // seed). As many columns as fit at about one cell each (stripCell in layout.ts), so the strip runs from edge to edge in
 // whole pixels. Drawn as one SVG with crisp edges: neighbours share an edge exactly, with no
 // hairline gaps or overlaps between them.
-const MAX_COLUMNS = 120;
 const ROWS = 3;
 const COLORS = [
   '#FFD635',
@@ -29,7 +28,8 @@ function random() {
 }
 
 // Column by column, so a wider screen adds columns at the end and keeps the ones before
-const PATTERN = Array.from({ length: MAX_COLUMNS }, (_, x) =>
+// As many columns as the widest strip needs; a strip of fewer columns takes the first ones
+const PATTERN = Array.from({ length: STRIP_SIDE_MAX_COLUMNS }, (_, x) =>
   Array.from({ length: ROWS }, (_, y) => {
     const shown = random() < 0.85 - y * (0.75 / ROWS);
     const color = shown ? COLORS[Math.floor(random() * COLORS.length)] : null;
@@ -50,8 +50,7 @@ const pixels = computed(() =>
 function fit(width: number) {
   if (width <= 0) return;
   // A narrow or a short window gets smaller pixels, so the canvas keeps its room (layout.ts)
-  const cell = stripCell(width, window.innerHeight, sideLayout());
-  columns.value = Math.min(MAX_COLUMNS, Math.max(1, Math.round(width / cell)));
+  columns.value = stripColumns(width, window.innerHeight, sideLayout());
 }
 
 let observer: InstanceType<typeof window.ResizeObserver> | null = null;

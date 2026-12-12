@@ -3,9 +3,12 @@ import {
   SIDE_LAYOUT_QUERY,
   STRIP_CELL,
   STRIP_PHONE_CELL,
+  STRIP_MAX_COLUMNS,
   STRIP_SIDE_CELL,
+  STRIP_SIDE_MAX_COLUMNS,
   sideLayout,
   stripCell,
+  stripColumns,
 } from './layout';
 
 // The files that lay out the side layout, each with its own @media rule for it (CSS cannot
@@ -25,6 +28,28 @@ function mediaBody(css: string, query: string): string | null {
   return null;
 }
 
+// The rules of a block of CSS without nesting, as selector -> property -> value, comments
+// dropped: the order of the declarations does not matter, their values do
+type Rules = Record<string, Record<string, string>>;
+function rules(body: string): Rules {
+  const out: Rules = {};
+  for (const [, selector, block] of body
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const declarations = (out[selector.trim()] ??= {});
+    for (const line of block.split(';')) {
+      const colon = line.indexOf(':');
+      if (colon > 0)
+        declarations[line.slice(0, colon).trim()] = line
+          .slice(colon + 1)
+          .trim()
+          .replace(/\s+/g, ' ');
+    }
+  }
+  return out;
+}
+const side = (file: string) => rules(mediaBody(read(file), SIDE_LAYOUT_QUERY) ?? '');
+
 describe('the side layout query', () => {
   it.each(FILES)('%s uses the query of layout.ts, and no other landscape query', (file) => {
     const css = read(file);
@@ -34,33 +59,57 @@ describe('the side layout query', () => {
   });
 
   it('puts the bar beside the canvas, down to the bottom, and the ticker under the canvas', () => {
-    const body = mediaBody(read('CanvasPage.vue'), SIDE_LAYOUT_QUERY)!;
-    const areas = body.match(/grid-template-areas:([^;]*);/)![1].match(/'[^']*'/g);
-    expect(areas).toEqual(["'strip strip'", "'top top'", "'stage dock'", "'ticker dock'"]);
+    const page = side('CanvasPage.vue');
+    expect(page['.page']['grid-template-areas'].match(/'[^']*'/g)).toEqual([
+      "'strip strip'",
+      "'top top'",
+      "'stage dock'",
+      "'ticker dock'",
+    ]);
     // The canvas row takes the height that is left, and cannot be squeezed below its content
     // by the rows around it: they are as high as their content
-    expect(body).toMatch(/grid-template-rows:\s*auto auto minmax\(0, 1fr\) auto;/);
-    for (const part of ['pixel-strip', 'top-bar', 'stage', 'dock', 'ticker']) {
-      expect(body).toMatch(new RegExp(`\\.${part} \\{[^}]*grid-area:`));
-    }
+    expect(page['.page']['grid-template-rows']).toBe('auto auto minmax(0, 1fr) auto');
+    // The canvas column takes what the bar leaves; the bar is at least 280 px wide
+    expect(page['.page']['grid-template-columns']).toMatch(/^minmax\(0, 1fr\) clamp\(280px, /);
+    expect(page['.pixel-strip']['grid-area']).toBe('strip');
+    expect(page['.top-bar']['grid-area']).toBe('top');
+    expect(page['.stage']['grid-area']).toBe('stage');
+    expect(page['.dock']['grid-area']).toBe('dock');
+    expect(page['.page .ticker']['grid-area']).toBe('ticker');
+  });
+
+  it('gives the message the whole width while the canvas loads', () => {
+    const page = side('CanvasPage.vue');
+    expect(page['.page:not(.loaded) .stage']).toMatchObject({
+      'grid-column': '1 / -1',
+      'grid-row': '3 / 5',
+    });
+    expect(read('CanvasPage.vue')).toMatch(/class="page"\s+:class="\{ loaded: ready \}"/);
   });
 
   it('lets the side column scroll rather than cut off the button', () => {
-    const body = mediaBody(read('CanvasPage.vue'), SIDE_LAYOUT_QUERY)!;
-    expect(body).toMatch(/\.dock \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
-    // The card is placed with auto margins and does not shrink: justify-content or flex-end
-    // would push its top out of the column, where scrolling cannot reach it
-    const dock = mediaBody(read('components/PaletteDock.vue'), SIDE_LAYOUT_QUERY)!;
-    expect(dock).toMatch(/\.card \{[^}]*flex-shrink: 0;[^}]*margin-block: auto;/);
-    expect(dock).toMatch(/\.dock \{[^}]*justify-content: normal;/);
-    expect(dock).not.toMatch(
-      /justify-content: (center|flex-end|end)|align-items: (center|flex-end)/
-    );
+    expect(side('CanvasPage.vue')['.dock']).toMatchObject({
+      'min-height': '0',
+      'overflow-y': 'auto',
+    });
+    // The card is placed with auto margins and does not shrink: justify-content: center (the
+    // stacked bar's) or flex-end would push its top out of the column, out of scroll's reach
+    const dock = side('components/PaletteDock.vue');
+    expect(dock['.card']).toMatchObject({ 'flex-shrink': '0', 'margin-block': 'auto' });
+    expect(dock['.dock']).toMatchObject({
+      'flex-direction': 'column',
+      'justify-content': 'normal',
+    });
+    for (const declarations of Object.values(dock)) {
+      expect(declarations['align-items'] ?? 'stretch').not.toMatch(/center|end/);
+    }
   });
 
   it('keeps the palette in two rows of 8 in the side column, whatever the width', () => {
-    const dock = mediaBody(read('components/PaletteDock.vue'), SIDE_LAYOUT_QUERY)!;
-    expect(dock).toMatch(/grid-template-columns: repeat\(8, minmax\(0, 1fr\)\);/);
+    const dock = side('components/PaletteDock.vue');
+    expect(dock['.palette']['grid-template-columns']).toBe('repeat(8, minmax(0, 1fr))');
+    // As high as on an upright phone, so the side column does not shrink what a finger taps
+    expect(dock['.swatch'].height).toBe('38px');
   });
 });
 
@@ -109,6 +158,35 @@ describe('stripCell', () => {
   it('makes the strip lower in the side layout than anywhere stacked', () => {
     expect(STRIP_SIDE_CELL).toBeLessThan(STRIP_PHONE_CELL);
     expect(STRIP_PHONE_CELL).toBeLessThan(STRIP_CELL);
+  });
+});
+
+describe('stripColumns', () => {
+  // Every width from 100 to 3200 px (no screen is narrower; under it whole cells round far
+  // off): stacked, the columns of main (at most 120); in the side layout the strip, three
+  // cells high, is never higher than 25 px, nor higher than stacked
+  it('keeps main stacked and a low strip in the side layout, for every width up to 3200', () => {
+    for (let width = 100; width <= 3200; width++) {
+      for (const height of [320, 500, 819, 820, 1200]) {
+        const main = Math.min(
+          120,
+          Math.max(1, Math.round(width / stripCell(width, height, false)))
+        );
+        if (stripColumns(width, height, false) !== main)
+          throw new Error(`stacked ${width}x${height}`);
+        const sideHigh = (3 * width) / stripColumns(width, height, true);
+        const stackedHigh = (3 * width) / main;
+        if (sideHigh > 25 || sideHigh > stackedHigh + 1e-9)
+          throw new Error(`side ${width}x${height}`);
+      }
+    }
+  });
+
+  it('caps the columns at 120 stacked and 400 in the side layout', () => {
+    expect([STRIP_MAX_COLUMNS, STRIP_SIDE_MAX_COLUMNS]).toEqual([120, 400]);
+    expect(stripColumns(5000, 900, false)).toBe(120);
+    expect(stripColumns(5000, 400, true)).toBe(400);
+    expect(stripColumns(1, 400, true)).toBe(1);
   });
 });
 
