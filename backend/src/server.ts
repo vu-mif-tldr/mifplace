@@ -5,11 +5,13 @@ import { pixelCooldownFromEnv } from './cooldown.js';
 import type { CanvasStore } from './canvas-state.js';
 import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
+import {
+  createClerkProvider,
+  resolveSessionUser,
+  type AuthOptions,
+  type ClerkAuthProvider,
+} from './auth/clerk.js';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
-import { devAccountFromEnv } from './auth/dev-account.js';
-import { prepareAccounts } from './auth/startup.js';
-import { VERIFY_WITHIN_MS, type AuthOptions } from './auth/router.js';
-import { createSessions, type Sessions } from './auth/sessions.js';
 import { HourlyQuota } from './email-budget.js';
 import { onOff, positiveInt } from './env-number.js';
 import { liveOptionsFromEnv } from './live/config.js';
@@ -46,9 +48,7 @@ const pixelCooldownMs = pixelCooldownFromEnv();
 
 const production = process.env.NODE_ENV === 'production';
 
-// Where the page is: the links in the emails point there, and https turns on the Secure
-// cookie. Nothing works without sign-in, so production must say it; in development it
-// defaults to this server.
+// Where the page is: used for waitlist email links and production configuration.
 const publicUrl = process.env.PUBLIC_URL || (production ? undefined : `http://localhost:${PORT}`);
 if (!publicUrl) {
   throw new Error('PUBLIC_URL must be set in production, e.g. https://vu.place (see .env.example)');
@@ -57,13 +57,18 @@ if (!publicUrl) {
 const mailer = mailerFromEnv();
 // The waitlist of vu.place before launch (POST /api/waitlist); in production only where asked for
 const waitlistOn = onOff(process.env, 'WAITLIST_ENABLED', !production);
-// Fails here if the development account is set in production or is not valid
-const devAccount = devAccountFromEnv();
 // All emails of the server together, see .env.example
 const mailQuota = new HourlyQuota(positiveInt(process.env, 'MAIL_PER_HOUR', 40));
+// Allowed email domains (defaults to vu.lt and all *.vu.lt subdomains; set ALLOWED_EMAIL_DOMAINS=* to allow any).
 const emailDomains = emailDomainsFromEnv();
 // Who is an administrator; fails here if an entry is not an address
 const adminEmails = adminEmailsFromEnv();
+
+// Clerk SDK requires CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in .env / environment.
+const clerk: ClerkAuthProvider = createClerkProvider({
+  publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
+  secretKey: process.env.CLERK_SECRET_KEY,
+});
 
 // Fails loudly if DB_PATH is not set or the file does not exist (run db:setup first).
 const dbPath = resolveDbPath();
@@ -72,7 +77,6 @@ let mifDb: MifDb;
 let palette: PaletteColor[];
 let canvasSize: CanvasSize;
 let canvas: CanvasStore;
-let sessions: Sessions;
 
 try {
   // Version 0 means a file without any applied migration, MifDb cannot work with it.
@@ -99,18 +103,10 @@ try {
     const removed = mifDb.removeExpiredWaitlist(Date.now() - CONFIRM_WITHIN_MS);
     if (removed > 0) console.log(`Waitlist: removed ${removed} expired unconfirmed addresses`);
   }
-  removeExpiredAuth();
 
-  // One object for the account routes, the check in front of the other routes and the
-  // live server
-  sessions = createSessions({ store: mifDb, publicUrl });
-
-  const accounts = await prepareAccounts(mifDb, { adminEmails, devAccount });
-  if (accounts.devUserId !== undefined) {
-    console.log(`Development account ready: user ${accounts.devUserId} (DEV_USER_EMAIL)`);
-  }
+  const synced = mifDb.syncAdmins(adminEmails);
   console.log(
-    `Administrators: ${adminEmails.length} in ADMIN_EMAILS, ${accounts.promoted} given the role, ${accounts.demoted} lost it`
+    `Administrators: ${adminEmails.length} in ADMIN_EMAILS, ${synced.promoted} given the role, ${synced.demoted} lost it`
   );
   const storedCooldown = mifDb.getPixelCooldownMs();
   console.log(
@@ -131,6 +127,20 @@ try {
   throw e;
 }
 
+const resolvedAuthOptions: AuthOptions = {
+  store: mifDb,
+  emailDomains,
+  allowedOrigins: liveOptions.allowedOrigins,
+  adminEmails,
+  publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
+  clerk,
+  // An admin block or session revocation closes live WebSocket connections immediately
+  onSessionsEnded: (ended) => live.endSessions(ended),
+};
+console.log(
+  `Accounts: Clerk (${emailDomains.length > 0 ? emailDomains.join(', ') : 'any email domain'})`
+);
+
 const app = createApp({
   commit: process.env.APP_COMMIT,
   canvasSize,
@@ -144,7 +154,7 @@ const app = createApp({
   rateLimits,
   trustProxy,
   waitlist: waitlistOptions(),
-  auth: authOptions(),
+  auth: resolvedAuthOptions,
   pixelCooldownMs,
 });
 
@@ -156,42 +166,6 @@ function waitlistOptions(): WaitlistOptions | undefined {
   console.log(`Waitlist: on, email links point to ${publicUrl}`);
   return { store: mifDb, mailer, publicUrl: publicUrl!, quota: mailQuota };
 }
-
-function authOptions(): AuthOptions {
-  console.log(`Accounts: for ${emailDomains.join(', ')} addresses, the page is at ${publicUrl}`);
-  return {
-    store: mifDb,
-    mailer,
-    publicUrl: publicUrl!,
-    emailDomains,
-    quota: mailQuota,
-    allowedOrigins: liveOptions.allowedOrigins,
-    adminEmails,
-    sessions,
-    // A sign-out, a new password: the live connections of those sessions are closed too
-    onSessionsEnded: (ended) => live.endSessions(ended),
-  };
-}
-
-// Expired sessions and email links are of no use, and an account that never verified its
-// address frees the address again.
-function removeExpiredAuth(): void {
-  // Housekeeping must never take the server down: it runs from a timer, where nothing
-  // catches an exception. What was not removed now is removed the next hour.
-  try {
-    const now = Date.now();
-    const removed = mifDb.removeExpiredAuth(now, now - VERIFY_WITHIN_MS);
-    if (removed.sessions + removed.tokens + removed.users > 0) {
-      console.log(
-        `Accounts: removed ${removed.sessions} expired sessions, ${removed.tokens} expired email links, ${removed.users} unverified accounts`
-      );
-    }
-  } catch (error) {
-    console.error('Accounts: removing expired sessions and accounts failed:', error);
-  }
-}
-// At start (above) and then every hour; unref: the timer does not keep the process alive
-const authCleanup = setInterval(removeExpiredAuth, 60 * 60 * 1000).unref();
 
 // The live server is attached before the port opens, so no upgrade request can arrive first.
 // Everything in the log up to the loaded checkpoint is in the snapshot; later events go out live.
@@ -208,10 +182,14 @@ const live = startLiveServer(
   },
   {
     ...liveOptions,
-    // Only a signed-in visitor may connect; the session rides on the cookie of the upgrade
-    authenticate(cookieHeader) {
-      const user = sessions.authenticate(cookieHeader);
-      return user && { userId: user.id, session: user.tokenHash };
+    // Only a signed-in Clerk visitor may connect; verified from the upgrade's __session cookie
+    // or Authorization header.
+    async authenticate(_cookieHeader, request) {
+      const identity = await clerk.authenticateUpgrade?.(request);
+      if (!identity) return undefined;
+      const result = await resolveSessionUser(identity, resolvedAuthOptions);
+      if (!result.ok) return undefined;
+      return { userId: result.user.id, session: result.user.sessionId };
     },
   }
 );
@@ -239,7 +217,6 @@ const shutdown = () => {
   // Stop the batches, the upgrades and the liveness check, close every client with 1001.
   // Without this server.close() would wait for the open WebSockets until Docker kills the process.
   live.close();
-  clearInterval(authCleanup);
 
   // Stop HTTP server and then close the database.
   server.close(() => {

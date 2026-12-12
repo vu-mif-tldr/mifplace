@@ -13,9 +13,12 @@ export interface GatewayOptions {
   maxConnectionsPerUser?: number;
   allowedOrigins: string[];
   maxPayload: number;
-  // Who the upgrade request comes from, by its Cookie header; undefined refuses it with 401.
+  // Who the upgrade request comes from; undefined refuses it with 401.
   // Left out, anyone may connect (a server without accounts).
-  authenticate?: (cookieHeader: string | undefined) => ConnectionOwner | undefined;
+  authenticate?: (
+    cookieHeader: string | undefined,
+    request: IncomingMessage
+  ) => ConnectionOwner | undefined | Promise<ConnectionOwner | undefined>;
 }
 
 export function getClientIp(remoteIp: string, forwarded: string | string[] | undefined): string {
@@ -62,7 +65,11 @@ export function attachGateway(
     );
   }
 
-  function handleUpgrade(request: IncomingMessage, socket: Socket, head: Buffer): void {
+  async function handleUpgrade(
+    request: IncomingMessage,
+    socket: Socket,
+    head: Buffer
+  ): Promise<void> {
     let url: URL;
 
     try {
@@ -84,18 +91,18 @@ export function attachGateway(
       return;
     }
 
-    // Only a signed-in visitor may connect. The browser sends the session cookie with the
-    // upgrade request by itself.
+    // Only a signed-in visitor may connect.
     let owner: ConnectionOwner | undefined;
     try {
-      owner = options.authenticate?.(request.headers.cookie);
+      owner = await options.authenticate?.(request.headers.cookie, request);
     } catch (error) {
-      // The lookup reads the database. Unlike in a route, nothing catches an error thrown
-      // in an upgrade handler: it would take the process down with every connection.
+      // The lookup reads the database or verifies the Clerk session. Unlike in a route,
+      // nothing catches an error thrown in an upgrade handler: it would take the process down.
       console.error('Live connection: the session could not be checked:', error);
       reject(socket, 503, 'Service Unavailable');
       return;
     }
+    if (socket.destroyed || !socket.writable) return;
     if (options.authenticate && !owner) {
       reject(socket, 401, 'Unauthorized');
       return;
@@ -141,11 +148,14 @@ export function attachGateway(
     });
   }
 
-  server.on('upgrade', handleUpgrade);
+  const onUpgrade = (request: IncomingMessage, socket: Socket, head: Buffer) => {
+    void handleUpgrade(request, socket, head);
+  };
+  server.on('upgrade', onUpgrade);
 
   return {
     close(): void {
-      server.off('upgrade', handleUpgrade);
+      server.off('upgrade', onUpgrade);
       wss.close();
     },
   };

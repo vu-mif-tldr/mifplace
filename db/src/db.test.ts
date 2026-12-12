@@ -299,6 +299,7 @@ describe('MifDb accounts', () => {
       { ...first.user },
       {
         id: first.user.id,
+        clerk_user_id: null,
         email: 'jonas@vu.lt',
         password_hash: 'hash-1',
         role: 'user',
@@ -620,6 +621,28 @@ describe('MifDb accounts', () => {
     assert.throws(() => insert('email, password_hash, role', `'a@vu.lt', 'h', 'root'`), /CHECK/);
     insert('email, password_hash, role', `'a@vu.lt', 'h', 'admin'`);
     assert.throws(() => insert('email, password_hash', `'a@vu.lt', 'h'`), /UNIQUE constraint/);
+  });
+
+  it('provisions and links Clerk accounts by clerk_user_id and email', () => {
+    const { mif } = accountsDb();
+    // Brand-new Clerk user without a local password hash
+    const created = mif.upsertClerkUser('user_clerk_1', 'Jonas@MIF.stud.vu.lt', 1000);
+    assert.equal(created.clerk_user_id, 'user_clerk_1');
+    assert.equal(created.email, 'jonas@mif.stud.vu.lt');
+    assert.equal(created.password_hash, null);
+    assert.equal(created.verified_at, 1000);
+    assert.equal(mif.findUserByClerkId('user_clerk_1')?.id, created.id);
+
+    // Email update on the same Clerk user preserves the local integer id
+    const renamed = mif.upsertClerkUser('user_clerk_1', 'jonas.new@mif.stud.vu.lt', 2000);
+    assert.equal(renamed.id, created.id);
+    assert.equal(renamed.email, 'jonas.new@mif.stud.vu.lt');
+
+    // Linking an existing legacy user by email preserves its id and attaches clerk_user_id
+    const legacy = mif.ensureVerifiedUser('ona@vu.lt', 'legacy-hash', 1500);
+    const linked = mif.upsertClerkUser('user_clerk_2', 'ona@vu.lt', 3000);
+    assert.equal(linked.id, legacy.id);
+    assert.equal(linked.clerk_user_id, 'user_clerk_2');
   });
 });
 

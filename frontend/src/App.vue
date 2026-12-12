@@ -1,88 +1,69 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { getSession, signOut, type Session } from './auth';
-import { clearRoute, parseRoute, sameRoute, type Route } from './route';
+import { computed, onUnmounted, ref, watch } from 'vue';
+import { useAuth } from '@clerk/vue';
+import type { AuthErrorCode, AuthUser } from '@mifplace/shared';
+import { getSession, setTokenGetter, type Session } from './auth';
 import CanvasPage from './CanvasPage.vue';
 import AuthScreen from './components/AuthScreen.vue';
 import LoadState from './components/LoadState.vue';
 
-// The page: asks the server who is signed in, then shows the canvas to a signed-in visitor
-// and the sign-in screens to everybody else (FR-3 is cancelled: no canvas without sign-in).
-// The server refuses the canvas without a session too; when it does so in the middle of a
-// visit (the session ended), the canvas page says so and the sign-in screens come back.
+// The page: uses Clerk for sign-in state and asks the backend (GET /api/auth/me) to resolve
+// the local account, role, and access policy (including verified @vu.lt / @*.vu.lt email)
+// before showing the canvas.
 
-const session = ref<Session | 'loading' | 'failed'>('loading');
+const { isLoaded, isSignedIn, getToken } = useAuth();
+setTokenGetter(() => getToken.value());
 
-// A link from one of our emails (/#/verify/..., /#/reset/...), or home
-const route = ref<Route>(parseRoute(window.location.hash));
-// Counts the links opened in this tab, so a new one starts the sign-in screens afresh
-const linkNumber = ref(0);
+onUnmounted(() => setTokenGetter(null));
 
-const user = computed(() => (typeof session.value === 'object' ? session.value : null));
+const session = ref<Session | 'loading' | 'failed'>('anonymous');
 
-// A link is for the sign-in screens even when somebody is signed in: it asks for an action
-const showAuth = computed(() => user.value === null || route.value.name !== 'home');
+const user = computed<AuthUser | null>(() =>
+  typeof session.value === 'object' && !('denied' in session.value) ? session.value : null
+);
+const deniedCode = computed<AuthErrorCode | undefined>(() =>
+  typeof session.value === 'object' && 'denied' in session.value ? session.value.denied : undefined
+);
+
+let requestSeq = 0;
 
 async function loadSession() {
+  const seq = ++requestSeq;
   session.value = 'loading';
   try {
-    session.value = await getSession();
+    const resolved = await getSession();
+    if (seq === requestSeq) session.value = resolved;
   } catch (error) {
     console.error(error);
-    session.value = 'failed';
+    if (seq === requestSeq) session.value = 'failed';
   }
 }
 
-function onHashChange() {
-  const next = parseRoute(window.location.hash);
-  // Only another link starts the screens afresh, not the same address reported once more
-  if (sameRoute(next, route.value)) return;
-  route.value = next;
-  linkNumber.value++;
-}
-
-// The link was used or left: its token goes out of the address. A new password signs every
-// browser out, so the server is asked again who is signed in.
-async function onLinkDone() {
-  clearRoute();
-  route.value = { name: 'home' };
-  try {
-    session.value = await getSession();
-  } catch (error) {
-    // The screen in front of the visitor stays; the next request will tell
-    console.error(error);
-  }
-}
-
-async function onSignOut() {
-  const result = await signOut();
-  if (result.ok) session.value = 'anonymous';
-}
-
-onMounted(() => {
-  window.addEventListener('hashchange', onHashChange);
-  void loadSession();
-});
-onUnmounted(() => window.removeEventListener('hashchange', onHashChange));
+watch(
+  [isLoaded, isSignedIn],
+  ([loaded, signedIn]) => {
+    if (!loaded) return;
+    if (signedIn) {
+      void loadSession();
+    } else {
+      requestSeq++;
+      session.value = 'anonymous';
+    }
+  },
+  { immediate: true }
+);
 </script>
 
 <template>
-  <div v-if="session === 'loading' || session === 'failed'" class="wait">
+  <div
+    v-if="!isLoaded || (isSignedIn && (session === 'loading' || session === 'failed'))"
+    class="wait"
+  >
     <LoadState :failed="session === 'failed'" @retry="loadSession" />
   </div>
-  <AuthScreen
-    v-else-if="showAuth"
-    :key="linkNumber"
-    :link="route"
-    @signed-in="session = $event"
-    @link-done="onLinkDone"
-  />
-  <CanvasPage
-    v-else-if="user"
-    :user="user"
-    @sign-out="onSignOut"
-    @signed-out="session = 'anonymous'"
-  />
+  <AuthScreen v-else-if="!isSignedIn || session === 'anonymous'" />
+  <AuthScreen v-else-if="deniedCode" :denied-code="deniedCode" @verified="loadSession" />
+  <CanvasPage v-else-if="user" :user="user" @signed-out="loadSession" />
 </template>
 
 <style scoped>

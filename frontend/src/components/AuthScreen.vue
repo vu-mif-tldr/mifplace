@@ -1,272 +1,142 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { Show, SignInButton, SignUpButton, UserButton, useUser } from '@clerk/vue';
 import {
   AccountEmailSchema,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-  type AuthUser,
+  hasSubaddress,
+  isAllowedEmail,
+  type AuthErrorCode,
 } from '@mifplace/shared';
-import {
-  forgotPassword,
-  register,
-  resetPassword,
-  signIn,
-  verifyEmail,
-  type AuthResult,
-} from '../auth';
-import type { Route } from '../route';
 import { authError, authTexts as t } from '../texts';
-import AuthField from './AuthField.vue';
 import BrandMark from './BrandMark.vue';
 
-// What a visitor without a session sees instead of the canvas: sign-in, registration,
-// "forgot password", and the two pages the links in our emails open (confirm the address,
-// set a new password). One screen at a time; `mode` says which.
+// What a visitor sees instead of the canvas:
+// 1. Signed out: Clerk Sign In / Sign Up buttons (modal flow).
+// 2. Signed in without a verified @vu.lt / @*.vu.lt email: an inline VU email verification
+//    gate backed by Clerk's EmailAddress OTP flow.
+// 3. Denied for another reason (e.g. banned): refusal notice + Clerk UserButton.
 const props = defineProps<{
-  // The link the page was opened with, if any: it decides the first screen
-  link: Route;
+  deniedCode?: AuthErrorCode;
 }>();
+
 const emit = defineEmits<{
-  signedIn: [user: AuthUser];
-  // The link was used, or the message that it no longer works was left: the page takes the
-  // token out of the address and shows what it would without a link
-  linkDone: [];
+  verified: [];
 }>();
 
-type Mode =
-  | 'signIn'
-  | 'register'
-  | 'registered'
-  | 'forgot'
-  | 'forgotSent'
-  | 'verify'
-  | 'verifyExpired'
-  | 'reset'
-  | 'resetExpired';
+const { user } = useUser();
 
-const mode = ref<Mode>(
-  props.link.name === 'verify' ? 'verify' : props.link.name === 'reset' ? 'reset' : 'signIn'
+const needsVuEmail = computed(
+  () => props.deniedCode === 'email_not_allowed' || props.deniedCode === 'email_not_verified'
 );
-const token = props.link.name === 'home' ? '' : props.link.token;
+const deniedMessage = computed(() =>
+  props.deniedCode && !needsVuEmail.value ? authError(props.deniedCode) : undefined
+);
+
+type PendingEmail = {
+  emailAddress: string;
+  verification?: { status?: string | null } | null;
+  prepareVerification: (params: { strategy: 'email_code' }) => Promise<unknown>;
+  attemptVerification: (params: { code: string }) => Promise<unknown>;
+};
 
 const email = ref('');
-const password = ref('');
-// A new password is typed twice, so a typo does not lock the visitor out
-const repeat = ref('');
-const emailError = ref('');
-const passwordError = ref('');
-const repeatError = ref('');
-// The answer of the server to the last request: what went wrong, or what worked
-const error = ref('');
-const notice = ref('');
+const code = ref('');
+const step = ref<'email' | 'code'>('email');
+const pending = ref<PendingEmail | null>(null);
 const busy = ref(false);
+const error = ref('');
 
-type Field = 'email' | 'password' | 'newPassword' | 'repeatPassword';
-
-interface View {
-  title: string;
-  lead?: string;
-  // A second, quieter line under the lead
-  note?: string;
-  fields: Field[];
-  // The button and what it does; a screen that only informs has none
-  submit?: { label: string; action: () => Promise<void> };
-  // Where else the visitor can go from here
-  links: { to: Mode; label: string }[];
+function clerkErrorMessage(err: unknown): string {
+  const errors = (err as { errors?: Array<{ longMessage?: string; message?: string }> } | null)
+    ?.errors;
+  const first = errors?.[0];
+  return first?.longMessage || first?.message || authError('internal');
 }
 
-// What a screen consists of
-function viewOf(screen: Mode): View {
-  switch (screen) {
-    case 'signIn':
-      return {
-        title: t.signInTitle,
-        fields: ['email', 'password'],
-        submit: { label: t.signIn, action: onSignIn },
-        links: [
-          { to: 'register', label: t.toRegister },
-          { to: 'forgot', label: t.forgot },
-        ],
-      };
-    case 'register':
-      return {
-        title: t.registerTitle,
-        fields: ['email', 'newPassword', 'repeatPassword'],
-        submit: { label: t.register, action: onRegister },
-        links: [{ to: 'signIn', label: t.toSignIn }],
-      };
-    case 'registered':
-      return {
-        title: t.checkEmailTitle,
-        lead: t.registeredLead(email.value),
-        note: t.noEmail,
-        fields: [],
-        links: [{ to: 'signIn', label: t.backToSignIn }],
-      };
-    case 'forgot':
-      return {
-        title: t.forgotTitle,
-        lead: t.forgotLead,
-        fields: ['email'],
-        submit: { label: t.sendLink, action: onForgot },
-        links: [{ to: 'signIn', label: t.backToSignIn }],
-      };
-    case 'forgotSent':
-      return {
-        title: t.checkEmailTitle,
-        lead: t.forgotSentLead(email.value),
-        note: t.noEmail,
-        fields: [],
-        links: [{ to: 'signIn', label: t.backToSignIn }],
-      };
-    // Opening the link does nothing by itself: mail scanners open every link in an email,
-    // so the address is confirmed only by the button.
-    case 'verify':
-      return {
-        title: t.verifyTitle,
-        lead: t.verifyLead,
-        fields: [],
-        submit: { label: t.verify, action: onVerify },
-        links: [],
-      };
-    case 'verifyExpired':
-      return {
-        title: t.verifyTitle,
-        lead: t.verifyExpired,
-        fields: [],
-        links: [
-          { to: 'register', label: t.register },
-          { to: 'signIn', label: t.backToSignIn },
-        ],
-      };
-    case 'reset':
-      return {
-        title: t.resetTitle,
-        fields: ['newPassword', 'repeatPassword'],
-        submit: { label: t.savePassword, action: onReset },
-        links: [],
-      };
-    case 'resetExpired':
-      return {
-        title: t.resetTitle,
-        lead: t.resetExpired,
-        fields: [],
-        links: [
-          { to: 'forgot', label: t.sendLink },
-          { to: 'signIn', label: t.backToSignIn },
-        ],
-      };
-  }
-}
-
-const view = computed(() => viewOf(mode.value));
-
-// Another screen: the address stays typed in, the passwords and the messages do not
-function go(to: Mode) {
-  // A link that no longer works is done with once its message was read and left
-  if (mode.value === 'verifyExpired' || mode.value === 'resetExpired') emit('linkDone');
-  mode.value = to;
-  password.value = '';
-  repeat.value = '';
-  emailError.value = '';
-  passwordError.value = '';
-  repeatError.value = '';
+async function onSendCode() {
+  if (busy.value) return;
   error.value = '';
-  notice.value = '';
-}
-
-// The same checks as on the server (shared schemas), to answer without a request. Whether the
-// address is a VU one only the server knows.
-function checkEmail(): boolean {
   const parsed = AccountEmailSchema.safeParse(email.value);
-  emailError.value = parsed.success ? '' : t.invalidEmail;
-  if (parsed.success) email.value = parsed.data;
-  return parsed.success;
-}
+  if (!parsed.success) {
+    error.value = t.invalidEmail;
+    return;
+  }
+  const normalized = parsed.data;
+  if (!isAllowedEmail(normalized, ['vu.lt']) || hasSubaddress(normalized)) {
+    error.value = t.vuEmailRequired;
+    return;
+  }
+  const currentUser = user.value;
+  if (!currentUser) {
+    error.value = authError('internal');
+    return;
+  }
 
-function checkNewPassword(): boolean {
-  const length = password.value.length;
-  passwordError.value =
-    length < PASSWORD_MIN_LENGTH
-      ? t.shortPassword
-      : length > PASSWORD_MAX_LENGTH
-        ? t.longPassword
-        : '';
-  return passwordError.value === '';
-}
-
-function checkRepeat(): boolean {
-  repeatError.value = repeat.value === password.value ? '' : t.passwordsDiffer;
-  return repeatError.value === '';
-}
-
-function checkPassword(): boolean {
-  passwordError.value = password.value === '' ? t.noPassword : '';
-  return passwordError.value === '';
-}
-
-// Runs one request: the ring turns meanwhile, a failure is told in words. Returns the
-// successful answer, or the code of the failure.
-async function send<T>(request: () => Promise<AuthResult<T>>): Promise<AuthResult<T>> {
   busy.value = true;
-  error.value = '';
-  notice.value = '';
   try {
-    const result = await request();
-    if (!result.ok && result.code !== 'invalid_token') error.value = authError(result.code);
-    return result;
+    const existing = currentUser.emailAddresses.find(
+      (entry) => entry.emailAddress.trim().toLowerCase() === normalized
+    ) as PendingEmail | undefined;
+
+    if (existing?.verification?.status === 'verified') {
+      emit('verified');
+      return;
+    }
+
+    const resource =
+      existing ??
+      ((await currentUser.createEmailAddress({ email: normalized })) as unknown as PendingEmail);
+
+    await resource.prepareVerification({ strategy: 'email_code' });
+    pending.value = resource;
+    email.value = normalized;
+    code.value = '';
+    step.value = 'code';
+  } catch (err) {
+    error.value = clerkErrorMessage(err);
   } finally {
     busy.value = false;
   }
 }
 
-async function onSignIn() {
-  // Both checked, so both fields show what is missing
-  const valid = [checkEmail(), checkPassword()].every(Boolean);
-  if (!valid) return;
-  const result = await send(() => signIn(email.value, password.value));
-  if (result.ok) emit('signedIn', result.value);
-}
-
-async function onRegister() {
-  const valid = [checkEmail(), checkNewPassword(), checkRepeat()].every(Boolean);
-  if (!valid) return;
-  const result = await send(() => register(email.value, password.value));
-  if (result.ok) go('registered');
-}
-
-async function onForgot() {
-  if (!checkEmail()) return;
-  const result = await send(() => forgotPassword(email.value));
-  if (result.ok) go('forgotSent');
-}
-
-async function onVerify() {
-  const result = await send(() => verifyEmail(token));
-  if (result.ok) {
-    emit('linkDone');
-    go('signIn');
-    notice.value = t.verified;
-  } else if (result.code === 'invalid_token') {
-    go('verifyExpired');
+async function onVerifyCode() {
+  if (busy.value || !pending.value) return;
+  error.value = '';
+  const trimmed = code.value.trim();
+  if (!trimmed) {
+    error.value = t.enterCode;
+    return;
+  }
+  busy.value = true;
+  try {
+    await pending.value.attemptVerification({ code: trimmed });
+    await user.value?.reload();
+    emit('verified');
+  } catch (err) {
+    error.value = clerkErrorMessage(err);
+  } finally {
+    busy.value = false;
   }
 }
 
-async function onReset() {
-  const valid = [checkNewPassword(), checkRepeat()].every(Boolean);
-  if (!valid) return;
-  const result = await send(() => resetPassword(token, password.value));
-  if (result.ok) {
-    emit('linkDone');
-    go('signIn');
-    notice.value = t.resetDone;
-  } else if (result.code === 'invalid_token') {
-    go('resetExpired');
+async function onResendCode() {
+  if (busy.value || !pending.value) return;
+  error.value = '';
+  busy.value = true;
+  try {
+    await pending.value.prepareVerification({ strategy: 'email_code' });
+  } catch (err) {
+    error.value = clerkErrorMessage(err);
+  } finally {
+    busy.value = false;
   }
 }
 
-function submit() {
-  if (!busy.value) void view.value.submit?.action();
+function resetEmailStep() {
+  step.value = 'email';
+  pending.value = null;
+  code.value = '';
+  error.value = '';
 }
 </script>
 
@@ -274,7 +144,6 @@ function submit() {
   <div class="auth">
     <div class="column">
       <header class="intro">
-        <!-- The ring of the canvas around the logo; it turns while a request is on its way -->
         <span class="ring" :class="{ busy }">
           <BrandMark :size="36" :name="false" />
         </span>
@@ -282,65 +151,88 @@ function submit() {
         <p class="about">{{ t.about }}</p>
       </header>
 
-      <form class="form" novalidate @submit.prevent="submit">
-        <h2>{{ view.title }}</h2>
-        <p v-if="view.lead" class="lead">{{ view.lead }}</p>
-        <p v-if="view.note" class="note">{{ view.note }}</p>
+      <form
+        v-if="needsVuEmail && step === 'email'"
+        class="panel"
+        novalidate
+        @submit.prevent="onSendCode"
+      >
+        <h2>{{ t.vuEmailTitle }}</h2>
+        <p class="lead">{{ t.vuEmailLead }}</p>
+        <label class="field">
+          <span class="label">{{ t.email }}</span>
+          <input
+            v-model="email"
+            type="email"
+            autocomplete="email"
+            :placeholder="t.emailExample"
+            :disabled="busy"
+          />
+        </label>
+        <p v-if="error" class="message error" role="alert">{{ error }}</p>
+        <button type="submit" class="submit" :disabled="busy">{{ t.sendCode }}</button>
+        <Show when="signed-in">
+          <div class="account">
+            <UserButton />
+          </div>
+        </Show>
+      </form>
 
-        <AuthField
-          v-if="view.fields.includes('email')"
-          v-model="email"
-          type="email"
-          autocomplete="username"
-          :label="t.email"
-          :placeholder="t.emailExample"
-          :error="emailError"
-        />
-        <AuthField
-          v-if="view.fields.includes('password')"
-          v-model="password"
-          type="password"
-          autocomplete="current-password"
-          :label="t.password"
-          :error="passwordError"
-        />
-        <AuthField
-          v-if="view.fields.includes('newPassword')"
-          v-model="password"
-          type="password"
-          autocomplete="new-password"
-          :label="mode === 'reset' ? t.newPassword : t.password"
-          :hint="t.passwordHint"
-          :error="passwordError"
-        />
-        <AuthField
-          v-if="view.fields.includes('repeatPassword')"
-          v-model="repeat"
-          type="password"
-          autocomplete="new-password"
-          :label="t.repeatPassword"
-          :error="repeatError"
-        />
-
-        <p v-if="error" class="message error">{{ error }}</p>
-        <p v-if="notice" class="message notice">{{ notice }}</p>
-
-        <button v-if="view.submit" type="submit" class="submit" :disabled="busy">
-          {{ view.submit.label }}
-        </button>
-
-        <nav v-if="view.links.length > 0" class="links">
-          <button
-            v-for="link in view.links"
-            :key="link.to"
-            type="button"
-            class="link"
-            @click="go(link.to)"
-          >
-            {{ link.label }}
+      <form
+        v-else-if="needsVuEmail && step === 'code'"
+        class="panel"
+        novalidate
+        @submit.prevent="onVerifyCode"
+      >
+        <h2>{{ t.vuEmailTitle }}</h2>
+        <p class="lead">{{ t.codeLead(email) }}</p>
+        <label class="field">
+          <span class="label">{{ t.codeLabel }}</span>
+          <input
+            v-model="code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            :placeholder="t.codePlaceholder"
+            :disabled="busy"
+          />
+        </label>
+        <p v-if="error" class="message error" role="alert">{{ error }}</p>
+        <button type="submit" class="submit" :disabled="busy">{{ t.verifyCode }}</button>
+        <nav class="links">
+          <button type="button" class="link" :disabled="busy" @click="onResendCode">
+            {{ t.resendCode }}
+          </button>
+          <button type="button" class="link" :disabled="busy" @click="resetEmailStep">
+            {{ t.changeEmail }}
           </button>
         </nav>
+        <Show when="signed-in">
+          <div class="account">
+            <UserButton />
+          </div>
+        </Show>
       </form>
+
+      <section v-else-if="deniedMessage" class="panel" role="alert">
+        <p class="message error">{{ deniedMessage }}</p>
+        <Show when="signed-in">
+          <div class="account">
+            <UserButton />
+          </div>
+        </Show>
+      </section>
+
+      <Show v-else when="signed-out">
+        <div class="actions">
+          <SignInButton mode="modal">
+            <button type="button" class="submit">{{ t.signIn }}</button>
+          </SignInButton>
+          <SignUpButton mode="modal">
+            <button type="button" class="secondary">{{ t.register }}</button>
+          </SignUpButton>
+        </div>
+      </Show>
     </div>
   </div>
 </template>
@@ -377,8 +269,6 @@ function submit() {
   align-items: flex-start;
 }
 
-/* The ring of the canvas (SelectionRing, ConfirmButton), here around the logo. Whole while
-   the page waits for the visitor, a turning arc while it waits for the server. */
 .ring {
   position: relative;
   display: grid;
@@ -417,6 +307,12 @@ h1 {
   letter-spacing: -0.03em;
 }
 
+h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
 .about {
   margin: 14px 0 0;
   font-size: 16px;
@@ -424,51 +320,66 @@ h1 {
   color: var(--muted);
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-h2 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-}
-
-p {
-  margin: 0;
-}
-
 .lead {
+  margin: 0;
   font-size: 15px;
   line-height: 1.5;
-  /* A long address in the text wraps instead of widening the page */
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
-.note,
-.message {
-  font-size: 14px;
-  line-height: 1.45;
+.actions,
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.note {
-  color: var(--muted);
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.field input {
+  width: 100%;
+  height: 46px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 12px;
+  background: rgb(0 0 0 / 24%);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.field input:focus {
+  outline: none;
+  border-color: #ffffff;
 }
 
 .message.error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--error);
 }
 
-.message.notice {
-  color: var(--ok);
+.account {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
 }
 
-/* The white pill of the page (LoadState, the confirm button on a phone) */
 .submit {
+  width: 100%;
   height: 52px;
-  margin-top: 4px;
   border: 0;
   border-radius: 26px;
   background: #ffffff;
@@ -478,9 +389,30 @@ p {
   cursor: pointer;
 }
 
+.submit:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
 .submit:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.secondary {
+  width: 100%;
+  height: 52px;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 26px;
+  background: rgb(255 255 255 / 8%);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondary:hover {
+  background: rgb(255 255 255 / 14%);
+  border-color: rgb(255 255 255 / 45%);
 }
 
 .links {
@@ -491,18 +423,18 @@ p {
 }
 
 .link {
-  padding: 8px 0;
+  padding: 6px 0;
   border: 0;
   background: none;
   color: var(--text);
-  font-size: 15px;
+  font-size: 14px;
   text-decoration: underline;
   text-decoration-color: rgb(255 255 255 / 35%);
   text-underline-offset: 4px;
   cursor: pointer;
 }
 
-.link:hover {
+.link:hover:not(:disabled) {
   text-decoration-color: #ffffff;
 }
 </style>

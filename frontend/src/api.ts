@@ -15,6 +15,7 @@ import {
   type PlacePixelRequest,
   type PlacePixelResponse,
 } from '@mifplace/shared';
+import { authFetch } from './auth';
 
 // TypeScript types are not checked at runtime, so every response is checked with the schema
 // of its type from @mifplace/shared before it is used.
@@ -63,7 +64,7 @@ function check(response: Response, message: string): void {
 
 // Get the color palette from the server
 export async function getPalette(): Promise<PaletteColor[]> {
-  const response = await fetch('/api/palette');
+  const response = await authFetch('/api/palette');
   check(response, 'Could not load the palette');
   const palette = PaletteSchema.safeParse(await response.json());
   if (!palette.success) {
@@ -74,7 +75,7 @@ export async function getPalette(): Promise<PaletteColor[]> {
 
 // Get the canvas size from the server. It does not change, so it is loaded once.
 export async function getCanvasSize(): Promise<CanvasSize> {
-  const response = await fetch('/api/canvas/size');
+  const response = await authFetch('/api/canvas/size');
   check(response, 'Could not load the canvas size');
   const size = CanvasSizeSchema.safeParse(await response.json());
   if (!size.success) {
@@ -85,7 +86,7 @@ export async function getCanvasSize(): Promise<CanvasSize> {
 
 // Get all painted pixels of the canvas from the server
 export async function getCanvas(): Promise<CanvasState> {
-  const response = await fetch('/api/canvas');
+  const response = await authFetch('/api/canvas');
   check(response, 'Could not load the canvas');
   const state = CanvasStateSchema.safeParse(await response.json());
   if (!state.success) {
@@ -97,7 +98,7 @@ export async function getCanvas(): Promise<CanvasState> {
 // The cooldown of the signed-in user now (FR-10): read when the page opens or comes back, so
 // the countdown survives a reload. retryAfterMs is the wait from the moment of the answer.
 export async function getCooldown(): Promise<CooldownState> {
-  const response = await fetch('/api/cooldown');
+  const response = await authFetch('/api/cooldown');
   check(response, 'Could not load the cooldown');
   const body = CooldownResponseSchema.safeParse(await response.json());
   if (!body.success) {
@@ -139,7 +140,7 @@ export async function placePixel(pos: number, colorIndex: number): Promise<Place
     const delay: number | undefined = PLACE_PIXEL_RETRY_DELAYS_MS[attempt];
     let response: Response;
     try {
-      response = await fetch('/api/pixels', {
+      response = await authFetch('/api/pixels', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,

@@ -12,6 +12,8 @@
 #   MAIL_FROM=vu.place <noreply@vu.place>
 #   MAIL_PER_HOUR=40        # all emails together; raise it with the SendPulse plan
 #   ADMIN_EMAILS=...        # who may block accounts (/api/admin), comma-separated addresses
+#   CLERK_PUBLISHABLE_KEY=pk_live_...
+#   CLERK_SECRET_KEY=sk_live_...
 
 name: mifplace-prod
 

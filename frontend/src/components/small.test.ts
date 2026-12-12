@@ -7,6 +7,11 @@ import LoadState from './LoadState.vue';
 import TopBar from './TopBar.vue';
 import { texts } from '../texts';
 
+vi.mock('@clerk/vue', () => ({
+  Show: { props: ['when'], template: '<div :data-show="when"><slot /></div>' },
+  UserButton: { template: '<div class="clerk-user-button" />' },
+}));
+
 describe('BrandMark', () => {
   it('shows the logo of the university and the name', () => {
     const wrapper = mount(BrandMark, { props: { size: 40 } });
@@ -53,16 +58,10 @@ describe('TopBar', () => {
     expect(wrapper.getComponent(LiveStatus).props('state')).toBe('reconnecting');
   });
 
-  it('offers the way out to a signed-in user only', async () => {
+  it('renders the Clerk UserButton inside a signed-in Show guard', () => {
     const props = { liveState: 'connected' as const, online: 7 };
-    expect(mount(TopBar, { props }).find('.sign-out').exists()).toBe(false);
-
-    const wrapper = mount(TopBar, { props: { ...props, email: 'ona@vu.lt' } });
-    const button = wrapper.get('.sign-out');
-    expect(button.text()).toBe(texts.signOut);
-    expect(button.attributes('title')).toBe('ona@vu.lt');
-    await button.trigger('click');
-    expect(wrapper.emitted('signOut')).toHaveLength(1);
+    const wrapper = mount(TopBar, { props });
+    expect(wrapper.get('[data-show="signed-in"]').find('.clerk-user-button').exists()).toBe(true);
   });
 
   it('shows none of them without a connection', () => {

@@ -5,18 +5,14 @@ import { afterEach, describe, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { createApp } from '../app.js';
-import { ConsoleMailer } from '../mailer.js';
 import { adminEmailsFromEnv } from './config.js';
-import { PasswordHasher } from './password.js';
-import type { AuthOptions } from './router.js';
-import type { SessionsEnded } from './sessions.js';
+import type { AuthOptions, SessionsEnded } from './clerk.js';
+import { createFakeClerk } from './clerk.test.js';
 
-// The admin routes and the deletion of an account, on the whole app with a real database.
+// The admin routes on the whole app with a real SQLite database and Clerk auth.
 
 const ADMIN = 'admin@mif.vu.lt';
 const USER = 'jonas@mif.stud.vu.lt';
-const PASSWORD = 'correct horse battery';
-const MINUTE = 60 * 1000;
 
 let server: Server | undefined;
 let mif: MifDb | undefined;
@@ -49,7 +45,7 @@ async function start(options: Partial<AuthOptions> = {}) {
   raw.pragma('foreign_keys = ON');
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
   const db = (mif = new MifDb(raw));
-  const mailer = new ConsoleMailer(() => {});
+  const clerk = createFakeClerk();
   const clock = { now: 1_000_000_000_000 };
   const ended: SessionsEnded[] = [];
   const app = createApp({
@@ -60,11 +56,9 @@ async function start(options: Partial<AuthOptions> = {}) {
     appendEvent: () => 1,
     auth: {
       store: db,
-      mailer,
-      publicUrl: 'http://localhost:3000',
       emailDomains: ['vu.lt'],
       adminEmails: [ADMIN],
-      hasher: new PasswordHasher({ memoryKiB: 8, passes: 1, parallelism: 1 }),
+      clerk,
       now: () => clock.now,
       onSessionsEnded: (which) => ended.push(which),
       ...options,
@@ -77,13 +71,13 @@ async function start(options: Partial<AuthOptions> = {}) {
   async function call(
     method: 'GET' | 'POST' | 'DELETE',
     path: string,
-    { cookie, body }: { cookie?: string; body?: unknown } = {}
+    { token, body }: { token?: string; body?: unknown } = {}
   ) {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(cookie ? { Cookie: cookie } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -91,27 +85,19 @@ async function start(options: Partial<AuthOptions> = {}) {
     return {
       status: res.status,
       body: (json ? await res.json() : {}) as Json,
-      cookie: res.headers.getSetCookie()[0]?.split(';')[0],
     };
   }
 
-  const signIn = async (email: string, password = PASSWORD) =>
-    call('POST', '/api/auth/login', { body: { email, password } });
-
-  // Registers, verifies and signs in; returns the session cookie
+  // Creates a Clerk session and provisions the local user row via GET /api/auth/me
   async function signUp(email: string): Promise<string> {
-    const body = { email, password: PASSWORD };
-    assert.equal((await call('POST', '/api/auth/register', { body })).status, 202);
-    const token = mailer.sent[mailer.sent.length - 1]!.text.match(/#\/verify\/([\w-]{43})/)![1];
-    assert.equal((await call('POST', '/api/auth/verify', { body: { token } })).status, 200);
-    const login = await signIn(email);
-    assert.ok(login.cookie, `sign-in of ${email}`);
-    return login.cookie;
+    const token = clerk.signIn(email);
+    assert.equal((await call('GET', '/api/auth/me', { token })).status, 200);
+    return token;
   }
 
   const idOf = (email: string) => db.findUserByEmail(email)!.id;
 
-  return { call, signIn, signUp, idOf, ended, raw, db, clock, mailer };
+  return { call, clerk, signUp, idOf, ended, raw, db, clock };
 }
 
 describe('who may use the admin routes', () => {
@@ -131,108 +117,93 @@ describe('who may use the admin routes', () => {
       const anonymous = await call(method, path);
       assert.equal(anonymous.status, 401, path);
       const plain = await call(method, path, {
-        cookie: user,
+        token: user,
         body: method === 'POST' ? { reason: 'x' } : undefined,
       });
       assert.equal(plain.status, 403, path);
       assert.equal(plain.body.code, 'forbidden');
     }
-    assert.equal(
-      (await call('GET', '/api/admin/users?query=jonas', { cookie: admin })).status,
-      200
-    );
+    assert.equal((await call('GET', '/api/admin/users?query=jonas', { token: admin })).status, 200);
     // The page learns the role from /me
-    assert.equal((await call('GET', '/api/auth/me', { cookie: admin })).body.user?.role, 'admin');
-    assert.equal((await call('GET', '/api/auth/me', { cookie: user })).body.user?.role, 'user');
-  });
-
-  it('makes an address from ADMIN_EMAILS an administrator once it is verified, not before', async () => {
-    const { call, signUp, db, mailer } = await start();
-    await call('POST', '/api/auth/register', { body: { email: ADMIN, password: PASSWORD } });
-    assert.equal(db.findUserByEmail(ADMIN)?.role, 'user');
-    const token = mailer.sent[0]!.text.match(/#\/verify\/([\w-]{43})/)![1];
-    await call('POST', '/api/auth/verify', { body: { token } });
-    assert.equal(db.findUserByEmail(ADMIN)?.role, 'admin');
-    // Nobody else gets the role by registering
-    await signUp(USER);
-    assert.equal(db.findUserByEmail(USER)?.role, 'user');
+    assert.equal((await call('GET', '/api/auth/me', { token: admin })).body.user?.role, 'admin');
+    assert.equal((await call('GET', '/api/auth/me', { token: user })).body.user?.role, 'user');
   });
 
   it('stops at once when the role is taken away', async () => {
     const { call, signUp, db } = await start();
     const admin = await signUp(ADMIN);
-    assert.equal((await call('GET', '/api/admin/users?query=a', { cookie: admin })).status, 200);
+    assert.equal((await call('GET', '/api/admin/users?query=a', { token: admin })).status, 200);
     // What the server does at its next start without the address in ADMIN_EMAILS
     assert.deepEqual(db.syncAdmins([]), { demoted: 1, promoted: 0 });
-    assert.equal((await call('GET', '/api/admin/users?query=a', { cookie: admin })).status, 403);
+    assert.equal((await call('GET', '/api/admin/users?query=a', { token: admin })).status, 403);
   });
 });
 
 describe('admin routes', () => {
   it('finds accounts by a part of the address', async () => {
-    const { call, signUp, signIn } = await start();
+    const { call, signUp } = await start();
     const admin = await signUp(ADMIN);
     await signUp(USER);
-    await signIn(USER);
     await signUp('jonas_2@vu.lt');
 
-    const found = await call('GET', '/api/admin/users?query=%20JONAS%20', { cookie: admin });
+    const found = await call('GET', '/api/admin/users?query=%20JONAS%20', { token: admin });
     assert.equal(found.status, 200);
     assert.deepEqual(
-      found.body.users?.map((u) => [u.email, u.role, u.sessions, u.bannedAt]),
+      found.body.users?.map((u) => [u.email, u.role, u.bannedAt]),
       [
-        [USER, 'user', 2, null],
-        ['jonas_2@vu.lt', 'user', 1, null],
+        [USER, 'user', null],
+        ['jonas_2@vu.lt', 'user', null],
       ]
     );
     // "_" and "%" are letters, not wildcards
-    const exact = await call('GET', '/api/admin/users?query=jonas_', { cookie: admin });
+    const exact = await call('GET', '/api/admin/users?query=jonas_', { token: admin });
     assert.deepEqual(
       exact.body.users?.map((u) => u.email),
       ['jonas_2@vu.lt']
     );
     assert.deepEqual(
-      (await call('GET', '/api/admin/users?query=%25', { cookie: admin })).body.users,
+      (await call('GET', '/api/admin/users?query=%25', { token: admin })).body.users,
       []
     );
-    assert.equal((await call('GET', '/api/admin/users', { cookie: admin })).status, 400);
-    assert.equal((await call('GET', '/api/admin/users?query=', { cookie: admin })).status, 400);
+    assert.equal((await call('GET', '/api/admin/users', { token: admin })).status, 400);
+    assert.equal((await call('GET', '/api/admin/users?query=', { token: admin })).status, 400);
   });
 
-  it('blocks an account: its sessions end, it cannot sign in, and unblocking brings it back', async () => {
-    const { call, signUp, signIn, idOf, ended, db } = await start();
+  it('blocks an account: revokes its sessions, denies access, and unblocking brings it back', async () => {
+    const { call, clerk, signUp, idOf, ended, db } = await start();
     const admin = await signUp(ADMIN);
     const user = await signUp(USER);
     const id = idOf(USER);
-    assert.equal((await call('GET', '/api/canvas', { cookie: user })).status, 200);
+    assert.equal((await call('GET', '/api/canvas', { token: user })).status, 200);
 
     const noReason = await call('POST', `/api/admin/users/${id}/block`, {
-      cookie: admin,
+      token: admin,
       body: {},
     });
     assert.equal(noReason.status, 400);
 
     const blocked = await call('POST', `/api/admin/users/${id}/block`, {
-      cookie: admin,
+      token: admin,
       body: { reason: ' Drew over the faculty logo ' },
     });
     assert.equal(blocked.status, 200);
     assert.equal(blocked.body.user?.email, USER);
     assert.ok(blocked.body.user?.bannedAt);
     assert.equal(blocked.body.user?.banReason, 'Drew over the faculty logo');
-    assert.equal(blocked.body.user?.sessions, 0);
     // The live connections of the user are told to close
     assert.deepEqual(ended, [{ userId: id }]);
 
-    assert.equal((await call('GET', '/api/canvas', { cookie: user })).status, 401);
-    const refused = await signIn(USER);
+    // Old token was revoked by Clerk and even a fresh Clerk session is refused with 403 banned
+    assert.equal((await call('GET', '/api/canvas', { token: user })).status, 401);
+    const freshToken = clerk.signIn(USER);
+    const refused = await call('GET', '/api/auth/me', { token: freshToken });
     assert.equal(refused.status, 403);
     assert.equal(refused.body.code, 'banned');
 
-    const unblocked = await call('POST', `/api/admin/users/${id}/unblock`, { cookie: admin });
+    const unblocked = await call('POST', `/api/admin/users/${id}/unblock`, { token: admin });
     assert.equal(unblocked.status, 200);
     assert.equal(unblocked.body.user?.bannedAt, null);
-    assert.equal((await signIn(USER)).status, 200);
+    assert.equal((await call('GET', '/api/auth/me', { token: freshToken })).status, 200);
 
     const adminId = idOf(ADMIN);
     assert.deepEqual(
@@ -245,20 +216,20 @@ describe('admin routes', () => {
   });
 
   it('signs every browser of an account out', async () => {
-    const { call, signUp, signIn, idOf, ended, db } = await start();
+    const { call, clerk, signUp, idOf, ended, db } = await start();
     const admin = await signUp(ADMIN);
     const first = await signUp(USER);
-    const second = (await signIn(USER)).cookie!;
+    const second = clerk.signIn(USER);
     const id = idOf(USER);
 
-    const res = await call('POST', `/api/admin/users/${id}/sessions/end`, { cookie: admin });
+    const res = await call('POST', `/api/admin/users/${id}/sessions/end`, { token: admin });
     assert.equal(res.status, 200);
-    assert.equal(res.body.user?.sessions, 0);
     assert.deepEqual(ended, [{ userId: id }]);
-    assert.equal((await call('GET', '/api/canvas', { cookie: first })).status, 401);
-    assert.equal((await call('GET', '/api/canvas', { cookie: second })).status, 401);
-    // Not a block: the owner signs in again
-    assert.equal((await signIn(USER)).status, 200);
+    assert.equal((await call('GET', '/api/canvas', { token: first })).status, 401);
+    assert.equal((await call('GET', '/api/canvas', { token: second })).status, 401);
+    // Not a block: a new session works
+    const again = clerk.signIn(USER);
+    assert.equal((await call('GET', '/api/canvas', { token: again })).status, 200);
     assert.equal(db.getAdminLog(1)[0]?.action, 'end_sessions');
   });
 
@@ -266,18 +237,18 @@ describe('admin routes', () => {
     const { call, signUp, idOf, db } = await start();
     const admin = await signUp(ADMIN);
     const self = await call('POST', `/api/admin/users/${idOf(ADMIN)}/block`, {
-      cookie: admin,
+      token: admin,
       body: { reason: 'oops' },
     });
     assert.equal(self.status, 400);
     assert.match(self.body.error ?? '', /ADMIN_EMAILS/);
-    assert.equal((await call('GET', '/api/auth/me', { cookie: admin })).status, 200);
+    assert.equal((await call('GET', '/api/auth/me', { token: admin })).status, 200);
 
     // User 0 of the seed scripts, an unknown id, something that is not an id
     for (const id of ['0', '999', 'abc', '1e3']) {
       for (const action of ['block', 'unblock', 'sessions/end']) {
         const res = await call('POST', `/api/admin/users/${id}/${action}`, {
-          cookie: admin,
+          token: admin,
           body: { reason: 'x' },
         });
         assert.equal(res.status, 404, `${id} ${action}`);
@@ -285,75 +256,6 @@ describe('admin routes', () => {
       }
     }
     assert.equal(db.getAdminLog(10).length, 0);
-  });
-});
-
-describe('deleting an account', () => {
-  it('needs the session and the password', async () => {
-    const { call, signUp, db } = await start();
-    const user = await signUp(USER);
-    assert.equal(
-      (await call('DELETE', '/api/auth/account', { body: { password: PASSWORD } })).status,
-      401
-    );
-    assert.equal(
-      (await call('DELETE', '/api/auth/account', { cookie: user, body: {} })).status,
-      400
-    );
-    const wrong = await call('DELETE', '/api/auth/account', {
-      cookie: user,
-      body: { password: 'wrong password' },
-    });
-    assert.equal(wrong.status, 403);
-    assert.equal(wrong.body.code, 'invalid_credentials');
-    assert.equal(db.findUserByEmail(USER)?.email, USER);
-  });
-
-  it('removes the address everywhere, keeps the pixels, and lets the address register again', async () => {
-    const { call, signUp, signIn, idOf, ended, raw, db, clock } = await start();
-    const first = await signUp(USER);
-    const second = (await signIn(USER)).cookie!;
-    const id = idOf(USER);
-    db.appendEvent({ user_id: id, color_id: 0, position: 1 });
-    db.addToWaitlist(USER, 'w'.repeat(43), clock.now);
-
-    const res = await call('DELETE', '/api/auth/account', {
-      cookie: first,
-      body: { password: PASSWORD },
-    });
-    assert.equal(res.status, 200);
-    assert.equal(res.cookie, 'session=');
-    assert.deepEqual(ended, [{ userId: id }]);
-
-    // Every browser is signed out and the password no longer signs in
-    assert.equal((await call('GET', '/api/auth/me', { cookie: first })).status, 401);
-    assert.equal((await call('GET', '/api/canvas', { cookie: second })).status, 401);
-    assert.equal((await signIn(USER)).status, 401);
-
-    // No table holds the address; the row of the user and its pixel are still there
-    assert.equal(db.findUserByEmail(USER), undefined);
-    const tables = ['users', 'waitlist'] as const;
-    for (const table of tables) {
-      const hits = raw.prepare(`SELECT count(*) AS n FROM ${table} WHERE email = ?`).get(USER);
-      assert.deepEqual(hits, { n: 0 }, table);
-    }
-    assert.deepEqual(
-      raw
-        .prepare('SELECT id, email, password_hash, verified_at, role FROM users WHERE id = ?')
-        .get(id),
-      { id, email: null, password_hash: null, verified_at: null, role: 'user' }
-    );
-    assert.equal(
-      (raw.prepare('SELECT count(*) AS n FROM events WHERE user_id = ?').get(id) as { n: number })
-        .n,
-      1
-    );
-    assert.equal((raw.prepare('SELECT count(*) AS n FROM sessions').get() as { n: number }).n, 0);
-
-    // The same address starts over as a new account
-    clock.now += 2 * MINUTE;
-    await signUp(USER);
-    assert.notEqual(idOf(USER), id);
   });
 });
 
