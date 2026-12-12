@@ -116,8 +116,9 @@ export const AdminUserSchema = z.object({
   verifiedAt: z.int().nullable(),
   bannedAt: z.int().nullable(),
   banReason: z.string().nullable(),
-  // Signed-in browsers
-  sessions: z.int().nonnegative(),
+  // Signed-in browsers: the active sessions of the account in Clerk. Null when Clerk did not
+  // answer in time or failed, and for an account that is not linked to Clerk.
+  sessions: z.int().nonnegative().nullable(),
 });
 export type AdminUser = z.infer<typeof AdminUserSchema>;
 
@@ -134,6 +135,13 @@ export const AdminUserResponseSchema = z.object({
   user: AdminUserSchema,
 });
 export type AdminUserResponse = z.infer<typeof AdminUserResponseSchema>;
+
+// 200 response of POST /api/admin/users/:id/sessions/end
+export const AdminEndSessionsResponseSchema = AdminUserResponseSchema.extend({
+  // How many Clerk sessions were revoked (0 for an account that is not linked to Clerk)
+  ended: z.int().nonnegative(),
+});
+export type AdminEndSessionsResponse = z.infer<typeof AdminEndSessionsResponseSchema>;
 
 // The longest cooldown an administrator can set: a day. Longer is a typo, not a setting.
 export const MAX_PIXEL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -287,6 +295,8 @@ export const AuthErrorCodeSchema = z.enum([
   'mail_unavailable',
   // 503: too many passwords are being checked at once
   'busy',
+  // 502: Clerk failed or did not answer in time (admin: revoking the sessions of an account)
+  'clerk_unavailable',
   // 500
   'internal',
 ]);

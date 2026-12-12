@@ -275,20 +275,20 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 
 What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the session cookie of an administrator, for example from the browser console of the page. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
 
-| Route                                    | Body               | Does                                                                                       |
-| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
-| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first |
-| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: its sessions and live connections end at once, it cannot sign in       |
-| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                            |
-| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out; its owner can sign in again                        |
-| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                         |
-| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                    |
-| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                   |
-| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)              |
-| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                               |
-| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                        |
+| Route                                    | Body               | Does                                                                                               |
+| ---------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------- |
+| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first         |
+| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: it cannot sign in, its Clerk sessions are revoked, its live connections closed |
+| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                                    |
+| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out (revokes its Clerk sessions); its owner can sign in again   |
+| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                                 |
+| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                            |
+| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                           |
+| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)                      |
+| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                                       |
+| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                                |
 
-`:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action:
+`:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action (`sessions/end` adds `ended`, see below):
 
 ```json
 {
@@ -303,7 +303,17 @@ What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to
 }
 ```
 
-Times are Unix milliseconds, `sessions` is the number of signed-in browsers.
+Times are Unix milliseconds. `sessions` is the number of signed-in browsers: the active sessions of the account in Clerk, which the server asks for every account it answers with (for a search, for all of them at once). It is `null` when Clerk failed or did not answer within 5 seconds, and for an account not linked to Clerk (a row left from the old password sign-in, without `clerk_user_id`); `null` means "not known", not `0`. After a block or `sessions/end` it is `0` (or `null` for an account not linked to Clerk).
+
+A block and `sessions/end` wait for Clerk to revoke every active session of the account, then close its live connections (WebSocket, close code `4401`), and answer only after that. `sessions/end` answers how many sessions Clerk revoked:
+
+```json
+{ "success": true, "user": { "id": 12, "sessions": 0, "...": "..." }, "ended": 2 }
+```
+
+For an account not linked to Clerk nothing is asked of Clerk: `ended` is `0`, `sessions` is `null`, and its live connections are closed all the same.
+
+When Clerk fails or does not answer within 5 seconds, both routes answer `502` with the code `clerk_unavailable`, and the live connections are closed anyway. After a block the block is in force all the same (the account is refused on every request, Clerk session or not); only its Clerk sessions may be left, so the `error` text points to `sessions/end`. `sessions/end` can simply be repeated: it revokes whatever is still active. Each attempt is written to `admin_log` (`block`, `end_sessions`), also when Clerk then failed.
 
 The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number from `0` (off) to `86400000` (a day), or `null` to go back to `PIXEL_COOLDOWN_SECONDS`. Both answer:
 
@@ -313,13 +323,14 @@ The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number
 
 `defaultCooldownMs` is `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` says whether `cooldownMs` is an administrator's value.
 
-| Status | `code`            | Case                                                                                                                                                                 |
-| ------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request` | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
-| `400`  | `invalid_request` | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
-| `401`  | `unauthenticated` | No session                                                                                                                                                           |
-| `403`  | `forbidden`       | The signed-in user is not an administrator                                                                                                                           |
-| `404`  | `not_found`       | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                                                       |
+| Status | `code`              | Case                                                                                                                                                                 |
+| ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_request`   | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
+| `400`  | `invalid_request`   | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
+| `401`  | `unauthenticated`   | No session                                                                                                                                                           |
+| `403`  | `forbidden`         | The signed-in user is not an administrator                                                                                                                           |
+| `404`  | `not_found`         | No account with that id (also for user 0 and a deleted account); no lock in force with that id                                                                       |
+| `502`  | `clerk_unavailable` | A block or `sessions/end`: Clerk failed or did not answer within 5 seconds, its sessions may not be revoked (the block is in force, the live connections are closed) |
 
 The role is read from the database on every request, so a role taken away stops working at once.
 

@@ -59,7 +59,11 @@ export interface ClerkAuthProvider {
   // Returns all verified email addresses (lower-cased) for a Clerk user, primary first.
   getVerifiedEmails(clerkUserId: string): Promise<string[]>;
   authenticateUpgrade?(req: IncomingMessage): Promise<ClerkIdentity | undefined>;
-  revokeUserSessions?(clerkUserId: string): Promise<void>;
+  // How many active sessions (signed-in browsers) a Clerk user has. Rejects when Clerk fails.
+  countActiveSessions?(clerkUserId: string): Promise<number>;
+  // Revokes every active session of a Clerk user and returns how many were revoked. Rejects
+  // when Clerk fails; some sessions may be revoked by then, and a repeat revokes the rest.
+  revokeUserSessions?(clerkUserId: string): Promise<number>;
 }
 
 export interface AuthOptions {
@@ -78,6 +82,9 @@ export interface AuthOptions {
   publishableKey?: string;
   // Clerk provider; defaults to the real @clerk/express provider.
   clerk?: ClerkAuthProvider;
+  // How long the admin routes wait for the Clerk Backend API (counting and revoking sessions);
+  // 5 s when left out.
+  clerkTimeoutMs?: number;
   // Optional direct authenticator shortcut for unit tests without a DB or Clerk provider.
   authenticate?: (req: Request) => SessionUser | undefined | Promise<SessionUser | undefined>;
   now?: () => number;
@@ -134,6 +141,9 @@ function upgradeToWebRequest(req: IncomingMessage): globalThis.Request {
   return new Request(url, { method: req.method ?? 'GET', headers });
 }
 
+// Sessions asked for at once when revoking them all (Clerk allows up to 500)
+const SESSION_PAGE = 100;
+
 // Production Clerk provider backed by @clerk/express.
 export function createClerkProvider(options: ClerkProviderOptions = {}): ClerkAuthProvider {
   const client =
@@ -172,16 +182,30 @@ export function createClerkProvider(options: ClerkProviderOptions = {}): ClerkAu
         : undefined;
     },
 
+    async countActiveSessions(clerkUserId) {
+      const list = await client.sessions.getSessionList({
+        userId: clerkUserId,
+        status: 'active',
+        limit: 1,
+      });
+      return list.totalCount;
+    },
+
     async revokeUserSessions(clerkUserId) {
-      try {
-        const list = await client.sessions.getSessionList({
+      // All the ids first: revoking while paging would shift the pages
+      const ids: string[] = [];
+      for (;;) {
+        const page = await client.sessions.getSessionList({
           userId: clerkUserId,
           status: 'active',
+          limit: SESSION_PAGE,
+          offset: ids.length,
         });
-        await Promise.all(list.data.map((s) => client.sessions.revokeSession(s.id)));
-      } catch (error) {
-        console.error(`Failed to revoke Clerk sessions for ${clerkUserId}:`, error);
+        ids.push(...page.data.map((session) => session.id));
+        if (page.data.length < SESSION_PAGE || ids.length >= page.totalCount) break;
       }
+      await Promise.all(ids.map((id) => client.sessions.revokeSession(id)));
+      return ids.length;
     },
   };
 }

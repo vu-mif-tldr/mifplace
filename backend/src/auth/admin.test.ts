@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { afterEach, describe, it } from 'vitest';
+import { afterEach, describe, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { createApp } from '../app.js';
@@ -18,6 +18,7 @@ let server: Server | undefined;
 let mif: MifDb | undefined;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   server?.close();
   server = undefined;
   mif?.close();
@@ -30,7 +31,7 @@ type Account = {
   role: string;
   bannedAt: number | null;
   banReason: string | null;
-  sessions: number;
+  sessions: number | null;
 };
 type Json = {
   success?: boolean;
@@ -38,6 +39,7 @@ type Json = {
   error?: string;
   user?: Account;
   users?: Account[];
+  ended?: number;
 };
 
 async function start(options: Partial<AuthOptions> = {}) {
@@ -149,10 +151,10 @@ describe('admin routes', () => {
     const found = await call('GET', '/api/admin/users?query=%20JONAS%20', { token: admin });
     assert.equal(found.status, 200);
     assert.deepEqual(
-      found.body.users?.map((u) => [u.email, u.role, u.bannedAt]),
+      found.body.users?.map((u) => [u.email, u.role, u.bannedAt, u.sessions]),
       [
-        [USER, 'user', null],
-        ['jonas_2@vu.lt', 'user', null],
+        [USER, 'user', null, 1],
+        ['jonas_2@vu.lt', 'user', null, 1],
       ]
     );
     // "_" and "%" are letters, not wildcards
@@ -190,6 +192,9 @@ describe('admin routes', () => {
     assert.equal(blocked.body.user?.email, USER);
     assert.ok(blocked.body.user?.bannedAt);
     assert.equal(blocked.body.user?.banReason, 'Drew over the faculty logo');
+    // Revoked in Clerk before the answer
+    assert.equal(blocked.body.user?.sessions, 0);
+    assert.equal(await clerk.countActiveSessions!(clerk.clerkIdOf(USER)!), 0);
     // The live connections of the user are told to close
     assert.deepEqual(ended, [{ userId: id }]);
 
@@ -203,6 +208,8 @@ describe('admin routes', () => {
     const unblocked = await call('POST', `/api/admin/users/${id}/unblock`, { token: admin });
     assert.equal(unblocked.status, 200);
     assert.equal(unblocked.body.user?.bannedAt, null);
+    // The fresh session Clerk kept while the account was blocked
+    assert.equal(unblocked.body.user?.sessions, 1);
     assert.equal((await call('GET', '/api/auth/me', { token: freshToken })).status, 200);
 
     const adminId = idOf(ADMIN);
@@ -222,8 +229,13 @@ describe('admin routes', () => {
     const second = clerk.signIn(USER);
     const id = idOf(USER);
 
+    const before = await call('GET', '/api/admin/users?query=jonas', { token: admin });
+    assert.equal(before.body.users?.[0]?.sessions, 2);
+
     const res = await call('POST', `/api/admin/users/${id}/sessions/end`, { token: admin });
     assert.equal(res.status, 200);
+    assert.equal(res.body.ended, 2);
+    assert.equal(res.body.user?.sessions, 0);
     assert.deepEqual(ended, [{ userId: id }]);
     assert.equal((await call('GET', '/api/canvas', { token: first })).status, 401);
     assert.equal((await call('GET', '/api/canvas', { token: second })).status, 401);
@@ -231,6 +243,9 @@ describe('admin routes', () => {
     const again = clerk.signIn(USER);
     assert.equal((await call('GET', '/api/canvas', { token: again })).status, 200);
     assert.equal(db.getAdminLog(1)[0]?.action, 'end_sessions');
+    // Only the new one is left to end
+    const twice = await call('POST', `/api/admin/users/${id}/sessions/end`, { token: admin });
+    assert.equal(twice.body.ended, 1);
   });
 
   it('refuses to block an administrator and answers 404 for what is not an account', async () => {
@@ -256,6 +271,125 @@ describe('admin routes', () => {
       }
     }
     assert.equal(db.getAdminLog(10).length, 0);
+  });
+});
+
+describe('admin routes when Clerk fails', () => {
+  it('shows sessions as null when Clerk fails or does not answer in time', async () => {
+    const { call, clerk, signUp } = await start({ clerkTimeoutMs: 50 });
+    const admin = await signUp(ADMIN);
+    await signUp(USER);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    for (const how of ['error', 'hang'] as const) {
+      clerk.breakApi(how);
+      const found = await call('GET', '/api/admin/users?query=vu.lt', { token: admin });
+      assert.equal(found.status, 200, how);
+      assert.deepEqual(
+        found.body.users?.map((u) => [u.email, u.sessions]),
+        [
+          [ADMIN, null],
+          [USER, null],
+        ],
+        how
+      );
+    }
+    // One line per search, naming the accounts
+    assert.equal(log.mock.calls.length, 2);
+    assert.match(String(log.mock.calls[0]?.[0]), /Could not count the Clerk sessions of user/);
+  });
+
+  it('answers 502 to sessions/end and still closes the live connections', async () => {
+    const { call, clerk, signUp, idOf, ended, db } = await start({ clerkTimeoutMs: 50 });
+    const admin = await signUp(ADMIN);
+    const user = await signUp(USER);
+    const id = idOf(USER);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    for (const how of ['error', 'hang'] as const) {
+      clerk.breakApi(how);
+      const res = await call('POST', `/api/admin/users/${id}/sessions/end`, { token: admin });
+      assert.equal(res.status, 502, how);
+      assert.equal(res.body.success, false);
+      assert.equal(res.body.code, 'clerk_unavailable');
+    }
+    assert.deepEqual(ended, [{ userId: id }, { userId: id }]);
+    // The admin did act: both attempts are in the log
+    assert.deepEqual(
+      db.getAdminLog(10).map((row) => row.action),
+      ['end_sessions', 'end_sessions']
+    );
+    // Clerk kept the session; once it works again, a repeat ends it
+    assert.equal((await call('GET', '/api/canvas', { token: user })).status, 200);
+    clerk.breakApi(false);
+    const retry = await call('POST', `/api/admin/users/${id}/sessions/end`, { token: admin });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.ended, 1);
+    assert.equal((await call('GET', '/api/canvas', { token: user })).status, 401);
+  });
+
+  it('answers 502 to a block, which is in force all the same', async () => {
+    const { call, clerk, signUp, idOf, ended, db } = await start();
+    const admin = await signUp(ADMIN);
+    const user = await signUp(USER);
+    const id = idOf(USER);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    clerk.breakApi('error');
+
+    const res = await call('POST', `/api/admin/users/${id}/block`, {
+      token: admin,
+      body: { reason: 'spam' },
+    });
+    assert.equal(res.status, 502);
+    assert.equal(res.body.code, 'clerk_unavailable');
+    assert.match(res.body.error ?? '', new RegExp(`/api/admin/users/${id}/sessions/end`));
+    assert.deepEqual(ended, [{ userId: id }]);
+    assert.ok(db.findUserByEmail(USER)?.banned_at);
+    // The Clerk session is still there, but the account is refused
+    const refused = await call('GET', '/api/canvas', { token: user });
+    assert.equal(refused.status, 403);
+    assert.equal(refused.body.code, 'banned');
+  });
+});
+
+describe('an account not linked to Clerk', () => {
+  // A row left from the password sign-in: an address, no clerk_user_id
+  async function withLegacyAccount() {
+    const started = await start();
+    const admin = await started.signUp(ADMIN);
+    const legacy = started.db.ensureVerifiedUser('old@vu.lt', 'hash', 1000);
+    assert.equal(legacy.clerk_user_id, null);
+    return { ...started, admin, id: legacy.id };
+  }
+
+  it('has sessions null and is not asked about in Clerk', async () => {
+    const { call, clerk, admin } = await withLegacyAccount();
+    const calls = clerk.apiCalls;
+    const found = await call('GET', '/api/admin/users?query=old', { token: admin });
+    assert.deepEqual(
+      found.body.users?.map((u) => [u.email, u.sessions]),
+      [['old@vu.lt', null]]
+    );
+    assert.equal(clerk.apiCalls, calls);
+  });
+
+  it('ends no sessions and blocks without Clerk', async () => {
+    const { call, clerk, admin, id, ended } = await withLegacyAccount();
+    const calls = clerk.apiCalls;
+    const res = await call('POST', `/api/admin/users/${id}/sessions/end`, { token: admin });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ended, 0);
+    assert.equal(res.body.user?.sessions, null);
+
+    const blocked = await call('POST', `/api/admin/users/${id}/block`, {
+      token: admin,
+      body: { reason: 'spam' },
+    });
+    assert.equal(blocked.status, 200);
+    assert.equal(blocked.body.user?.sessions, null);
+    assert.ok(blocked.body.user?.bannedAt);
+    assert.deepEqual(ended, [{ userId: id }, { userId: id }]);
+    assert.equal(clerk.apiCalls, calls);
   });
 });
 

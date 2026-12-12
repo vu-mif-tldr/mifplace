@@ -20,11 +20,8 @@ export interface UserRow {
   ban_reason: string | null;
 }
 
-// The user of a session, with the time the session was last seen
-export type SessionUserRow = UserRow & { session_last_seen_at: number };
-
-// An account as an administrator sees it: with the number of its sessions that have not expired
-export type AdminUserRow = UserRow & { sessions: number };
+// An account as an administrator sees it. Its sessions live in Clerk, the admin routes ask there.
+export type AdminUserRow = UserRow;
 
 export type AdminAction =
   'block' | 'unblock' | 'end_sessions' | 'set_cooldown' | 'restore' | 'lock' | 'unlock';
@@ -256,10 +253,6 @@ export class MifDb {
   private readonly upsertVerifiedUser;
   private readonly insertEmailToken;
   private readonly selectEmailToken;
-  private readonly insertSession;
-  private readonly selectSessionUser;
-  private readonly updateSessionSeen;
-  private readonly deleteSessionByHash;
   private readonly verifyEmailTx;
   private readonly resetPasswordTx;
   private readonly changePasswordTx;
@@ -269,7 +262,7 @@ export class MifDb {
   private readonly selectAccount;
   private readonly blockUserTx;
   private readonly unblockUserTx;
-  private readonly endUserSessionsTx;
+  private readonly logEndSessionsTx;
   private readonly deleteAccountTx;
   private readonly selectAdminLog;
   private readonly selectLastPlacement;
@@ -361,20 +354,6 @@ export class MifDb {
     this.selectEmailToken = db.prepare(
       'SELECT user_id FROM email_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?'
     );
-    this.insertSession = db.prepare(
-      `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?)`
-    );
-    this.selectSessionUser = db.prepare(
-      `SELECT u.*, s.last_seen_at AS session_last_seen_at
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > ?`
-    );
-    this.updateSessionSeen = db.prepare(
-      'UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?'
-    );
-    this.deleteSessionByHash = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
-
     const setVerified = db.prepare(
       'UPDATE users SET verified_at = COALESCE(verified_at, ?) WHERE id = ?'
     );
@@ -385,11 +364,6 @@ export class MifDb {
     const deleteVerifyTokensOf = db.prepare(
       `DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'verify'`
     );
-    const deleteSessionsOf = db.prepare('DELETE FROM sessions WHERE user_id = ?');
-    const deleteOtherSessionsOf = db.prepare(
-      'DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?'
-    );
-    const deleteExpiredSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
     const deleteExpiredTokens = db.prepare('DELETE FROM email_tokens WHERE expires_at <= ?');
     // Run after the expired tokens are gone: a token left means a link that still works.
     // A blocked account stays, or the block would lift itself after a day; so does one the
@@ -423,7 +397,7 @@ export class MifDb {
       return this.selectUserById.get(token.user_id) as UserRow;
     });
 
-    // The new password, the used-up token and the closed sessions must change together.
+    // The new password and the used-up token must change together.
     this.resetPasswordTx = db.transaction(
       (tokenHash: string, passwordHash: string, now: number): UserRow | undefined => {
         const token = this.selectEmailToken.get(tokenHash, 'reset', now) as
@@ -433,21 +407,16 @@ export class MifDb {
         // The link came by email, so the address is verified too
         setVerified.run(now, token.user_id);
         deleteTokensOf.run(token.user_id);
-        deleteSessionsOf.run(token.user_id);
         return this.selectUserById.get(token.user_id) as UserRow;
       }
     );
 
-    this.changePasswordTx = db.transaction(
-      (userId: number, passwordHash: string, keepSessionHash: string): void => {
-        setPassword.run(passwordHash, userId);
-        deleteTokensOf.run(userId);
-        deleteOtherSessionsOf.run(userId, keepSessionHash);
-      }
-    );
+    this.changePasswordTx = db.transaction((userId: number, passwordHash: string): void => {
+      setPassword.run(passwordHash, userId);
+      deleteTokensOf.run(userId);
+    });
 
     this.removeExpiredAuthTx = db.transaction((now: number, unverifiedBefore: number) => ({
-      sessions: deleteExpiredSessions.run(now).changes,
       tokens: deleteExpiredTokens.run(now).changes,
       users: deleteUnverifiedUsers.run(unverifiedBefore).changes,
     }));
@@ -468,16 +437,14 @@ export class MifDb {
       promoted: promoteAdmins.run(emails).changes,
     }));
 
-    const accountColumns = `u.*, (SELECT count(*) FROM sessions s
-                                    WHERE s.user_id = u.id AND s.expires_at > @now) AS sessions`;
     this.selectAccounts = db.prepare(
-      `SELECT ${accountColumns} FROM users u
+      `SELECT u.* FROM users u
          WHERE u.email IS NOT NULL AND (u.email LIKE @pattern ESCAPE '\\' OR u.id = @id)
          ORDER BY u.id = @id DESC, u.email LIMIT @limit`
     );
     // Only accounts: a system user or a deleted account has no address
     this.selectAccount = db.prepare(
-      `SELECT ${accountColumns} FROM users u WHERE u.id = @userId AND u.email IS NOT NULL`
+      'SELECT u.* FROM users u WHERE u.id = @userId AND u.email IS NOT NULL'
     );
     const insertAdminLog = db.prepare(
       `INSERT INTO admin_log (admin_id, action, target_user_id, details, timestamp)
@@ -487,11 +454,10 @@ export class MifDb {
       'UPDATE users SET banned_at = ?, ban_reason = ? WHERE id = ? AND email IS NOT NULL'
     );
 
-    // The block, the closed sessions and the log entry change together.
+    // The block and the log entry change together.
     this.blockUserTx = db.transaction(
       (adminId: number, userId: number, reason: string, now: number): boolean => {
         if (setBlocked.run(now, reason, userId).changes === 0) return false;
-        deleteSessionsOf.run(userId);
         insertAdminLog.run(adminId, 'block', userId, reason, now);
         return true;
       }
@@ -501,12 +467,11 @@ export class MifDb {
       insertAdminLog.run(adminId, 'unblock', userId, null, now);
       return true;
     });
-    this.endUserSessionsTx = db.transaction(
-      (adminId: number, userId: number, now: number): number | undefined => {
-        if (!this.selectAccount.get({ now, userId })) return undefined;
-        const ended = deleteSessionsOf.run(userId).changes;
+    this.logEndSessionsTx = db.transaction(
+      (adminId: number, userId: number, now: number): boolean => {
+        if (!this.selectAccount.get({ userId })) return false;
         insertAdminLog.run(adminId, 'end_sessions', userId, null, now);
-        return ended;
+        return true;
       }
     );
 
@@ -521,7 +486,6 @@ export class MifDb {
     this.deleteAccountTx = db.transaction((userId: number): boolean => {
       const user = this.selectUserById.get(userId) as UserRow | undefined;
       if (!user || user.email === null) return false;
-      deleteSessionsOf.run(userId);
       deleteTokensOf.run(userId);
       emptyUser.run(userId);
       return true;
@@ -983,44 +947,42 @@ export class MifDb {
   }
 
   // Accounts whose address contains the text, in the order of the addresses.
-  searchUsers(text: string, limit: number, now: number = Date.now()): AdminUserRow[] {
+  searchUsers(text: string, limit: number): AdminUserRow[] {
     // % and _ in the text are letters, not wildcards
     const pattern = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
     // A number is also a user id (as in changedBy of a restore): that account comes first
     const id = /^\d{1,15}$/.test(text.trim()) ? Number(text.trim()) : -1;
-    return this.selectAccounts.all({ now, pattern, id, limit }) as AdminUserRow[];
+    return this.selectAccounts.all({ pattern, id, limit }) as AdminUserRow[];
   }
 
   // One account by the id of its user. Undefined for a system user and a deleted account.
-  getAccount(userId: number, now: number = Date.now()): AdminUserRow | undefined {
-    return this.selectAccount.get({ now, userId }) as AdminUserRow | undefined;
+  getAccount(userId: number): AdminUserRow | undefined {
+    return this.selectAccount.get({ userId }) as AdminUserRow | undefined;
   }
 
-  // Blocks an account (FR-13), closes its sessions and writes it to the admin log.
-  // Undefined if there is no such account.
+  // Blocks an account (FR-13) and writes it to the admin log; its Clerk sessions are revoked
+  // by the caller. Undefined if there is no such account.
   blockUser(
     adminId: number,
     userId: number,
     reason: string,
     now: number = Date.now()
   ): AdminUserRow | undefined {
-    return this.blockUserTx(adminId, userId, reason, now)
-      ? this.getAccount(userId, now)
-      : undefined;
+    return this.blockUserTx(adminId, userId, reason, now) ? this.getAccount(userId) : undefined;
   }
 
   unblockUser(adminId: number, userId: number, now: number = Date.now()): AdminUserRow | undefined {
-    return this.unblockUserTx(adminId, userId, now) ? this.getAccount(userId, now) : undefined;
+    return this.unblockUserTx(adminId, userId, now) ? this.getAccount(userId) : undefined;
   }
 
-  // Signs every browser of an account out. Returns how many sessions ended, undefined if
-  // there is no such account.
-  endUserSessions(adminId: number, userId: number, now: number = Date.now()): number | undefined {
-    return this.endUserSessionsTx(adminId, userId, now);
+  // Writes to the admin log that an administrator ended every session of an account; the
+  // sessions themselves are revoked in Clerk by the caller. False if there is no such account.
+  logEndSessions(adminId: number, userId: number, now: number = Date.now()): boolean {
+    return this.logEndSessionsTx(adminId, userId, now);
   }
 
   // Deletes an account at its owner's request: the address and the password are gone, the
-  // sessions closed, the pixels stay in the log without an owner anyone could name. False if
+  // pixels stay in the log without an owner anyone could name. False if
   // there is no such account.
   deleteAccount(userId: number): boolean {
     return this.deleteAccountTx(userId);
@@ -1052,8 +1014,8 @@ export class MifDb {
     return this.verifyEmailTx(tokenHash, now);
   }
 
-  // Uses up a 'reset' token: sets the new password hash and closes every session of the
-  // account. Undefined for an unknown, used or expired token.
+  // Uses up a 'reset' token: sets the new password hash. Undefined for an unknown, used or
+  // expired token.
   resetPassword(
     tokenHash: string,
     passwordHash: string,
@@ -1062,43 +1024,16 @@ export class MifDb {
     return this.resetPasswordTx(tokenHash, passwordHash, now);
   }
 
-  // Sets a new password hash and closes every session of the account but the one given.
-  changePassword(userId: number, passwordHash: string, keepSessionHash: string): void {
-    this.changePasswordTx(userId, passwordHash, keepSessionHash);
+  // Sets a new password hash.
+  changePassword(userId: number, passwordHash: string): void {
+    this.changePasswordTx(userId, passwordHash);
   }
 
-  createSession(
-    tokenHash: string,
-    userId: number,
-    expiresAt: number,
-    now: number = Date.now()
-  ): void {
-    this.insertSession.run(tokenHash, userId, now, expiresAt, now);
-  }
-
-  // The user of a session that has not expired. A blocked user is returned too (banned_at),
-  // the caller decides.
-  findSession(tokenHash: string, now: number = Date.now()): SessionUserRow | undefined {
-    return this.selectSessionUser.get(tokenHash, now) as SessionUserRow | undefined;
-  }
-
-  touchSession(tokenHash: string, now: number = Date.now()): void {
-    this.updateSessionSeen.run(now, tokenHash);
-  }
-
-  // Signs one browser out. False if there was no such session.
-  deleteSession(tokenHash: string): boolean {
-    return this.deleteSessionByHash.run(tokenHash).changes > 0;
-  }
-
-  // Deletes expired sessions and tokens, and accounts created before unverifiedBefore that
+  // Deletes expired tokens, and accounts created before unverifiedBefore that
   // never verified their address and have no link left that still works (a link sent again
   // later keeps its account until it expires). An account an administrator blocked or acted
   // on is kept. Returns how many of each.
-  removeExpiredAuth(
-    now: number,
-    unverifiedBefore: number
-  ): { sessions: number; tokens: number; users: number } {
+  removeExpiredAuth(now: number, unverifiedBefore: number): { tokens: number; users: number } {
     return this.removeExpiredAuthTx(now, unverifiedBefore);
   }
 

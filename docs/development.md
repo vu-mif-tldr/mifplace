@@ -86,7 +86,7 @@ The WebSocket settings (`WS_BATCH_MS`, `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS`, 
 
 ## Accounts
 
-Sign-in with an email address and a password, `/api/auth/*` in [api.md](api.md). The code is in `backend/src/auth/`, the tables (`users`, `sessions`, `email_tokens`) in migration 007.
+Sign-in with an email address and a password, `/api/auth/*` in [api.md](api.md). The code is in `backend/src/auth/`, the tables (`users`, `email_tokens`) in migration 007; the `sessions` table there was dropped in 014, Clerk keeps the sessions.
 
 - **Sign in locally:** with the development account, `DEV_USER_EMAIL` and `DEV_USER_PASSWORD` in `.env` (the values of `.env.example` work). The backend creates it at start, already confirmed. A checkout with an older `.env` needs these two lines copied from `.env.example`. Production refuses to start with them.
 - **Try the registration:** open the page and register any `@vu.lt` address. Without `SMTP_HOST` the email is printed in the backend console; open its link to confirm the address, then sign in.
