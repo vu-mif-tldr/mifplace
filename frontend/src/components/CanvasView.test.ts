@@ -2,7 +2,8 @@
 import { mount } from '@vue/test-utils';
 import CanvasView from './CanvasView.vue';
 import CellLoupe from './CellLoupe.vue';
-import { LOUPE_MIDDLE_PX } from '../loupe';
+import { LOUPE_MIDDLE_PX, LOUPE_ROOM, LOUPE_SIDE } from '../loupe';
+import { SIDE_LAYOUT_QUERY } from '../layout';
 import SelectionRing from './SelectionRing.vue';
 
 // happy-dom measures nothing and draws nothing: the viewport size comes from a fake
@@ -225,6 +226,63 @@ describe('CanvasView', () => {
     expect(wrapper.get('.loupe-label').text()).toBe('60, 100');
   });
 
+  describe('in the side layout (a phone held sideways)', () => {
+    // A stubbed matchMedia: the side layout query matches while `side` is on
+    let side = true;
+    const listeners = new Set<() => void>();
+    beforeEach(() => {
+      side = true;
+      listeners.clear();
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        get matches() {
+          return query === SIDE_LAYOUT_QUERY && side;
+        },
+        // Only the side layout query's listeners: the ratio query adds a new one on each change
+        addEventListener: (_: string, listener: () => void) =>
+          query === SIDE_LAYOUT_QUERY && listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }));
+    });
+
+    it('shows no loupe over a canvas with too little room, so a tap picks the cell under it', async () => {
+      // 568x320: the canvas view is 211 px high; the loupe would cover two thirds of it
+      const { wrapper } = canvasView({ selectedCell: { x: 60, y: 100 } });
+      resize(536, 211);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findComponent(CellLoupe).exists()).toBe(false);
+      expect(wrapper.find('.loupe-label').exists()).toBe(false);
+      // The coordinates are next to the ring instead
+      expect(wrapper.getComponent(SelectionRing).props('label')).toBe('60, 100');
+    });
+
+    it('keeps the loupe where the canvas has room for it', async () => {
+      // 1280x500: the canvas view is 399 px high, two loupes are 352 px
+      const { wrapper } = canvasView({ selectedCell: { x: 60, y: 100 } });
+      resize(864, LOUPE_ROOM * LOUPE_SIDE);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findComponent(CellLoupe).exists()).toBe(true);
+      resize(864, LOUPE_ROOM * LOUPE_SIDE - 1);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findComponent(CellLoupe).exists()).toBe(false);
+    });
+
+    it('keeps the loupe of the stacked layout on the same small canvas, and follows the switch', async () => {
+      side = false;
+      const { wrapper } = canvasView({ selectedCell: { x: 60, y: 100 } });
+      resize(536, 211);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findComponent(CellLoupe).exists()).toBe(true);
+
+      side = true;
+      [...listeners].forEach((listener) => listener());
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findComponent(CellLoupe).exists()).toBe(false);
+
+      wrapper.unmount();
+      expect(listeners.size).toBe(0);
+    });
+  });
+
   it('shows no loupe once the cells are large enough to see', async () => {
     const { wrapper } = canvasView({ selectedCell: { x: 60, y: 100 } });
     resize(640, 640);
@@ -378,19 +436,21 @@ describe('CanvasView', () => {
     await wrapper.vm.$nextTick();
     const element = canvas.element as HTMLCanvasElement;
     expect(element.width).toBe(640);
-    expect(queries.map(({ query }) => query)).toEqual(['(resolution: 1dppx)']);
+    // The side layout query (for the loupe) is asked too; this test is about the ratio ones
+    const ratio = () => queries.filter(({ query }) => query.startsWith('(resolution'));
+    expect(ratio().map(({ query }) => query)).toEqual(['(resolution: 1dppx)']);
 
     vi.stubGlobal('devicePixelRatio', 2);
-    queries[0].listener!();
+    ratio()[0].listener!();
     await wrapper.vm.$nextTick();
     expect(element.width).toBe(1280);
     expect(element.style.width).toBe('640px');
     // The old query is dropped, the new one watches the new ratio
-    expect(queries[0].removed).toBe(true);
-    expect(queries[1].query).toBe('(resolution: 2dppx)');
+    expect(ratio()[0].removed).toBe(true);
+    expect(ratio()[1].query).toBe('(resolution: 2dppx)');
 
     wrapper.unmount();
-    expect(queries[1].removed).toBe(true);
+    expect(ratio()[1].removed).toBe(true);
   });
 
   it('dims the canvas while paused', () => {

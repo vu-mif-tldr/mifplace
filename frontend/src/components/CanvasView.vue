@@ -4,7 +4,8 @@ import type { CanvasSize, CanvasState, PaletteColor } from '@mifplace/shared';
 import type { Bloom } from '../blooms';
 import { drawCanvas, paintCell, showCanvas } from '../canvas';
 import { texts } from '../texts';
-import { LOUPE_UNTIL_PX, lensPoint, loupePlace } from '../loupe';
+import { LOUPE_UNTIL_PX, lensPoint, loupeHasRoom, loupePlace } from '../loupe';
+import { SIDE_LAYOUT_QUERY } from '../layout';
 import {
   cellAt,
   cellCenter,
@@ -125,13 +126,21 @@ function onRatioChange() {
   watchPixelRatio();
 }
 
+// Whether the side layout is on (layout.ts): there a canvas with too little room shows no loupe
+const sideQuery =
+  typeof window.matchMedia === 'function' ? window.matchMedia(SIDE_LAYOUT_QUERY) : null;
+const side = ref(sideQuery?.matches ?? false);
+const onSideChange = () => (side.value = sideQuery?.matches ?? false);
+
 onMounted(() => {
   if (viewportEl.value) resizeObserver.observe(viewportEl.value);
   watchPixelRatio();
+  sideQuery?.addEventListener('change', onSideChange);
 });
 onUnmounted(() => {
   resizeObserver.disconnect();
   ratioQuery?.removeEventListener('change', onRatioChange);
+  sideQuery?.removeEventListener('change', onSideChange);
 });
 
 // The canvas element in whole screen pixels, so the browser does not scale it again
@@ -286,10 +295,12 @@ const ringLabel = computed(() =>
     : ''
 );
 
-// The loupe while cells are too small to tell apart, and only while the cell is in view
+// The loupe while cells are too small to tell apart, and only while the cell is in view; in
+// the side layout only where the canvas has room for it (loupeHasRoom)
 const loupe = computed(() => {
   const centre = ring.value;
   if (!centre || cellPx.value >= LOUPE_UNTIL_PX) return null;
+  if (side.value && !loupeHasRoom(viewWidth.value, viewHeight.value)) return null;
   if (centre.x < 0 || centre.y < 0 || centre.x > viewWidth.value || centre.y > viewHeight.value)
     return null;
   return loupePlace(centre, cellPx.value, viewWidth.value, viewHeight.value);

@@ -1,6 +1,7 @@
 import {
   LOUPE_MIDDLE_PX,
   LOUPE_REACH,
+  LOUPE_ROOM,
   LOUPE_SIDE,
   drawLens,
   hexRgb,
@@ -8,6 +9,7 @@ import {
   lensOffset,
   lensPoint,
   loupeCell,
+  loupeHasRoom,
   loupePlace,
 } from './loupe';
 
@@ -145,5 +147,21 @@ describe('drawLens', () => {
     expect([...out.slice((radius * LOUPE_SIDE + radius + 40) * 4).slice(0, 3)]).toEqual([
       12, 16, 48,
     ]);
+  });
+});
+
+describe('loupeHasRoom', () => {
+  it('needs two loupes on the shorter side of the canvas view', () => {
+    expect(LOUPE_ROOM * LOUPE_SIDE).toBe(352);
+    // Phones held sideways: 480x320, 568x320, 844x390, 932x430 (176 to 329 px high views)
+    expect(loupeHasRoom(176, 219)).toBe(false);
+    expect(loupeHasRoom(536, 211)).toBe(false);
+    expect(loupeHasRoom(428, 289)).toBe(false);
+    expect(loupeHasRoom(516, 329)).toBe(false);
+    // A short desktop window, 1280x500: 399 px
+    expect(loupeHasRoom(864, 399)).toBe(true);
+    expect(loupeHasRoom(352, 352)).toBe(true);
+    expect(loupeHasRoom(352, 351)).toBe(false);
+    expect(loupeHasRoom(351, 900)).toBe(false);
   });
 });
