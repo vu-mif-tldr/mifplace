@@ -4,6 +4,7 @@ import CanvasView from './CanvasView.vue';
 import CellLoupe from './CellLoupe.vue';
 import { LOUPE_MIDDLE_PX, LOUPE_ROOM, LOUPE_SIDE } from '../loupe';
 import { SIDE_LAYOUT_QUERY } from '../layout';
+import { labelWidth } from '../view';
 import SelectionRing from './SelectionRing.vue';
 
 // happy-dom measures nothing and draws nothing: the viewport size comes from a fake
@@ -166,6 +167,35 @@ describe('CanvasView', () => {
     expect(wrapper.get('.hover-label').text()).toBe('2, 1');
     await pointer(viewport, 'pointerleave');
     expect(wrapper.find('.hover-label').exists()).toBe(false);
+  });
+
+  it('puts the coordinates where the edge of the view does not cut them', async () => {
+    // 568x320 held sideways: a 211 px view, 1.65 px per cell, no loupe in the side layout
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === SIDE_LAYOUT_QUERY,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { wrapper } = canvasView({ selectedCell: { x: 30, y: 64 } });
+    resize(211, 211);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.getComponent(SelectionRing).props('labelSide')).toBe('right');
+    await wrapper.setProps({ selectedCell: { x: 115, y: 64 } });
+    expect(wrapper.getComponent(SelectionRing).props('labelSide')).toBe('left');
+    // The hover label of the mouse follows the same rule
+    const viewport = wrapper.get('.viewport');
+    await pointer(viewport, 'pointermove', { x: 200, y: 100 });
+    expect(wrapper.get('.hover-label').classes()).toContain('left');
+    await pointer(viewport, 'pointermove', { x: 20, y: 100 });
+    expect(wrapper.get('.hover-label').classes()).not.toContain('left');
+    // 480x320: a 176 px view has room on neither side of a cell in the middle
+    resize(176, 176);
+    await wrapper.setProps({ selectedCell: { x: 64, y: 64 } });
+    const ring = wrapper.getComponent(SelectionRing);
+    expect(ring.props('labelSide')).toBe('above');
+    expect(ring.props('labelShift')).toBe(-labelWidth('64, 64') / 2);
+    await wrapper.setProps({ selectedCell: { x: 64, y: 12 } });
+    expect(wrapper.getComponent(SelectionRing).props('labelSide')).toBe('below');
   });
 
   it('draws the ring on the selected cell and the hover ring elsewhere only', async () => {

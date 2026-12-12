@@ -61,3 +61,45 @@ export function visiblePart(rect: Rect, width: number, height: number): Rect {
 export function ringSize(cellPx: number) {
   return Math.max(34, cellPx + 18);
 }
+
+// Width of a coordinate label (CoordsLabel.vue), px: 11 px of padding on each side and
+// about 8 px per character of its monospace 13 px text ("127, 127" is 86 px)
+export function labelWidth(text: string): number {
+  return 22 + 8 * text.length;
+}
+
+// Whether the coordinates of a cell go left of its mark instead of right: right while they
+// fit there, else left where they fit, else the side with more room, so the right edge of the
+// view does not cut them off. `x` is the centre of the cell, `reach` how far from it the label
+// starts, `width` the label's width.
+export function labelOnLeft(x: number, reach: number, width: number, viewWidth: number): boolean {
+  if (x + reach + width <= viewWidth) return false;
+  if (x - reach - width >= 0) return true;
+  return x > viewWidth / 2;
+}
+
+// Height of a coordinate label, px: 13 px text on a 16 px line and 5 px of padding above and below
+export const LABEL_HEIGHT = 26;
+
+// Where the coordinates of the selected cell go around its mark: right while they fit there,
+// else left, else (a view too narrow for either, 480x320 held sideways) above the mark, or
+// below it at the top of the view. `reach` is how far from the centre of the cell they start.
+export type LabelSide = 'right' | 'left' | 'above' | 'below';
+
+export function labelSide(
+  x: number,
+  y: number,
+  reach: number,
+  width: number,
+  viewWidth: number
+): LabelSide {
+  if (x + reach + width <= viewWidth) return 'right';
+  if (x - reach - width >= 0) return 'left';
+  return y - reach - LABEL_HEIGHT >= 0 ? 'above' : 'below';
+}
+
+// Above or below the mark: the left edge of the label from the centre of the cell, so the
+// label is centred on the cell but stays inside the view
+export function labelShift(x: number, width: number, viewWidth: number): number {
+  return Math.min(Math.max(-width / 2, -x), viewWidth - x - width);
+}
