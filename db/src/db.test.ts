@@ -576,6 +576,51 @@ describe('MifDb accounts', () => {
     assert.equal(linked.id, legacy.id);
     assert.equal(linked.clerk_user_id, 'user_clerk_2');
   });
+
+  it('lists the accounts linked to Clerk and empties one deleted there', () => {
+    const { mif, db } = accountsDb();
+    const admin = mif.upsertClerkUser('user_admin', 'admin@vu.lt', 1000);
+    mif.syncAdmins(['admin@vu.lt']);
+    const user = mif.upsertClerkUser('user_jonas', 'jonas@vu.lt', 1000);
+    mif.ensureVerifiedUser('ona@vu.lt', 'legacy-hash', 1000);
+    mif.appendEvent({ user_id: user.id, color_id: 0, position: 3 }, 2000);
+    mif.blockUser(admin.id, user.id, 'spam', 2500);
+    // Only the Clerk accounts, in the order of their ids; the system user and a password-only
+    // account have no Clerk user
+    assert.deepEqual(mif.listClerkUsers(), [
+      { id: admin.id, clerk_user_id: 'user_admin' },
+      { id: user.id, clerk_user_id: 'user_jonas' },
+    ]);
+
+    assert.equal(mif.deleteAccount(user.id), true);
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    // Nothing in the row says whose it was, the block included
+    assert.deepEqual(row, {
+      id: user.id,
+      clerk_user_id: null,
+      email: null,
+      password_hash: null,
+      role: 'user',
+      created_at: 1000,
+      verified_at: null,
+      banned_at: null,
+      ban_reason: null,
+    });
+    assert.equal(mif.findUserByClerkId('user_jonas'), undefined);
+    assert.deepEqual(mif.listClerkUsers(), [{ id: admin.id, clerk_user_id: 'user_admin' }]);
+    // The pixel stays, with its now nameless user
+    const events = db.prepare('SELECT user_id FROM events').all();
+    assert.deepEqual(events, [{ user_id: user.id }]);
+    // An administrator's account is emptied the same way, role and all
+    assert.equal(mif.deleteAccount(admin.id), true);
+    assert.equal(mif.listClerkUsers().length, 0);
+    assert.equal(mif.deleteAccount(user.id), false);
+
+    // Signing up again in Clerk is a new account, not the old row
+    const again = mif.upsertClerkUser('user_jonas_2', 'jonas@vu.lt', 4000);
+    assert.notEqual(again.id, user.id);
+    assert.equal(again.banned_at, null);
+  });
 });
 
 describe('MifDb cooldown', () => {

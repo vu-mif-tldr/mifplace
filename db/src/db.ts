@@ -251,6 +251,7 @@ export class MifDb {
   private readonly selectUserByEmail;
   private readonly selectUserByClerkId;
   private readonly selectUserById;
+  private readonly selectClerkUsers;
   private readonly upsertClerkUserTx;
   private readonly registerUserTx;
   private readonly upsertVerifiedUser;
@@ -305,6 +306,9 @@ export class MifDb {
     this.selectUserByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
     this.selectUserByClerkId = db.prepare('SELECT * FROM users WHERE clerk_user_id = ?');
     this.selectUserById = db.prepare('SELECT * FROM users WHERE id = ?');
+    this.selectClerkUsers = db.prepare(
+      'SELECT id, clerk_user_id FROM users WHERE clerk_user_id IS NOT NULL ORDER BY id'
+    );
     const insertClerkUser = db.prepare(
       `INSERT INTO users (clerk_user_id, email, created_at, verified_at)
          VALUES (?, ?, ?, ?)
@@ -949,6 +953,12 @@ export class MifDb {
     return this.selectUserByClerkId.get(clerkUserId) as UserRow | undefined;
   }
 
+  // Every account linked to a Clerk user, for the check at start that finds the ones deleted
+  // in Clerk (backend/src/auth/clerk-deleted.ts).
+  listClerkUsers(): Array<{ id: number; clerk_user_id: string }> {
+    return this.selectClerkUsers.all() as Array<{ id: number; clerk_user_id: string }>;
+  }
+
   // Finds or creates the local user row for a Clerk user, linking by email if a legacy row
   // already exists. Always marks verified_at so admin role syncing applies immediately.
   upsertClerkUser(clerkUserId: string, email: string, now: number = Date.now()): UserRow {
@@ -1019,9 +1029,9 @@ export class MifDb {
     return this.endUserSessionsTx(adminId, userId, now);
   }
 
-  // Deletes an account at its owner's request: the address and the password are gone, the
-  // sessions closed, the pixels stay in the log without an owner anyone could name. False if
-  // there is no such account.
+  // Deletes an account at its owner's request (also when the owner deleted it in Clerk): the
+  // address, the password and the link to Clerk are gone, the sessions closed, the pixels stay
+  // in the log without an owner anyone could name. False if there is no such account.
   deleteAccount(userId: number): boolean {
     return this.deleteAccountTx(userId);
   }

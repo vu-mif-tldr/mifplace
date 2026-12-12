@@ -24,6 +24,7 @@ import {
 } from '@mifplace/db';
 import { createAdminRouter, requireAdmin, type RestoreArea } from './auth/admin.js';
 import { createAuthRouter, createClerkProvider, type AuthOptions } from './auth/clerk.js';
+import { clerkWebhookHandlers } from './auth/clerk-deleted.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { PixelCooldown, cooldownState } from './cooldown.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
@@ -124,6 +125,25 @@ export function createApp({
   if (auth) {
     const clerk = auth.authenticate ? undefined : (auth.clerk ?? createClerkProvider());
     const resolvedAuth: AuthOptions = clerk ? { ...auth, clerk } : auth;
+
+    // Clerk's own servers telling us a user was deleted. They have no session and are not our
+    // page: the signature of the request is the proof. So this comes first, before the Clerk
+    // middleware, the session check and the same-origin check below.
+    if (resolvedAuth.webhookSigningSecret) {
+      app.post(
+        '/api/webhooks/clerk',
+        ...clerkWebhookHandlers(
+          {
+            signingSecret: resolvedAuth.webhookSigningSecret,
+            store: resolvedAuth.store,
+            onSessionsEnded: resolvedAuth.onSessionsEnded,
+          },
+          limits
+        ),
+        apiErrors()
+      );
+    }
+
     if (clerk) app.use('/api', clerk.middleware);
 
     // Public auth inspection route (GET /api/auth/me)

@@ -49,6 +49,10 @@ export type RateLimits = {
   sessionPerMinute: number;
   // The same routes together per user, counted after the session check
   sessionPerUserPerMinute: number;
+  // POST /api/webhooks/clerk: Clerk telling the server about deleted accounts. Clerk sends one
+  // request per event and retries the refused ones later, so a few a minute are normal; the
+  // limit only keeps unsigned junk from costing much.
+  webhookPerMinute: number;
   // Everything else: the page itself, its scripts, styles and fonts, and the 404 page
   otherPerMinute: number;
 };
@@ -67,6 +71,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   adminPerMinute: 120,
   sessionPerMinute: 600,
   sessionPerUserPerMinute: 600,
+  webhookPerMinute: 60,
   otherPerMinute: 120,
 };
 
@@ -107,6 +112,7 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
       'RATE_LIMIT_SESSION_PER_USER_PER_MINUTE',
       d.sessionPerUserPerMinute
     ),
+    webhookPerMinute: positiveInt(env, 'RATE_LIMIT_WEBHOOK_PER_MINUTE', d.webhookPerMinute),
     otherPerMinute: positiveInt(env, 'RATE_LIMIT_OTHER_PER_MINUTE', d.otherPerMinute),
   };
 }

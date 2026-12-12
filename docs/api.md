@@ -19,6 +19,7 @@
 | Other `/api/auth/*`               | `RATE_LIMIT_AUTH_PER_MINUTE`        | 120/min  |
 | `/api/admin/*` (all together)     | `RATE_LIMIT_ADMIN_PER_MINUTE`       | 120/min  |
 | Every `/api` route with a session | `RATE_LIMIT_SESSION_PER_MINUTE`     | 600/min  |
+| `POST /api/webhooks/clerk`        | `RATE_LIMIT_WEBHOOK_PER_MINUTE`     | 60/min   |
 | The page, its files, the 404 page | `RATE_LIMIT_OTHER_PER_MINUTE`       | 120/min  |
 
 The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
@@ -32,11 +33,11 @@ The routes that need a session (see "Sessions" below) also count together, befor
 
 These only stop a script that floods the API. They are not the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
 
-**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/auth/*` and `/api/admin/*`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
+**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/auth/*` and `/api/admin/*`, 64 KiB for `POST /api/webhooks/clerk`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
 
-**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `wrong passwords`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
+**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, `webhook signature`, or `wrong passwords`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
 
-**Sessions.** Every `/api` route needs a session, the cookie a visitor gets by signing in ([Accounts](#accounts-apiauth)). The exception is `/api/auth/*`; `GET /health` is public too. A route added later is closed without saying so.
+**Sessions.** Every `/api` route needs a session, the cookie a visitor gets by signing in ([Accounts](#accounts-apiauth)). The exceptions are `/api/auth/*` and [`POST /api/webhooks/clerk`](#clerk-webhook-post-apiwebhooksclerk), which Clerk signs instead; `GET /health` is public too. A route added later is closed without saying so.
 
 | Status | Body                                                                         | Case                                                          |
 | ------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -240,7 +241,7 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 - **Verification:** the email links to `PUBLIC_URL/#/verify/<token>`; the page there has a button that sends `POST /api/auth/verify` (a button, because mail scanners open every link). The link works once, for 24 hours; an account not verified by then is deleted. Verifying does not sign in. Registering again before verifying replaces the password and makes earlier links invalid.
 - **Reset:** the email links to `PUBLIC_URL/#/reset/<token>`, valid once, for 1 hour. A reset also verifies the address.
 - **Session:** the cookie `session` (`__Host-session` over HTTPS) is `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS, and lasts 90 days. The server keeps only a hash of it. A blocked user has no session.
-- **Deleting an account** (`DELETE /api/auth/account`, with the password once more): the address and the password hash are removed, every browser is signed out, the address can register again as a new account. The pixels stay in the log: their user row is kept, emptied, so nobody can be named as their author.
+- **Deleting an account** happens in Clerk: the person deletes it in their Clerk profile, or an administrator in the Clerk Dashboard. Clerk tells the server with the [webhook](#clerk-webhook-post-apiwebhooksclerk), and the server empties the local account: the address, the link to the Clerk user, the role and a block are removed, its live connections are closed. The pixels stay in the log: their user row is kept, emptied, so nobody can be named as their author. Signing up again with the same address in Clerk is a new account, with none of the old pixels. A deletion whose webhook never arrived (the server was down, the endpoint not set up) is found at the next start: the server asks Clerk which of its linked users still exist and empties the rest the same way.
 - **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when such an address is verified; an address taken out of the list loses the role at the next start.
 - **Who is registered stays private:** `register` and `forgot` answer `202` whether the address has an account or not (its owner gets an email saying so); `login` answers the same `401` for an unknown address and a wrong password.
 - **Same site only:** a request other than `GET` with an `Origin` header of another site is refused (`403`). The page's own host is allowed, `WS_ALLOWED_ORIGINS` adds others.
@@ -270,6 +271,22 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 | `503`  | `mail_unavailable`    | The email could not be sent, or `MAIL_PER_HOUR` is used up            |
 | `503`  | `busy`                | Too many passwords are being checked at once, try again               |
 | `500`  | `internal`            | Anything else                                                         |
+
+### Clerk webhook: `POST /api/webhooks/clerk`
+
+Clerk calls it when a user is deleted (event `user.deleted`), so the server can empty that account (see "Deleting an account" above). It needs no session and no same-site `Origin`: the request is signed by Clerk (Svix headers `svix-id`, `svix-timestamp`, `svix-signature`) with the secret of the endpoint, `CLERK_WEBHOOK_SIGNING_SECRET`. Without that setting the route does not exist (it answers like any `/api` route without a session, `401`), and the server says so in its log at start. Setting it up in the Clerk Dashboard: [deploy/README.md](../deploy/README.md#first-setup).
+
+| Status | Body                                                                     | Case                                                                                                    |
+| ------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `200`  | `{"success":true}`                                                       | `user.deleted`: the account is emptied, or there is none for that Clerk user (also when sent once more) |
+| `200`  | `{"success":true}`                                                       | Any other event: nothing happens                                                                        |
+| `400`  | `{"success":false,"error":"Invalid webhook signature"}`                  | No signature, a wrong one, or one older than 5 minutes                                                  |
+| `400`  | `{"success":false,"error":"user.deleted without a user id"}`             | A signed `user.deleted` without `data.id`                                                               |
+| `413`  | `{"success":false,"error":"Request body too large"}`                     | The body is larger than 64 KiB                                                                          |
+| `429`  | `{"success":false,"error":"Too many requests, please try again later."}` | `RATE_LIMIT_WEBHOOK_PER_MINUTE`                                                                         |
+| `500`  | `{"success":false,"error":"Internal server error"}`                      | The database failed                                                                                     |
+
+Clerk sends an event again later after any answer other than `2xx`, so a `500` or a refused signature (a wrong secret in `app.env`) is not lost once fixed. The signature covers the exact bytes of the body, so the server checks it before parsing the JSON. The log gets one line per event with the local user id, never the address: `Clerk webhook: user 42 was deleted in Clerk, the account is emptied`.
 
 ### Administrators: `/api/admin/*`
 
