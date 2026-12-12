@@ -11,6 +11,11 @@ import {
   cellCenter,
   clampOffset,
   fitCellSize,
+  labelOnLeft,
+  labelShift,
+  labelSide,
+  labelWidth,
+  ringSize,
   visiblePart,
   zoomOffset,
   type Cell,
@@ -288,6 +293,16 @@ function onCanvasClick(event: MouseEvent) {
 const ring = computed(() =>
   props.selectedCell ? cellCenter(props.selectedCell, offset.value, cellPx.value) : null
 );
+// Near an edge of the view the coordinates go to another side of the ring, so they are not cut off
+const ringLabelPlace = computed(() => {
+  const centre = ring.value;
+  if (!centre || !ringLabel.value) return { side: 'right' as const, shift: 0 };
+  const width = labelWidth(ringLabel.value);
+  return {
+    side: labelSide(centre.x, centre.y, ringSize(cellPx.value) / 2 + 8, width, viewWidth.value),
+    shift: labelShift(centre.x, width, viewWidth.value),
+  };
+});
 // With the loupe open the coordinates of the selected cell are in it, not next to the ring
 const ringLabel = computed(() =>
   props.selectedCell && !loupe.value
@@ -312,11 +327,20 @@ const hoverRing = computed(() => {
   const cell = hoveredCell.value;
   const picked = props.selectedCell;
   if (!cell || (picked && picked.x === cell.x && picked.y === cell.y)) return null;
+  const centre = cellCenter(cell, offset.value, cellPx.value);
+  const size = Math.max(18, cellPx.value + 8);
   return {
-    ...cellCenter(cell, offset.value, cellPx.value),
-    size: Math.max(18, cellPx.value + 8),
+    ...centre,
+    size,
     // A cell under the mouse in the loupe has its coordinates there
     label: hoveredInLoupe.value ? '' : texts.coordinates(cell.x, cell.y),
+    // Left of the ring near the right edge of the view, as on the selected cell
+    labelLeft: labelOnLeft(
+      centre.x,
+      size / 2 + LABEL_GAP,
+      labelWidth(texts.coordinates(cell.x, cell.y)),
+      viewWidth.value
+    ),
   };
 });
 
@@ -393,8 +417,9 @@ const halo = computed(() => {
           <CoordsLabel
             v-if="hoverRing.label"
             class="hover-label"
+            :class="{ left: hoverRing.labelLeft }"
             :style="{
-              left: `${hoverRing.x + hoverRing.size / 2 + LABEL_GAP}px`,
+              left: `${hoverRing.labelLeft ? hoverRing.x - hoverRing.size / 2 - LABEL_GAP : hoverRing.x + hoverRing.size / 2 + LABEL_GAP}px`,
               top: `${hoverRing.y}px`,
             }"
             :text="hoverRing.label"
@@ -407,6 +432,8 @@ const halo = computed(() => {
           :cell-px="cellPx"
           :color="selectedColor"
           :label="ringLabel"
+          :label-side="ringLabelPlace.side"
+          :label-shift="ringLabelPlace.shift"
         />
         <Transition name="loupe">
           <CellLoupe
@@ -492,6 +519,11 @@ const halo = computed(() => {
 .hover-label,
 .loupe-label {
   transform: translateY(-50%);
+}
+
+/* Left of the ring: its right edge at `left` */
+.hover-label.left {
+  transform: translate(-100%, -50%);
 }
 
 /* The loupe opens out of the selected cell */

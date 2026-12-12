@@ -4,6 +4,11 @@ import {
   clampOffset,
   clickAction,
   fitCellSize,
+  labelOnLeft,
+  labelShift,
+  labelSide,
+  labelWidth,
+  LABEL_HEIGHT,
   ringSize,
   visiblePart,
   zoomOffset,
@@ -135,6 +140,45 @@ describe('visiblePart', () => {
   it('has zero size when the rectangle is outside', () => {
     const part = visiblePart({ x: 200, y: 0, width: 50, height: 50 }, 100, 100);
     expect(part.width).toBe(0);
+  });
+});
+
+describe('labelOnLeft', () => {
+  it('keeps the coordinates right of the mark while they fit there', () => {
+    // 568x320 held sideways: a 211 px view, the label starts 25 px from the cell
+    expect(labelWidth('50, 57')).toBe(70);
+    expect(labelWidth('127, 127')).toBe(86);
+    expect(labelOnLeft(100, 25, 70, 211)).toBe(false);
+    expect(labelOnLeft(211 - 25 - 70, 25, 70, 211)).toBe(false);
+    expect(labelOnLeft(600, 25, 86, 1400)).toBe(false);
+  });
+
+  it('moves them left where they would leave the view and fit on the left', () => {
+    expect(labelOnLeft(211 - 25 - 70 + 1, 25, 70, 211)).toBe(true);
+    expect(labelOnLeft(200, 25, 86, 211)).toBe(true);
+  });
+
+  it('takes the side with more room where they fit on neither', () => {
+    // 2 x (25 + 86) = 222 px is more than the view
+    expect(labelOnLeft(104, 25, 86, 211)).toBe(false);
+    expect(labelOnLeft(108, 25, 86, 211)).toBe(true);
+  });
+});
+
+describe('labelSide', () => {
+  it('goes right, else left, else above or below in a view too narrow for both', () => {
+    expect(labelSide(100, 100, 25, 70, 211)).toBe('right');
+    expect(labelSide(150, 100, 25, 70, 211)).toBe('left');
+    // 480x320 held sideways: a 176 px view, 2 x (25 + 70) is more
+    expect(labelSide(88, 100, 25, 70, 176)).toBe('above');
+    expect(labelSide(88, 25 + LABEL_HEIGHT, 25, 70, 176)).toBe('above');
+    expect(labelSide(88, 25 + LABEL_HEIGHT - 1, 25, 70, 176)).toBe('below');
+  });
+
+  it('centres a label above or below on the cell, inside the view', () => {
+    expect(labelShift(88, 70, 176)).toBe(-35);
+    expect(labelShift(20, 70, 176)).toBe(-20);
+    expect(labelShift(160, 70, 176)).toBe(-54);
   });
 });
 

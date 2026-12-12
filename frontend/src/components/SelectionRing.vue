@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ringSize } from '../view';
+import { LABEL_HEIGHT, ringSize, type LabelSide } from '../view';
 import CoordsLabel from './CoordsLabel.vue';
 
 // The mark on the selected cell: the coming pixel covers exactly its cell, nothing of the
@@ -15,12 +15,30 @@ const props = defineProps<{
   color: string | undefined;
   // Empty while the coordinates are shown elsewhere (in the loupe)
   label: string;
+  // Where the coordinates go around the ring, so the edge of the view does not cut them
+  // (labelSide in view.ts), and above or below it how far their left edge is from the centre
+  labelSide?: LabelSide;
+  labelShift?: number;
 }>();
 
 // Cells this large or larger have room for a frame inside
 const FRAMED_FROM_PX = 8;
 
 const size = computed(() => ringSize(props.cellPx));
+
+const labelStyle = computed(() => {
+  const reach = size.value / 2 + 8;
+  switch (props.labelSide) {
+    case 'left':
+      return { right: `${reach}px` };
+    case 'above':
+      return { left: `${props.labelShift ?? 0}px`, top: `${-reach - LABEL_HEIGHT}px` };
+    case 'below':
+      return { left: `${props.labelShift ?? 0}px`, top: `${reach}px` };
+    default:
+      return { left: `${reach}px` };
+  }
+});
 const framed = computed(() => props.cellPx >= FRAMED_FROM_PX);
 
 // The ticks run from one cell away from the cell to just inside ringSize
@@ -50,7 +68,7 @@ const ticks = computed(() => {
       :class="{ framed }"
       :style="{ width: `${cellPx}px`, height: `${cellPx}px`, background: color }"
     ></span>
-    <CoordsLabel v-if="label" class="label" :style="{ left: `${size / 2 + 8}px` }" :text="label" />
+    <CoordsLabel v-if="label" class="label" :style="labelStyle" :text="label" />
   </div>
 </template>
 

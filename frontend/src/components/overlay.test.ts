@@ -29,6 +29,19 @@ describe('SelectionRing', () => {
     expect(zoomed.get('.label').attributes('style')).toContain('left: 37px');
   });
 
+  it('puts its coordinates left of, above or below the ring when asked to', () => {
+    const style = (labelSide: 'left' | 'above' | 'below') =>
+      mount(SelectionRing, { props: { ...props, labelSide, labelShift: -30 } })
+        .get('.label')
+        .attributes('style');
+    expect(style('left')).toContain('right: 25px');
+    expect(style('left')).not.toContain('left:');
+    // 25 px from the centre, the label 26 px high
+    expect(style('above')).toContain('left: -30px');
+    expect(style('above')).toContain('top: -51px');
+    expect(style('below')).toContain('top: 25px');
+  });
+
   it('covers exactly the cell: ticks around a small one, a frame inside a large one', () => {
     const small = mount(SelectionRing, { props });
     expect(small.get('.cell').attributes('style')).toContain('width: 5px');

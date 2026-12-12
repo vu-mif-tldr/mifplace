@@ -10,6 +10,15 @@
 // 219 px canvas box with a 176 px drawn canvas. A narrower column would give it about 208 px,
 // but the 8 swatches of a row would be under 24 px wide, smaller than a finger should tap.
 //
+// Limits of the side layout:
+// - The canvas is 200 px or more from about 540 px of width and 304 px of height. Narrower
+//   (a phone in split screen, 360x340: 64 px) or lower (568x270: 169 px) it is smaller, and
+//   under about 300 px of height the side column scrolls to reach the button.
+// - There is no loupe over a phone's canvas (loupeHasRoom in loupe.ts): a tap picks the cell
+//   under the finger, and a correction by one cell needs a pinch to zoom in.
+// - A window 501 to 640 px high and narrower than 961 px is not covered: it keeps the
+//   stacked layout and its small canvas, as before (844x501: 59 px).
+//
 // CSS cannot import this string, so CanvasPage.vue, PaletteDock.vue and TopBar.vue write it
 // out in their @media rules; layout.test.ts keeps them equal.
 export const SIDE_LAYOUT_QUERY = '(orientation: landscape) and (max-height: 500px)';
