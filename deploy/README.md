@@ -33,9 +33,9 @@ Needs SSH access to the server with `sudo`.
 
 1. **DNS.** The domain is registered at Spaceship, its DNS is on Cloudflare (Free plan). In
    Cloudflare: `vu.place` → DNS → Records, add `CNAME`, name `demo`, target `vu.place`, proxy
-   status **DNS only** (grey cloud). Caddy gets the certificates itself, and behind the Cloudflare
-   proxy the app would see Cloudflare addresses instead of the users' ones.
-   Check: `dig +short demo.vu.place` prints the server address.
+   status **DNS only** (grey cloud) for now. Check: `dig +short demo.vu.place` prints the server
+   address. Once Caddy has the certificate, the proxy can be turned on, see
+   [Cloudflare proxy](#cloudflare-proxy).
 
 2. **Firewall.** Only SSH, HTTP and HTTPS are open:
 
@@ -90,6 +90,61 @@ Needs SSH access to the server with `sudo`.
 6. **Check.** <https://demo.vu.place> asks for the password and shows the sign-in screen;
    after registering with a VU address and confirming it, the canvas. If the page does
    not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued.
+
+## Cloudflare proxy
+
+With the proxy on (orange cloud), browsers connect to Cloudflare and Cloudflare connects to
+Caddy: attacks and bots are filtered before they reach the VPS.
+
+```text
+browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host ──> container
+                     CF-Connecting-IP:        {client_ip} from CF-Connecting-IP,
+                     the user's address       passed on as X-Forwarded-For
+```
+
+- **The users' addresses.** Requests now come from Cloudflare's addresses. The global options
+  block of [`Caddyfile`](Caddyfile) trusts Cloudflare's ranges and takes the user's address from
+  `CF-Connecting-IP`, and every `reverse_proxy` sends the app exactly that address in
+  `X-Forwarded-For` (`import to_app`), so `TRUST_PROXY=uniquelocal` stays as it is. A request
+  that bypasses Cloudflare keeps its own address; its headers are not believed. Cloudflare's
+  ranges rarely change; compare them with <https://www.cloudflare.com/ips/> now and then.
+- **Certificates.** Caddy keeps getting them from Let's Encrypt itself. Behind the proxy the
+  TLS-ALPN challenge fails and Caddy uses the HTTP challenge on port 80, which Cloudflare passes
+  through. So in Cloudflare → SSL/TLS → Edge Certificates, **Always Use HTTPS stays off**: Caddy
+  redirects HTTP to HTTPS itself, except the challenge. SSL/TLS → Overview: **Full (strict)**,
+  since Caddy's certificates are valid ones.
+- **Other zone settings.** SSL/TLS → Edge Certificates → Minimum TLS Version: 1.2. Caching →
+  Configuration → Browser Cache TTL: **Respect Existing Headers**, otherwise Cloudflare tells
+  browsers to keep `style.css` and `waitlist.js` for 4 hours after the landing page changes.
+- **WebSocket.** Cloudflare closes a WebSocket after 100 seconds without traffic; the app pings
+  an idle connection after 15 seconds, so `/api/ws` is not affected.
+- **Clerk.** The `clerk`, `accounts`, `clkmail`, `clk._domainkey` and `clk2._domainkey` records
+  stay **DNS only**, as Clerk requires.
+
+**Turning it on.**
+
+1. Put the global options block and the `(to_app)` snippet at the top of `/etc/caddy/Caddyfile`,
+   add `import to_app` to every `reverse_proxy`, then `caddy validate` and
+   `sudo systemctl reload caddy` (as in First setup). Safe before the proxy is on: nobody else
+   is trusted, so direct requests keep their own address.
+2. Turn the proxy on for `vu.place` (and `www`, if it has a record). The demo is going away, so
+   it stays DNS only. Check that the landing page and the waitlist form work, then that the app
+   sees your own address. A body above the size limit is refused and logged with the address:
+
+   ```sh
+   head -c 1000000 /dev/zero | curl -s -o /dev/null -w '%{http_code}\n' \
+     -H 'Content-Type: application/json' --data-binary @- https://vu.place/api/waitlist/confirm
+   # 413; on the server:
+   cd /srv/mifplace-prod && sudo docker compose logs app | grep 'Refused 413'   # "..., ip <your address>"
+   ```
+
+   A Cloudflare address there (`104.16.` to `104.27.`, `172.64.` to `172.71.`, `162.158.`, ...)
+   means the Caddy part is missing.
+
+3. SSL/TLS → Overview → **Full (strict)**.
+
+At launch, when the `vu.place` block becomes a full `reverse_proxy` to the app, it keeps
+`import to_app`.
 
 ## Update
 
