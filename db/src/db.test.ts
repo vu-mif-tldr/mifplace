@@ -188,72 +188,6 @@ describe('openDb / MifDb', () => {
   });
 });
 
-describe('MifDb waitlist', () => {
-  function waitlistDb(): MifDb {
-    const db = new Database(':memory:');
-    db.pragma('foreign_keys = ON');
-    migrate(db, loadMigrations(MIGRATIONS_DIR));
-    return new MifDb(db);
-  }
-  const tokenA = 'a'.repeat(43);
-  const tokenB = 'b'.repeat(43);
-
-  it('keeps the token of an address that signs up again', () => {
-    const mif = waitlistDb();
-    const first = mif.addToWaitlist('jonas@mif.stud.vu.lt', tokenA, 1000);
-    assert.equal(first.token, tokenA);
-    assert.equal(first.confirmed_at, null);
-
-    // Pending: the token stays, the confirmation period restarts
-    const again = mif.addToWaitlist('jonas@mif.stud.vu.lt', tokenB, 2000);
-    assert.equal(again.token, tokenA);
-    assert.equal(again.created_at, 2000);
-
-    // Confirmed: nothing changes
-    assert.equal(mif.confirmWaitlist(tokenA, 0, 3000), true);
-    const confirmed = mif.addToWaitlist('jonas@mif.stud.vu.lt', tokenB, 4000);
-    assert.equal(confirmed.token, tokenA);
-    assert.equal(confirmed.created_at, 2000);
-    assert.equal(confirmed.confirmed_at, 3000);
-    mif.close();
-  });
-
-  it('confirms by token once and not after the link expires', () => {
-    const mif = waitlistDb();
-    mif.addToWaitlist('a@vu.lt', tokenA, 1000);
-    mif.addToWaitlist('b@vu.lt', tokenB, 1000);
-
-    assert.equal(mif.confirmWaitlist('x'.repeat(43), 0, 2000), false);
-    // b was created before the cutoff: expired
-    assert.equal(mif.confirmWaitlist(tokenB, 1500, 2000), false);
-    assert.equal(mif.confirmWaitlist(tokenA, 1000, 2000), true);
-    // A second click is fine and keeps the first time, even after the cutoff
-    assert.equal(mif.confirmWaitlist(tokenA, 5000, 6000), true);
-    assert.equal(mif.addToWaitlist('a@vu.lt', tokenB, 7000).confirmed_at, 2000);
-    mif.close();
-  });
-
-  it('removes by token and drops expired pending rows only', () => {
-    const mif = waitlistDb();
-    mif.addToWaitlist('a@vu.lt', tokenA, 1000);
-    mif.addToWaitlist('b@vu.lt', tokenB, 1000);
-    mif.confirmWaitlist(tokenA, 0, 1100);
-
-    assert.equal(mif.removeExpiredWaitlist(2000), 1);
-    assert.equal(mif.removeFromWaitlist(tokenB), false);
-    assert.equal(mif.removeFromWaitlist(tokenA), true);
-    assert.equal(mif.removeFromWaitlist(tokenA), false);
-    mif.close();
-  });
-
-  it('rejects addresses that are not lower case and short tokens', () => {
-    const mif = waitlistDb();
-    assert.throws(() => mif.addToWaitlist('Jonas@vu.lt', tokenA), /CHECK constraint failed/);
-    assert.throws(() => mif.addToWaitlist('a@vu.lt', 'short'), /CHECK constraint failed/);
-    mif.close();
-  });
-});
-
 describe('MifDb accounts', () => {
   function accountsDb(): { mif: MifDb; db: Database.Database } {
     const db = new Database(':memory:');
@@ -299,6 +233,7 @@ describe('MifDb accounts', () => {
       { ...first.user },
       {
         id: first.user.id,
+        clerk_user_id: null,
         email: 'jonas@vu.lt',
         password_hash: 'hash-1',
         role: 'user',
@@ -585,7 +520,6 @@ describe('MifDb accounts', () => {
     const user = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000);
     mif.createSession(hash('s'), user.id, 90_000, 2000);
     mif.addEmailToken(hash('r'), user.id, 'reset', 90_000);
-    mif.addToWaitlist('jonas@vu.lt', 'w'.repeat(43), 2000);
     mif.appendEvent({ user_id: user.id, color_id: 0, position: 3 }, 2000);
     mif.blockUser(admin.id, user.id, 'spam', 2500);
     mif.unblockUser(admin.id, user.id, 2600);
@@ -597,7 +531,6 @@ describe('MifDb accounts', () => {
     const count = (table: string) =>
       (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
     assert.equal(count('sessions'), 0);
-    assert.equal(count('waitlist'), 0);
     assert.equal(count('events'), 1);
     assert.equal(count('admin_log'), 2);
     assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
@@ -620,6 +553,28 @@ describe('MifDb accounts', () => {
     assert.throws(() => insert('email, password_hash, role', `'a@vu.lt', 'h', 'root'`), /CHECK/);
     insert('email, password_hash, role', `'a@vu.lt', 'h', 'admin'`);
     assert.throws(() => insert('email, password_hash', `'a@vu.lt', 'h'`), /UNIQUE constraint/);
+  });
+
+  it('provisions and links Clerk accounts by clerk_user_id and email', () => {
+    const { mif } = accountsDb();
+    // Brand-new Clerk user without a local password hash
+    const created = mif.upsertClerkUser('user_clerk_1', 'Jonas@MIF.stud.vu.lt', 1000);
+    assert.equal(created.clerk_user_id, 'user_clerk_1');
+    assert.equal(created.email, 'jonas@mif.stud.vu.lt');
+    assert.equal(created.password_hash, null);
+    assert.equal(created.verified_at, 1000);
+    assert.equal(mif.findUserByClerkId('user_clerk_1')?.id, created.id);
+
+    // Email update on the same Clerk user preserves the local integer id
+    const renamed = mif.upsertClerkUser('user_clerk_1', 'jonas.new@mif.stud.vu.lt', 2000);
+    assert.equal(renamed.id, created.id);
+    assert.equal(renamed.email, 'jonas.new@mif.stud.vu.lt');
+
+    // Linking an existing legacy user by email preserves its id and attaches clerk_user_id
+    const legacy = mif.ensureVerifiedUser('ona@vu.lt', 'legacy-hash', 1500);
+    const linked = mif.upsertClerkUser('user_clerk_2', 'ona@vu.lt', 3000);
+    assert.equal(linked.id, legacy.id);
+    assert.equal(linked.clerk_user_id, 'user_clerk_2');
   });
 });
 

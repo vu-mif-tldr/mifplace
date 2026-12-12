@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import http, { type Server } from 'node:http';
 import { createApp, listen, type AppConfig } from './app.js';
-import { ConsoleMailer } from './mailer.js';
-import type { AuthOptions } from './auth/router.js';
-import type { Sessions, SessionUser } from './auth/sessions.js';
-import type { WaitlistStore } from './waitlist.js';
+import type { AuthOptions, SessionUser } from './auth/clerk.js';
 import { clientError } from './errors.js';
 
 // Errors no route answers itself (errors.ts): the API error body, never the HTML page of
@@ -20,17 +17,21 @@ afterEach(async () => {
   );
 });
 
-const ADMIN: SessionUser = { id: 1, email: 'admin@mif.vu.lt', role: 'admin', tokenHash: 'h' };
+const ADMIN: SessionUser = {
+  id: 1,
+  clerkUserId: 'user_admin',
+  email: 'admin@mif.vu.lt',
+  role: 'admin',
+  sessionId: 'sess_admin',
+};
 
 // Accounts without a database: every request has the session of `user`, the store throws
 // on whatever a test calls.
 function accounts(user: SessionUser, store: Partial<AuthOptions['store']> = {}): AuthOptions {
   return {
     store: store as AuthOptions['store'],
-    mailer: new ConsoleMailer(() => {}),
-    publicUrl: 'http://localhost:3000/',
     emailDomains: ['vu.lt'],
-    sessions: { authenticate: () => user } as unknown as Sessions,
+    authenticate: () => user,
   };
 }
 
@@ -92,28 +93,6 @@ describe('a body the JSON parser cannot read', () => {
     expectApiError(answer, { success: false, error: 'Malformed JSON body' });
   });
 
-  it('POST /api/auth/login: not JSON is a 400 with the code invalid_request', async () => {
-    const base = await start({ auth: accounts(ADMIN) });
-    const answer = await send(`${base}/api/auth/login`, MALFORMED);
-    expect(answer.status).toBe(400);
-    expectApiError(answer, {
-      success: false,
-      code: 'invalid_request',
-      error: 'Malformed JSON body',
-    });
-  });
-
-  it('POST /api/auth/register: a body above the limit is a 413 with the code invalid_request', async () => {
-    const base = await start({ auth: accounts(ADMIN) });
-    const answer = await send(`${base}/api/auth/register`, OVERSIZED);
-    expect(answer.status).toBe(413);
-    expectApiError(answer, {
-      success: false,
-      code: 'invalid_request',
-      error: 'Request body too large',
-    });
-  });
-
   it('POST /api/admin/...: not JSON is a 400 with the code invalid_request', async () => {
     const base = await start({ auth: accounts(ADMIN) });
     const answer = await send(`${base}/api/admin/users/2/block`, MALFORMED);
@@ -125,17 +104,15 @@ describe('a body the JSON parser cannot read', () => {
     });
   });
 
-  it('POST /api/waitlist: not JSON is a 400 with the API error', async () => {
-    const base = await start({
-      waitlist: {
-        store: {} as WaitlistStore,
-        mailer: new ConsoleMailer(() => {}),
-        publicUrl: 'https://vu.place/',
-      },
+  it('POST /api/admin/...: a body above the limit is a 413 with the code invalid_request', async () => {
+    const base = await start({ auth: accounts(ADMIN) });
+    const answer = await send(`${base}/api/admin/users/2/block`, OVERSIZED);
+    expect(answer.status).toBe(413);
+    expectApiError(answer, {
+      success: false,
+      code: 'invalid_request',
+      error: 'Request body too large',
     });
-    const answer = await send(`${base}/api/waitlist`, MALFORMED);
-    expect(answer.status).toBe(400);
-    expectApiError(answer, { success: false, error: 'Malformed JSON body' });
   });
 });
 

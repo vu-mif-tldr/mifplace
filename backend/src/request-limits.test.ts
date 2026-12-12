@@ -2,15 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import http, { type Server } from 'node:http';
 import { createApp, listen, type AppConfig } from './app.js';
-import type { AuthOptions } from './auth/router.js';
-import type { Sessions, SessionUser } from './auth/sessions.js';
+import type { AuthOptions, SessionUser } from './auth/clerk.js';
 import {
   FORM_BODY_LIMIT,
   MAX_HEADER_BYTES,
   PIXEL_BODY_LIMIT,
   createHttpServer,
 } from './request-limits.js';
-import { ConsoleMailer } from './mailer.js';
 import { rejections } from './rejections.js';
 
 // The size limit of every JSON body: 413 with the API error above it, and a line in the log.
@@ -25,7 +23,13 @@ afterEach(async () => {
   );
 });
 
-const USER: SessionUser = { id: 42, email: 'jonas@mif.vu.lt', role: 'user', tokenHash: 'h' };
+const USER: SessionUser = {
+  id: 42,
+  clerkUserId: 'user_42',
+  email: 'jonas@mif.vu.lt',
+  role: 'admin',
+  sessionId: 'sess_42',
+};
 
 async function start(config: Partial<AppConfig> = {}) {
   const app = createApp({
@@ -45,10 +49,8 @@ async function start(config: Partial<AppConfig> = {}) {
 // Accounts without a database: every request has the session of USER
 const accounts = (): AuthOptions => ({
   store: { getPixelCooldownMs: () => null } as unknown as AuthOptions['store'],
-  mailer: new ConsoleMailer(() => {}),
-  publicUrl: 'http://localhost:3000/',
   emailDomains: ['vu.lt'],
-  sessions: { authenticate: () => USER } as unknown as Sessions,
+  authenticate: () => USER,
 });
 
 // A JSON body of exactly `bytes` bytes
@@ -90,20 +92,19 @@ describe('body limits', () => {
   it('the forms take a larger body than a pixel, up to their own limit', async () => {
     const log = vi.spyOn(rejections, 'log').mockReturnValue(true);
     const base = await start({ auth: accounts() });
-    const login = { email: 'jonas@mif.vu.lt' };
+    const block = {};
 
-    // Read and checked by the schema (no password): 400, not 413
-    const within = await post(`${base}/api/auth/login`, bodyOf(FORM_BODY_LIMIT, login));
+    // Read and checked by the schema (no reason): 400, not 413
+    const within = await post(`${base}/api/admin/users/1/block`, bodyOf(FORM_BODY_LIMIT, block));
     expect(within.status).toBe(400);
-    const above = await post(`${base}/api/auth/login`, bodyOf(FORM_BODY_LIMIT + 1, login));
+    const above = await post(`${base}/api/admin/users/1/block`, bodyOf(FORM_BODY_LIMIT + 1, block));
     expect(above).toEqual({ status: 413, body: { ...TOO_LARGE, code: 'invalid_request' } });
-    // No session before sign-in: the address
     expect(log).toHaveBeenCalledExactlyOnceWith(
       413,
       'POST',
-      '/api/auth/login',
+      '/api/admin/users/1/block',
       'body limit 4096 bytes',
-      'ip 127.0.0.1'
+      'user 42'
     );
   });
 });

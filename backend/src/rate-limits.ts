@@ -33,15 +33,8 @@ export type RateLimits = {
   pixelsPerUserPerMinute: number;
   // GET /api/cooldown: a page asks it when it opens
   cooldownPerMinute: number;
-  // POST /api/waitlist. Campus Wi-Fi and dorms share addresses, so it is generous: the email
-  // limits of the waitlist are what protects the mail quota.
-  waitlistSignupsPerHour: number;
-  // POST /api/waitlist/confirm
-  waitlistConfirmPerMinute: number;
-  // POST /api/waitlist/unsubscribe
-  waitlistUnsubscribePerMinute: number;
-  // POST /api/auth/register. Like the waitlist it is generous for shared addresses: what an
-  // address can receive is limited by the email limits of the accounts.
+  // POST /api/auth/register. Generous for shared addresses: what an address can receive is
+  // limited by the email limits of the accounts.
   authRegisterPerHour: number;
   // POST /api/auth/login; wrong passwords are also counted per account (auth/router.ts)
   authLoginPerMinute: number;
@@ -67,9 +60,6 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   pixelsPerMinute: 300,
   pixelsPerUserPerMinute: 60,
   cooldownPerMinute: 120,
-  waitlistSignupsPerHour: 30,
-  waitlistConfirmPerMinute: 120,
-  waitlistUnsubscribePerMinute: 120,
   authRegisterPerHour: 100,
   authLoginPerMinute: 60,
   authPasswordPerHour: 30,
@@ -98,21 +88,6 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
       d.pixelsPerUserPerMinute
     ),
     cooldownPerMinute: positiveInt(env, 'RATE_LIMIT_COOLDOWN_PER_MINUTE', d.cooldownPerMinute),
-    waitlistSignupsPerHour: positiveInt(
-      env,
-      'RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR',
-      d.waitlistSignupsPerHour
-    ),
-    waitlistConfirmPerMinute: positiveInt(
-      env,
-      'RATE_LIMIT_WAITLIST_CONFIRM_PER_MINUTE',
-      d.waitlistConfirmPerMinute
-    ),
-    waitlistUnsubscribePerMinute: positiveInt(
-      env,
-      'RATE_LIMIT_WAITLIST_UNSUBSCRIBE_PER_MINUTE',
-      d.waitlistUnsubscribePerMinute
-    ),
     authRegisterPerHour: positiveInt(
       env,
       'RATE_LIMIT_AUTH_REGISTER_PER_HOUR',
@@ -137,7 +112,6 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
 }
 
 const MINUTE = 60 * 1000;
-const HOUR = 60 * MINUTE;
 const TOO_MANY = 'Too many requests, please try again later.';
 
 type LimiterOptions = {
@@ -182,9 +156,6 @@ export function limiter(
 ): RateLimitRequestHandler {
   return build({ name, limit, error, windowMs, who: ipOf, log });
 }
-
-export const perHour = (name: string, limit: number, error?: string) =>
-  limiter(name, limit, error, HOUR);
 
 // The same per signed-in user, after requireSession. A request without a session (a server
 // without accounts) is not counted here; its per-IP limit still applies.

@@ -1,16 +1,16 @@
 # The production app behind https://vu.place, see README.md next to this file.
-# Before launch Caddy forwards only /api/waitlist* here; the rest of vu.place is the static
-# landing page (landing/). Separate from the demo: own project name, port and database.
 #
-# On the server: /srv/mifplace-prod/compose.yaml (this file) and app.env next to it with the
-# mail settings (not in git); host, port and login as SendPulse → SMTP → Settings shows them:
+# Caddy runs on the host, not in Compose: it terminates TLS and forwards everything to the app port
+# below. The image is built by .github/workflows/docker.yml.
 #
-#   SMTP_HOST=smtp-pulse.com
-#   SMTP_PORT=2525          # the VPS cannot reach 465 and 587, see README.md
-#   SMTP_USER=...
-#   SMTP_PASS=...
-#   MAIL_FROM=vu.place <noreply@vu.place>
-#   MAIL_PER_HOUR=40        # all emails together; raise it with the SendPulse plan
+#   docker compose pull && docker compose up -d     update to the latest main
+#   MIFPLACE_TAG=0.4.1 in .env                      pin a version (rollback)
+#
+# On the server: /srv/mifplace-prod/compose.yaml (this file) and app.env next to it (not in git),
+# the keys from the production instance in the Clerk Dashboard → API keys:
+#
+#   CLERK_PUBLISHABLE_KEY=pk_live_...
+#   CLERK_SECRET_KEY=sk_live_...
 #   ADMIN_EMAILS=...        # who may block accounts (/api/admin), comma-separated addresses
 
 name: mifplace-prod
@@ -20,30 +20,33 @@ services:
     image: ghcr.io/vu-mif-tldr/mifplace:${MIFPLACE_TAG:-main}
     restart: unless-stopped
     ports:
-      # Loopback only, see compose.yaml
+      # Loopback only: a port published on all interfaces bypasses ufw and would be reachable
+      # from the internet without TLS and without Cloudflare.
       - '127.0.0.1:3002:3000'
     environment:
-      # Where the page is: the links in the emails point here, and https makes the session
-      # cookie Secure. Required, and without SMTP_HOST in app.env the app refuses to start.
-      PUBLIC_URL: https://vu.place
-      # The waitlist of the landing page (POST /api/waitlist). Caddy forwards only
-      # /api/waitlist* before launch, so the rest of the app is not reachable from outside yet.
-      WAITLIST_ENABLED: 'true'
-      # See compose.yaml
+      # Caddy reaches the container through the Docker bridge (a private address), so the app
+      # trusts X-Forwarded-For from there and sees the real client addresses.
       TRUST_PROXY: uniquelocal
     env_file:
       - app.env
     volumes:
       - data:/data
-    mem_limit: 512m
-    # Hardening, see compose.yaml
+    # The canvas is kept in memory and every open page holds a WebSocket.
+    mem_limit: 1024m
+    # Hardening: if the app is ever taken over, the attacker can do little inside the container.
+    # The image's files cannot be changed, the app writes only to /data (the volume above).
     read_only: true
+    # Writable scratch space in memory, for libraries that expect /tmp.
     tmpfs:
       - /tmp
+    # The app needs no Linux capabilities: it runs as the node user and listens on 3000, not on a
+    # port below 1024.
     cap_drop:
       - ALL
+    # No privilege gain through setuid binaries (su, etc.) inside the image.
     security_opt:
       - no-new-privileges:true
+    # Docker keeps container logs forever by default.
     logging:
       driver: json-file
       options:
@@ -51,5 +54,6 @@ services:
         max-file: '3'
 
 volumes:
-  # The production database: the waitlist now, the canvas after launch.
+  # The production database: the canvas and the accounts. Survives container re-creation and
+  # image updates; `docker compose down -v` deletes it.
   data:

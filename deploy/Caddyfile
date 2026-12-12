@@ -1,7 +1,29 @@
 # /etc/caddy/Caddyfile on the server, see README.md next to this file.
-# The (security) snippet goes at the top of the file, after the global options block if there is
-# one, and every site imports it, vu.place too. Caddy gets the certificate for demo.vu.place itself
-# once the name points to the server.
+# The global options block comes first (if the server's file already has one, merge the servers
+# block into it), then the (security) snippet, and every site imports it, vu.place too. Caddy gets
+# the certificates itself, also behind the Cloudflare proxy (see "Cloudflare proxy" in README.md).
+
+# Global options. The sites are behind the Cloudflare proxy, so requests come from Cloudflare's
+# addresses. From those addresses only, Caddy takes the user's address from CF-Connecting-IP
+# (Cloudflare sets it) as {client_ip}; a request from anywhere else keeps its own address and its
+# headers are not believed. Every reverse_proxy below passes {client_ip} on to the app.
+# The ranges are https://www.cloudflare.com/ips/ (they rarely change, last copied 2026-12-12).
+# Applies to every site on the server, which is harmless: only Cloudflare is trusted.
+{
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+# The app gets exactly one address in X-Forwarded-For: the user's. Without this Caddy would append
+# the Cloudflare address to the header Cloudflare sent ("user, cloudflare"), and Express (which
+# trusts only the private address of Caddy, TRUST_PROXY=uniquelocal) would take the Cloudflare
+# address as the user's: the per-IP rate limits would then count everybody behind one Cloudflare
+# server together.
+(to_app) {
+	header_up X-Forwarded-For {client_ip}
+}
 
 # Security headers for every site.
 (security) {
@@ -19,31 +41,14 @@
 	}
 }
 
-demo.vu.place {
-	import security
-	# The demo stays behind a password of its own, on top of the sign-in of the app: it is a
-	# test instance, not for everybody with a VU address.
-	basic_auth {
-		demo <output of: caddy hash-password>
-	}
-	# Express does not compress responses.
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3001
-}
-
-# Before launch: the static landing page with the waitlist form (landing/ in this directory,
-# copied to /var/www/vu.place). Only the waitlist API goes to the production app (compose.prod.yaml):
-# the launch has not happened yet, so the canvas and the accounts must not be reachable here.
-# "/api/waitlist*" with the star right after the name also matches /api/waitlist itself.
+# The production app (compose.prod.yaml). A visitor first sees the sign-in of Clerk; Clerk runs
+# in waitlist mode, so only people approved in the Clerk Dashboard get an account.
 vu.place {
 	import security
+	# Express does not compress responses.
 	encode zstd gzip
-	handle /api/waitlist* {
-		reverse_proxy 127.0.0.1:3002
-	}
-	handle {
-		root * /var/www/vu.place
-		file_server
+	reverse_proxy 127.0.0.1:3002 {
+		import to_app
 	}
 }
 

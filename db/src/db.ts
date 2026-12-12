@@ -6,10 +6,11 @@ import { resolveFromRoot } from './env.js';
 
 export type Db = Database.Database;
 
-// An account has an email and a password hash; a system user (user 0 of the seed scripts) has
-// neither and cannot sign in.
+// An account has an email (and optionally a Clerk user id and/or legacy password hash);
+// a system user (user 0 of the seed scripts) has none and cannot sign in.
 export interface UserRow {
   id: number;
+  clerk_user_id: string | null;
   email: string | null;
   password_hash: string | null;
   role: UserRole;
@@ -193,14 +194,6 @@ export interface AppendedEvent {
 // canvas, the live stream or the history.
 const EVENT_COLUMNS = 'id, user_id, color_id, position, timestamp';
 
-export interface WaitlistRow {
-  id: number;
-  email: string;
-  token: string;
-  created_at: number;
-  confirmed_at: number | null;
-}
-
 // DB_PATH is required, there is no default. A relative value is resolved against the
 // repository root (not the cwd), so the backend, the db scripts, the tools and the MCP
 // server open the same file whichever directory they start from.
@@ -255,13 +248,10 @@ export class MifDb {
   private readonly selectPalette;
   private readonly healthQuery;
   private readonly appendTx;
-  private readonly upsertWaitlist;
-  private readonly selectWaitlistByEmail;
-  private readonly updateWaitlistConfirmed;
-  private readonly deleteWaitlistToken;
-  private readonly deletePendingWaitlist;
   private readonly selectUserByEmail;
+  private readonly selectUserByClerkId;
   private readonly selectUserById;
+  private readonly upsertClerkUserTx;
   private readonly registerUserTx;
   private readonly upsertVerifiedUser;
   private readonly insertEmailToken;
@@ -312,27 +302,43 @@ export class MifDb {
     this.selectPalette = db.prepare('SELECT color_id AS id, text AS color FROM palette');
     this.healthQuery = db.prepare('SELECT 1');
 
-    // A repeated signup keeps the token (the link in an earlier email still works) and, while
-    // the address is pending, restarts the confirmation period.
-    this.upsertWaitlist = db.prepare(
-      `INSERT INTO waitlist (email, token, created_at) VALUES (?, ?, ?)
-         ON CONFLICT (email) DO UPDATE SET created_at = excluded.created_at
-           WHERE confirmed_at IS NULL
+    this.selectUserByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
+    this.selectUserByClerkId = db.prepare('SELECT * FROM users WHERE clerk_user_id = ?');
+    this.selectUserById = db.prepare('SELECT * FROM users WHERE id = ?');
+    const insertClerkUser = db.prepare(
+      `INSERT INTO users (clerk_user_id, email, created_at, verified_at)
+         VALUES (?, ?, ?, ?)
          RETURNING *`
     );
-    this.selectWaitlistByEmail = db.prepare('SELECT * FROM waitlist WHERE email = ?');
-    // Confirming twice keeps the first time. A pending row older than the cutoff is not confirmed.
-    this.updateWaitlistConfirmed = db.prepare(
-      `UPDATE waitlist SET confirmed_at = COALESCE(confirmed_at, ?)
-         WHERE token = ? AND (confirmed_at IS NOT NULL OR created_at >= ?)`
+    const updateClerkUserEmail = db.prepare(
+      `UPDATE users
+         SET email = ?, verified_at = COALESCE(verified_at, ?)
+         WHERE id = ?
+         RETURNING *`
     );
-    this.deleteWaitlistToken = db.prepare('DELETE FROM waitlist WHERE token = ?');
-    this.deletePendingWaitlist = db.prepare(
-      'DELETE FROM waitlist WHERE confirmed_at IS NULL AND created_at < ?'
+    const linkClerkUser = db.prepare(
+      `UPDATE users
+         SET clerk_user_id = ?, verified_at = COALESCE(verified_at, ?)
+         WHERE id = ?
+         RETURNING *`
     );
-
-    this.selectUserByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
-    this.selectUserById = db.prepare('SELECT * FROM users WHERE id = ?');
+    this.upsertClerkUserTx = db.transaction(
+      (clerkUserId: string, email: string, now: number): UserRow => {
+        const normalized = email.trim().toLowerCase();
+        const byClerk = this.selectUserByClerkId.get(clerkUserId) as UserRow | undefined;
+        if (byClerk) {
+          if (byClerk.email !== normalized || byClerk.verified_at === null) {
+            return updateClerkUserEmail.get(normalized, now, byClerk.id) as UserRow;
+          }
+          return byClerk;
+        }
+        const byEmail = this.selectUserByEmail.get(normalized) as UserRow | undefined;
+        if (byEmail) {
+          return linkClerkUser.get(clerkUserId, now, byEmail.id) as UserRow;
+        }
+        return insertClerkUser.get(clerkUserId, normalized, now, now) as UserRow;
+      }
+    );
     // A repeated registration of an address that is not verified yet replaces the password and
     // restarts the day it has to be verified in. A verified account is left alone (no row back).
     const upsertPendingUser = db.prepare(
@@ -505,20 +511,18 @@ export class MifDb {
     );
 
     // The row stays, because the event log and the admin log refer to it, but nothing in it
-    // says whose it was: no address, no password. The address leaves the waitlist too.
+    // says whose it was: no address, no password.
     const emptyUser = db.prepare(
       `UPDATE users
-         SET email = NULL, password_hash = NULL, verified_at = NULL, role = 'user',
-             banned_at = NULL, ban_reason = NULL
+         SET clerk_user_id = NULL, email = NULL, password_hash = NULL, verified_at = NULL,
+             role = 'user', banned_at = NULL, ban_reason = NULL
          WHERE id = ?`
     );
-    const deleteWaitlistEmail = db.prepare('DELETE FROM waitlist WHERE email = ?');
     this.deleteAccountTx = db.transaction((userId: number): boolean => {
       const user = this.selectUserById.get(userId) as UserRow | undefined;
       if (!user || user.email === null) return false;
       deleteSessionsOf.run(userId);
       deleteTokensOf.run(userId);
-      deleteWaitlistEmail.run(user.email);
       emptyUser.run(userId);
       return true;
     });
@@ -935,34 +939,20 @@ export class MifDb {
     return this.selectEventsAfter.iterate(afterId) as IterableIterator<EventRow>;
   }
 
-  // Adds an address to the waitlist, or returns the existing row (token unchanged). A pending
-  // row gets created_at = now again. RETURNING gives no row when a confirmed address is
-  // signed up again (the update is skipped), so that row is read separately.
-  addToWaitlist(email: string, token: string, now: number = Date.now()): WaitlistRow {
-    const row = this.upsertWaitlist.get(email, token, now) as WaitlistRow | undefined;
-    if (row) return row;
-    return this.selectWaitlistByEmail.get(email) as WaitlistRow;
-  }
-
-  // Marks the address with this token as confirmed. False for an unknown token and for a
-  // pending row created before notBefore (the link has expired).
-  confirmWaitlist(token: string, notBefore: number, now: number = Date.now()): boolean {
-    return this.updateWaitlistConfirmed.run(now, token, notBefore).changes > 0;
-  }
-
-  // Deletes the address with this token. False if there was none.
-  removeFromWaitlist(token: string): boolean {
-    return this.deleteWaitlistToken.run(token).changes > 0;
-  }
-
-  // Deletes pending rows created before the cutoff and returns how many.
-  removeExpiredWaitlist(before: number): number {
-    return this.deletePendingWaitlist.run(before).changes;
-  }
-
   // The account with this address (as stored: trimmed, lower case), verified or not.
   findUserByEmail(email: string): UserRow | undefined {
     return this.selectUserByEmail.get(email) as UserRow | undefined;
+  }
+
+  // The account linked to this Clerk user id, if any.
+  findUserByClerkId(clerkUserId: string): UserRow | undefined {
+    return this.selectUserByClerkId.get(clerkUserId) as UserRow | undefined;
+  }
+
+  // Finds or creates the local user row for a Clerk user, linking by email if a legacy row
+  // already exists. Always marks verified_at so admin role syncing applies immediately.
+  upsertClerkUser(clerkUserId: string, email: string, now: number = Date.now()): UserRow {
+    return this.upsertClerkUserTx(clerkUserId, email, now);
   }
 
   // Creates an account that still has to verify its address, or, if the address has one that

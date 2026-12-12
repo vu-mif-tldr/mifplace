@@ -23,8 +23,12 @@ COPY db db
 COPY backend backend
 COPY frontend frontend
 # The commit for the page (vite.config.ts), the first 7 characters of the hash from docker.yml.
+# Optional VITE_CLERK_PUBLISHABLE_KEY can be baked in at build time; when omitted, the SPA
+# reads the publishable key at runtime from GET /api/auth/config (backend CLERK_PUBLISHABLE_KEY).
 # Declared only here, so the layers above stay cached from one commit to the next.
 ARG APP_COMMIT=dev
+ARG VITE_CLERK_PUBLISHABLE_KEY=""
+ENV VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY}
 RUN npm run build
 
 # Production dependencies of the backend only (with @mifplace/db and @mifplace/shared): no frontend

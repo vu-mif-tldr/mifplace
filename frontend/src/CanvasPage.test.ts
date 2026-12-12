@@ -23,6 +23,11 @@ import SelectionRing from './components/SelectionRing.vue';
 import TopBar from './components/TopBar.vue';
 import TopLights from './components/TopLights.vue';
 
+vi.mock('@clerk/vue', () => ({
+  Show: { props: ['when'], template: '<slot />' },
+  UserButton: { template: '<div class="clerk-user-button" />' },
+}));
+
 // The page against a fake server: the API calls and the live connection are mocked
 vi.mock('./api', async (original) => ({
   // The real SignedOutError and CooldownError: the page tells them apart with instanceof
@@ -103,12 +108,10 @@ describe('CanvasPage', () => {
     expect(close).toHaveBeenCalled();
   });
 
-  it('passes the signed-in user to the top bar and the sign-out up', async () => {
+  it('renders the top bar with the Clerk account control', async () => {
     const wrapper = await page();
     const bar = wrapper.getComponent(TopBar);
-    expect(bar.props('email')).toBe('ona@vu.lt');
-    bar.vm.$emit('signOut');
-    expect(wrapper.emitted('signOut')).toHaveLength(1);
+    expect(bar.find('.clerk-user-button').exists()).toBe(true);
     wrapper.unmount();
   });
 

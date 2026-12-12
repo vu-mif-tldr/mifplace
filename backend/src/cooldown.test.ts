@@ -5,8 +5,7 @@ import { afterEach, describe, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { createApp } from './app.js';
-import { ConsoleMailer } from './mailer.js';
-import { PasswordHasher } from './auth/password.js';
+import { createFakeClerk } from './auth/clerk.test.js';
 import { PixelCooldown, cooldownState, pixelCooldownFromEnv } from './cooldown.js';
 import { pixelPlacer } from './canvas-log.js';
 import { CanvasStore, type CanvasEvent } from './canvas-state.js';
@@ -16,7 +15,6 @@ import { CanvasStore, type CanvasEvent } from './canvas-state.js';
 
 const ADMIN = 'admin@mif.vu.lt';
 const USER = 'jonas@mif.stud.vu.lt';
-const PASSWORD = 'correct horse battery';
 const MINUTE = 60 * 1000;
 const START = 1_000_000_000_000;
 
@@ -119,7 +117,7 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
   raw.pragma('foreign_keys = ON');
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
   const db = (mif = new MifDb(raw));
-  const mailer = new ConsoleMailer(() => {});
+  const clerk = createFakeClerk();
   // `step` moves the clock on at every read, so an answer that read it twice would be off
   const clock = { now: START, step: 0 };
   const read = () => {
@@ -148,11 +146,9 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
     pixelCooldownMs,
     auth: {
       store: db,
-      mailer,
-      publicUrl: 'http://localhost:3000',
       emailDomains: ['vu.lt'],
       adminEmails: [ADMIN],
-      hasher: new PasswordHasher({ memoryKiB: 8, passes: 1, parallelism: 1 }),
+      clerk,
       now: read,
     },
   });
@@ -169,7 +165,7 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
       method,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(cookie ? { Cookie: cookie } : {}),
+        ...(cookie ? { Authorization: `Bearer ${cookie}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -177,22 +173,16 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
       status: res.status,
       retryAfter: res.headers.get('retry-after'),
       body: (await res.json()) as Json,
-      cookie: res.headers.getSetCookie()[0]?.split(';')[0],
     };
   }
 
   const signIn = async (email: string) => {
-    const login = await call('POST', '/api/auth/login', { body: { email, password: PASSWORD } });
-    assert.ok(login.cookie, `sign-in of ${email}`);
-    return login.cookie;
+    const token = clerk.signIn(email);
+    assert.equal((await call('GET', '/api/auth/me', { cookie: token })).status, 200);
+    return token;
   };
 
-  // Registers, verifies and signs in; returns the session cookie
   async function signUp(email: string): Promise<string> {
-    const body = { email, password: PASSWORD };
-    assert.equal((await call('POST', '/api/auth/register', { body })).status, 202);
-    const token = mailer.sent[mailer.sent.length - 1]!.text.match(/#\/verify\/([\w-]{43})/)![1];
-    assert.equal((await call('POST', '/api/auth/verify', { body: { token } })).status, 200);
     return signIn(email);
   }
 

@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import http, { type Server } from 'node:http';
 import { createApp, listen, type AppConfig } from './app.js';
-import type { Sessions, SessionUser } from './auth/sessions.js';
-import { ConsoleMailer } from './mailer.js';
+import type { SessionUser } from './auth/clerk.js';
 import { DEFAULT_RATE_LIMITS, rateLimitsFromEnv, type RateLimits } from './rate-limits.js';
 import { rejections } from './rejections.js';
 
@@ -95,12 +94,6 @@ describe('rate limits', () => {
 // Accounts without a database: the cookie "user=<id>" is the session of that user. The
 // clients are told apart by X-Forwarded-For from the trusted proxy, as behind Caddy.
 async function startWithAccounts(rateLimits: Partial<RateLimits>): Promise<string> {
-  const sessions = {
-    authenticate(cookie: string | undefined): SessionUser | undefined {
-      const id = /^user=(\d+)$/.exec(cookie ?? '')?.[1];
-      return id ? { id: Number(id), email: 'x@vu.lt', role: 'user', tokenHash: id } : undefined;
-    },
-  } as unknown as Sessions;
   return start(rateLimits, {
     trustProxy: 'loopback',
     auth: {
@@ -108,10 +101,19 @@ async function startWithAccounts(rateLimits: Partial<RateLimits>): Promise<strin
       store: { getPixelCooldownMs: () => null } as unknown as NonNullable<
         AppConfig['auth']
       >['store'],
-      mailer: new ConsoleMailer(() => {}),
-      publicUrl: 'http://localhost:3000',
       emailDomains: ['vu.lt'],
-      sessions,
+      authenticate(req): SessionUser | undefined {
+        const id = /^user=(\d+)$/.exec(req.headers.cookie ?? '')?.[1];
+        return id
+          ? {
+              id: Number(id),
+              clerkUserId: `user_${id}`,
+              email: 'x@vu.lt',
+              role: 'user',
+              sessionId: id,
+            }
+          : undefined;
+      },
     },
   });
 }
@@ -215,9 +217,6 @@ describe('rateLimitsFromEnv', () => {
         RATE_LIMIT_CANVAS_SIZE_PER_MINUTE: '2',
         RATE_LIMIT_CANVAS_PER_MINUTE: '3',
         RATE_LIMIT_PIXELS_PER_MINUTE: '4',
-        RATE_LIMIT_WAITLIST_SIGNUP_PER_HOUR: '5',
-        RATE_LIMIT_WAITLIST_CONFIRM_PER_MINUTE: '6',
-        RATE_LIMIT_WAITLIST_UNSUBSCRIBE_PER_MINUTE: '7',
         RATE_LIMIT_OTHER_PER_MINUTE: '8',
         RATE_LIMIT_AUTH_REGISTER_PER_HOUR: '9',
         RATE_LIMIT_AUTH_LOGIN_PER_MINUTE: '10',
@@ -234,9 +233,6 @@ describe('rateLimitsFromEnv', () => {
       canvasSizePerMinute: 2,
       canvasPerMinute: 3,
       pixelsPerMinute: 4,
-      waitlistSignupsPerHour: 5,
-      waitlistConfirmPerMinute: 6,
-      waitlistUnsubscribePerMinute: 7,
       otherPerMinute: 8,
       authRegisterPerHour: 9,
       authLoginPerMinute: 10,

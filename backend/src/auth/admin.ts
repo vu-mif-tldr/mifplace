@@ -32,7 +32,7 @@ import type { PixelCooldown } from '../cooldown.js';
 import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
 import { limiter, type RateLimits } from '../rate-limits.js';
 import { sessionUser } from './guard.js';
-import type { SessionsEnded } from './sessions.js';
+import type { SessionsEnded } from './clerk.js';
 
 // What administrators can do to accounts, to the cooldown and to the canvas: /api/admin
 // (docs/api.md, "Administrators"). There are no admin screens yet; the routes are the whole
@@ -82,6 +82,8 @@ export interface AdminOptions {
   cooldown: PixelCooldown;
   // Told when sessions end, so open live connections can be closed
   onSessionsEnded?: (ended: SessionsEnded) => void;
+  // Optional Clerk-side revocation when blocking a user or ending their sessions
+  revokeUserSessions?: (clerkUserId: string) => Promise<void>;
   // Left out, the lock and restore routes do not exist
   canvas?: AdminCanvas;
   now?: () => number;
@@ -136,7 +138,7 @@ export function requireAdmin(): RequestHandler {
 }
 
 export function createAdminRouter(
-  { store, cooldown, onSessionsEnded, canvas, now = Date.now }: AdminOptions,
+  { store, cooldown, onSessionsEnded, revokeUserSessions, canvas, now = Date.now }: AdminOptions,
   limits: Pick<RateLimits, 'adminPerMinute'>
 ): Router {
   const router = Router();
@@ -184,6 +186,7 @@ export function createAdminRouter(
     const blocked = store.blockUser(admin.id, account.id, body.data.reason, now());
     if (!blocked) return fail(res, 404, 'not_found', 'There is no such account.');
     onSessionsEnded?.({ userId: account.id });
+    if (account.clerk_user_id) void revokeUserSessions?.(account.clerk_user_id);
     console.log(`Admin ${admin.id} blocked user ${account.id}`);
     return res.json({ success: true, user: publicAccount(blocked) });
   });
@@ -206,6 +209,7 @@ export function createAdminRouter(
     const ended = store.endUserSessions(admin.id, account.id, now());
     if (ended === undefined) return fail(res, 404, 'not_found', 'There is no such account.');
     onSessionsEnded?.({ userId: account.id });
+    if (account.clerk_user_id) void revokeUserSessions?.(account.clerk_user_id);
     console.log(`Admin ${admin.id} ended ${ended} sessions of user ${account.id}`);
     return res.json({ success: true, user: publicAccount({ ...account, sessions: 0 }) });
   });

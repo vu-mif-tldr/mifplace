@@ -1,22 +1,18 @@
 <script setup lang="ts">
+import { Show, UserButton } from '@clerk/vue';
 import type { LiveState } from '../live';
-import { texts } from '../texts';
 import BrandMark from './BrandMark.vue';
 import LiveStatus from './LiveStatus.vue';
 
 // The bar over the canvas: the logo and the name on the left; on the right how many pages are
-// open, with a green light while the live connection is up, and the way out (FR-4). While the
-// connection is not up, its state in words instead. The cell under the mouse (FR-11) is shown
-// on the canvas.
+// open, with a green light while the live connection is up, and the Clerk account menu. While
+// the connection is not up, its state in words instead.
 defineProps<{
   // null while there is no connection yet (loading, or loading failed)
   liveState: LiveState | null;
   // null while not connected: an old count would be wrong
   online: number | null;
-  // The address of the signed-in user; without it there is nobody to sign out
-  email?: string | null;
 }>();
-defineEmits<{ signOut: [] }>();
 </script>
 
 <template>
@@ -33,9 +29,9 @@ defineEmits<{ signOut: [] }>();
       </svg>
       {{ online }}
     </span>
-    <button v-if="email" type="button" class="sign-out" :title="email" @click="$emit('signOut')">
-      {{ texts.signOut }}
-    </button>
+    <Show when="signed-in">
+      <UserButton />
+    </Show>
   </header>
 </template>
 
@@ -50,7 +46,7 @@ defineEmits<{ signOut: [] }>();
 }
 
 /* Nothing in the bar is squeezed or wraps: on a phone the long "reconnecting" text is cut
-   short instead (LiveStatus), so the way out stays in view. */
+   short instead (LiveStatus), so the account control stays in view. */
 .top-bar > * {
   flex: none;
 }
@@ -104,27 +100,13 @@ defineEmits<{ signOut: [] }>();
   }
 }
 
-/* Quiet: it is rarely needed */
-.sign-out {
-  padding: 6px 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.sign-out:hover {
-  color: var(--text);
-}
-
 @media (max-width: 720px) {
   .top-bar {
     gap: 8px;
     padding: 12px 16px 10px;
   }
 
-  /* A smaller logo and name, so the count and the way out fit next to them on a 360px phone */
+  /* A smaller logo and name, so the count and account control fit next to them on a 360px phone */
   .top-bar :deep(.brand) {
     gap: 12px;
   }

@@ -6,8 +6,7 @@ import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { PixelsMessageSchema, toPosition } from '@mifplace/shared';
 import { createApp } from './app.js';
-import { ConsoleMailer } from './mailer.js';
-import { PasswordHasher } from './auth/password.js';
+import { createFakeClerk } from './auth/clerk.test.js';
 import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
 import { CanvasStore } from './canvas-state.js';
 import { Broadcaster } from './live/broadcaster.js';
@@ -18,7 +17,6 @@ import type { RestoreArea } from './auth/admin.js';
 
 const ADMIN = 'admin@mif.vu.lt';
 const USER = 'jonas@mif.stud.vu.lt';
-const PASSWORD = 'correct horse battery';
 const START = 1_000_000_000_000;
 const SIZE = { width: 8, height: 8 };
 const BATCH_MS = 20;
@@ -45,7 +43,7 @@ async function start({ restoreArea }: { restoreArea?: RestoreArea } = {}) {
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
   raw.prepare('UPDATE canvas SET width = ?, height = ?').run(SIZE.width, SIZE.height);
   const db = (mif = new MifDb(raw));
-  const mailer = new ConsoleMailer(() => {});
+  const clerk = createFakeClerk();
   const clock = { now: START };
   // What the open pages would get: one string per batch
   const sent: string[] = [];
@@ -66,11 +64,9 @@ async function start({ restoreArea }: { restoreArea?: RestoreArea } = {}) {
     pixelCooldownMs: 0,
     auth: {
       store: db,
-      mailer,
-      publicUrl: 'http://localhost:3000',
       emailDomains: ['vu.lt'],
       adminEmails: [ADMIN],
-      hasher: new PasswordHasher({ memoryKiB: 8, passes: 1, parallelism: 1 }),
+      clerk,
       now: () => clock.now,
     },
   });
@@ -87,25 +83,20 @@ async function start({ restoreArea }: { restoreArea?: RestoreArea } = {}) {
       method,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(cookie ? { Cookie: cookie } : {}),
+        ...(cookie ? { Authorization: `Bearer ${cookie}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return {
       status: res.status,
       body: (await res.json()) as Json,
-      cookie: res.headers.getSetCookie()[0]?.split(';')[0],
     };
   }
 
   async function signUp(email: string): Promise<string> {
-    const body = { email, password: PASSWORD };
-    assert.equal((await call('POST', '/api/auth/register', { body })).status, 202);
-    const token = mailer.sent[mailer.sent.length - 1]!.text.match(/#\/verify\/([\w-]{43})/)![1];
-    assert.equal((await call('POST', '/api/auth/verify', { body: { token } })).status, 200);
-    const login = await call('POST', '/api/auth/login', { body });
-    assert.ok(login.cookie);
-    return login.cookie;
+    const token = clerk.signIn(email);
+    assert.equal((await call('GET', '/api/auth/me', { cookie: token })).status, 200);
+    return token;
   }
 
   const place = (cookie: string, x: number, y: number, colorIndex: number) =>

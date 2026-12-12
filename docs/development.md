@@ -43,7 +43,7 @@ Then delete the `MIGRATIONS_DIR` line from `.env`. If you have a feature branch,
 | `mcp`      | Read-only MCP server for Claude Code                                                      |
 | `tools`    | Development-only scripts (seed, palette export, pixel rain), not in the Docker image      |
 
-`scripts/` has the Node scripts behind `setup`, `setup:mcp` and `clean`; `prototypes/` holds earlier research (MP-34). `docs/assets/` keeps the QR code for https://vu.place: [qr-vu-place.svg](assets/qr-vu-place.svg) for print and slides, [qr-vu-place.png](assets/qr-vu-place.png) (1200×1200) where SVG does not work. The landing page shows a copy, `deploy/landing/qr.svg`.
+`scripts/` has the Node scripts behind `setup`, `setup:mcp` and `clean`; `prototypes/` holds earlier research (MP-34). `docs/assets/` keeps the QR code for https://vu.place: [qr-vu-place.svg](assets/qr-vu-place.svg) for print and slides, [qr-vu-place.png](assets/qr-vu-place.png) (1200×1200) where SVG does not work.
 
 ## Commands
 
@@ -63,6 +63,7 @@ From the root. Commands with `-w <workspace>` can also be run for one workspace,
 | `npm run db:palette:export -w tools -- [file]`  | Writes the palette as a `.hex` file, or to stdout                                  |
 | `npm run db:seed:dev -w tools -- <picture.png>` | Fills the canvas with a PNG, see [Seed a picture](#seed-a-picture)                 |
 | `npm run dev:pixel-rain -w tools -- [n] [s]`    | `n` random pixels a second for `s` s through the running backend (8 and 30)        |
+| `npm run icons -w tools`                        | Writes the favicons and app icons from the grid in `tools/src/app-icon.ts`         |
 | `npm run setup:mcp`                             | Creates `.mcp.json` for this checkout (`-- --force` overwrites it)                 |
 
 Frontend tests run in Node. A test of a Vue component (`frontend/src/**/*.vue`) mounts it with `@vue/test-utils` and starts with `// @vitest-environment happy-dom` to get a DOM; happy-dom measures nothing, so stub `ResizeObserver` and `getBoundingClientRect` (see `CanvasView.test.ts`).
@@ -91,10 +92,10 @@ Sign-in with an email address and a password, `/api/auth/*` in [api.md](api.md).
 - **Try the registration:** open the page and register any `@vu.lt` address. Without `SMTP_HOST` the email is printed in the backend console; open its link to confirm the address, then sign in.
 - **The link points to the backend** (`http://localhost:3000/#/verify/...`), which serves the built frontend. With `npm run dev` either open the same address on port 5173, or set `PUBLIC_URL=http://127.0.0.1:5173` in `.env`.
 - **The page** (`frontend/src/App.vue`) asks `GET /api/auth/me` and shows the sign-in screens (`components/AuthScreen.vue`) or the canvas (`CanvasPage.vue`). The request code is in `auth.ts`, the links of the emails in `route.ts`, the Lithuanian texts in `texts.ts`.
-- **Everything needs a session:** every `/api` route except `/api/auth/*` and `/api/waitlist/*`, and the WebSocket. A new route is closed without saying so (`requireSession` in `backend/src/app.ts`); the user of a request is `sessionUser(res)`. `curl` and scripts sign in first, as `tools/src/pixel-rain.ts` does.
+- **Everything needs a session:** every `/api` route except `/api/auth/*`, and the WebSocket. A new route is closed without saying so (`requireSession` in `backend/src/app.ts`); the user of a request is `sessionUser(res)`. `curl` and scripts sign in first, as `tools/src/pixel-rain.ts` does.
 - **Administrators** are the verified accounts whose addresses are in `ADMIN_EMAILS` (to try the admin routes locally: `ADMIN_EMAILS=dev@vu.lt`, restart the backend). The routes are `/api/admin/*` in [api.md](api.md), the code is `backend/src/auth/admin.ts`, every action goes to the table `admin_log` (migrations 008, 009, 011), and locked areas are in `canvas_locks` (011). There are no admin screens yet.
 - **The cooldown** (one pixel per person per `PIXEL_COOLDOWN_SECONDS`, FR-8) is checked by the server in the transaction that stores the pixel (`appendEvent` in `db/src/db.ts`), measured from the user's last event in the log; `backend/src/cooldown.ts` has its length and the state of a user. Administrators have none (FR-14). `dev:pixel-rain` places many pixels a second, so it needs the development account to be an administrator (`ADMIN_EMAILS=dev@vu.lt`) or `PIXEL_COOLDOWN_SECONDS=0`, then a restart of the backend; it checks this and stops with a hint otherwise. There is no other way around the cooldown. A retry of a pixel whose answer was lost carries the same `requestId` and gets the first pixel back instead of a `429` (same transaction, column `events.request_id` of migration 010, [api.md](api.md) "Retries").
-- **Production** needs `PUBLIC_URL` and the SMTP settings, or it does not start. The waitlist is on only with `WAITLIST_ENABLED=true`.
+- **Production** needs `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` (pk_live_/sk_live_). Sign-ups are in Clerk's waitlist mode: the page offers "Join the waitlist" (`openWaitlist()` of Clerk), and an approved person gets Clerk's invitation.
 - **User 0** is a system user for the seed scripts: it has no email and no password, so nobody can sign in as it.
 - **No addresses in the logs:** the account code logs user ids only.
 
