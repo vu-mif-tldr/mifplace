@@ -14,8 +14,8 @@ async function resolvePublishableKey(): Promise<string> {
   const fromBuild = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
   if (fromBuild) return fromBuild;
 
-  // In production/demo Docker deployments the backend provides the runtime publishable key
-  // from app.env so one image can serve multiple environments.
+  // In the Docker image the backend provides the runtime publishable key
+  // from app.env, so the same image works with any Clerk instance.
   const response = await fetch('/api/auth/config');
   if (response.ok) {
     const body = (await response.json()) as { publishableKey?: string };

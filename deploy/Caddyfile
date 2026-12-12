@@ -41,20 +41,6 @@
 	}
 }
 
-demo.vu.place {
-	import security
-	# The demo stays behind a password of its own, on top of the sign-in of the app: it is a
-	# test instance, not for everybody with a VU address.
-	basic_auth {
-		demo <output of: caddy hash-password>
-	}
-	# Express does not compress responses.
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3001 {
-		import to_app
-	}
-}
-
 # The production app (compose.prod.yaml). A visitor first sees the sign-in of Clerk; Clerk runs
 # in waitlist mode, so only people approved in the Clerk Dashboard get an account.
 vu.place {
