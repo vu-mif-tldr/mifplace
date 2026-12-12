@@ -125,7 +125,7 @@ defineProps<{
 @media (orientation: landscape) and (max-height: 500px) {
   .top-bar {
     gap: 8px;
-    padding: 6px 16px 6px;
+    padding: 4px 16px;
   }
 
   .top-bar :deep(.brand) {
