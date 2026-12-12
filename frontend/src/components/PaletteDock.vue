@@ -366,9 +366,12 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
     height: 38px;
   }
 
+  /* A countdown of an hour or more (1:02:04) stays on one line in a 240 px button */
   .controls .place {
     width: 100%;
     height: 44px;
+    padding: 0 12px;
+    white-space: nowrap;
   }
 }
 </style>

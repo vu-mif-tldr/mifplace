@@ -111,6 +111,12 @@ describe('the side layout query', () => {
     // As high as on an upright phone, so the side column does not shrink what a finger taps
     expect(dock['.swatch'].height).toBe('38px');
   });
+
+  it('keeps the label of the button on one line, a long countdown too', () => {
+    const place = side('components/PaletteDock.vue')['.controls .place'];
+    expect(place['white-space']).toBe('nowrap');
+    expect(place.padding).toBe('0 12px');
+  });
 });
 
 describe('stripCell', () => {

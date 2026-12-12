@@ -18,6 +18,19 @@ export const LOUPE_REACH = 6.5;
 const FLAT = 0.7;
 // Shown while the cells on screen are smaller than this, px
 export const LOUPE_UNTIL_PX = 12;
+// In the side layout (layout.ts) the canvas of a phone held sideways is 176 to 330 px high and
+// the loupe has no room above or below it, so it lies over the canvas: over 211 px it covers
+// two thirds, and taps meant for the canvas land in the lens and pick a neighbour (MP-155).
+// There the loupe shows only when the canvas view is at least this many loupes wide and high,
+// which leaves it on a short desktop window (1280x500: 399 px) and off on every phone. Without
+// it a tap picks the cell under the finger, the ring shows its coordinates, and a second tap
+// on it places the pixel. The stacked layout keeps the loupe as it was.
+export const LOUPE_ROOM = 2;
+
+export function loupeHasRoom(width: number, height: number): boolean {
+  return Math.min(width, height) >= LOUPE_ROOM * LOUPE_SIDE;
+}
+
 // Space between the loupe and the edges of the viewport and the ring
 const MARGIN = 8;
 const RADIUS = LOUPE_SIDE / 2;

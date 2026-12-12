@@ -6,6 +6,10 @@
 // tablet is higher and keeps the stacked layout as it was, and so does a desktop window unless
 // it is made lower than 500 px, where the side layout serves it better too.
 //
+// The side column is clamp(280px, 60vw, 400px), so the smallest phone, 480x320, gets a
+// 219 px canvas box with a 176 px drawn canvas. A narrower column would give it about 208 px,
+// but the 8 swatches of a row would be under 24 px wide, smaller than a finger should tap.
+//
 // CSS cannot import this string, so CanvasPage.vue, PaletteDock.vue and TopBar.vue write it
 // out in their @media rules; layout.test.ts keeps them equal.
 export const SIDE_LAYOUT_QUERY = '(orientation: landscape) and (max-height: 500px)';
