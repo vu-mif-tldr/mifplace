@@ -17,6 +17,11 @@ import {
 import { REPO_ROOT } from './env.js';
 import { MIGRATIONS_DIR, loadMigrations, migrate } from './migrate.js';
 
+// A verified account, as a Clerk sign-in makes it
+function account(mif: MifDb, email: string, now: number) {
+  return mif.upsertClerkUser(`user_${email}`, email, now);
+}
+
 function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'mifplace-test-'));
 }
@@ -196,7 +201,6 @@ describe('MifDb accounts', () => {
     return { mif: new MifDb(db), db };
   }
   const hash = (c: string) => c.repeat(64);
-  const DAY = 24 * 60 * 60 * 1000;
 
   it('migration 007 keeps the old users as system users and their events', () => {
     const db = new Database(':memory:');
@@ -220,190 +224,42 @@ describe('MifDb accounts', () => {
     assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
     // New accounts get ids after the old ones
     const mif = new MifDb(db);
-    assert.equal(mif.registerUser('a@vu.lt', 'h', 1).user.id, 6);
+    assert.equal(account(mif, 'a@vu.lt', 1).id, 6);
     // The events table still points at users
     assert.throws(() => mif.appendEvent({ user_id: 99, color_id: 0, position: 0 }), /FOREIGN KEY/);
   });
 
-  it('registers an account that waits for verification, a repeat replaces the password', () => {
-    const { mif } = accountsDb();
-    const first = mif.registerUser('jonas@vu.lt', 'hash-1', 1000);
-    assert.equal(first.pending, true);
-    assert.deepEqual(
-      { ...first.user },
-      {
-        id: first.user.id,
-        clerk_user_id: null,
-        email: 'jonas@vu.lt',
-        password_hash: 'hash-1',
-        role: 'user',
-        created_at: 1000,
-        verified_at: null,
-        banned_at: null,
-        ban_reason: null,
-      }
+  it('migration 014 drops the sessions of the password sign-in', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    const migrations = loadMigrations(MIGRATIONS_DIR);
+    migrate(
+      db,
+      migrations.filter((m) => m.version < 14)
     );
-    mif.addEmailToken(hash('a'), first.user.id, 'verify', 5000);
+    const user = account(new MifDb(db), 'jonas@vu.lt', 1000);
+    db.prepare(
+      `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at)
+         VALUES (?, ?, 1000, 90000, 1000)`
+    ).run(hash('s'), user.id);
+    migrate(db, migrations);
 
-    // Same account, new password, new period; the link of the first email is dead
-    const again = mif.registerUser('jonas@vu.lt', 'hash-2', 2000);
-    assert.equal(again.pending, true);
-    assert.equal(again.user.id, first.user.id);
-    assert.equal(again.user.password_hash, 'hash-2');
-    assert.equal(again.user.created_at, 2000);
-    assert.equal(mif.hasEmailToken(hash('a'), 'verify', 2000), false);
-    assert.equal(mif.findUserByEmail('jonas@vu.lt')?.password_hash, 'hash-2');
-    assert.equal(mif.findUserByEmail('nobody@vu.lt'), undefined);
-  });
-
-  it('leaves a verified account alone when its address registers again', () => {
-    const { mif } = accountsDb();
-    const { user } = mif.registerUser('jonas@vu.lt', 'hash-1', 1000);
-    mif.addEmailToken(hash('a'), user.id, 'verify', 5000);
-    assert.equal(mif.verifyEmail(hash('a'), 1500)?.verified_at, 1500);
-
-    const again = mif.registerUser('jonas@vu.lt', 'hash-2', 2000);
-    assert.equal(again.pending, false);
-    assert.equal(again.user.password_hash, 'hash-1');
-    assert.equal(again.user.created_at, 1000);
-  });
-
-  it('verifies by token once, not after it expires and not with a reset token', () => {
-    const { mif } = accountsDb();
-    const { user } = mif.registerUser('jonas@vu.lt', 'hash-1', 1000);
-    mif.addEmailToken(hash('a'), user.id, 'verify', 5000);
-    mif.addEmailToken(hash('b'), user.id, 'verify', 5000);
-    mif.addEmailToken(hash('c'), user.id, 'reset', 5000);
-
-    assert.equal(mif.verifyEmail(hash('a'), 5000), undefined); // expired
-    assert.equal(mif.verifyEmail(hash('c'), 2000), undefined); // wrong purpose
-    assert.equal(mif.verifyEmail(hash('x'), 2000), undefined); // unknown
-    assert.equal(mif.findUserByEmail('jonas@vu.lt')?.verified_at, null);
-
-    assert.equal(mif.verifyEmail(hash('a'), 2000)?.verified_at, 2000);
-    // Used up, and the other verify token went with it; the reset token stays
-    assert.equal(mif.verifyEmail(hash('a'), 2100), undefined);
-    assert.equal(mif.verifyEmail(hash('b'), 2100), undefined);
-    assert.equal(mif.hasEmailToken(hash('c'), 'reset', 2100), true);
-  });
-
-  it('keeps sessions until they expire or are deleted', () => {
-    const { mif } = accountsDb();
-    const { user } = mif.registerUser('jonas@vu.lt', 'hash-1', 1000);
-    mif.createSession(hash('s'), user.id, 9000, 2000);
-
-    const found = mif.findSession(hash('s'), 3000);
-    assert.equal(found?.id, user.id);
-    assert.equal(found?.email, 'jonas@vu.lt');
-    assert.equal(found?.session_last_seen_at, 2000);
-    assert.equal(mif.findSession(hash('s'), 9000), undefined); // expired
-    assert.equal(mif.findSession(hash('x'), 3000), undefined);
-
-    mif.touchSession(hash('s'), 4000);
-    assert.equal(mif.findSession(hash('s'), 4500)?.session_last_seen_at, 4000);
-
-    assert.equal(mif.deleteSession(hash('s')), true);
-    assert.equal(mif.deleteSession(hash('s')), false);
-    assert.equal(mif.findSession(hash('s'), 4500), undefined);
-  });
-
-  it('a password reset uses up the token, verifies the address and closes every session', () => {
-    const { mif } = accountsDb();
-    const { user } = mif.registerUser('jonas@vu.lt', 'hash-1', 1000);
-    mif.createSession(hash('s'), user.id, 90_000, 2000);
-    mif.createSession(hash('t'), user.id, 90_000, 2000);
-    mif.addEmailToken(hash('a'), user.id, 'verify', 50_000);
-    mif.addEmailToken(hash('r'), user.id, 'reset', 5000);
-
-    assert.equal(mif.resetPassword(hash('r'), 'hash-2', 5000), undefined); // expired
-    assert.equal(mif.resetPassword(hash('a'), 'hash-2', 3000), undefined); // wrong purpose
-    assert.equal(mif.findUserByEmail('jonas@vu.lt')?.password_hash, 'hash-1');
-
-    const reset = mif.resetPassword(hash('r'), 'hash-2', 3000);
-    assert.equal(reset?.password_hash, 'hash-2');
-    assert.equal(reset?.verified_at, 3000);
-    assert.equal(mif.findSession(hash('s'), 3000), undefined);
-    assert.equal(mif.findSession(hash('t'), 3000), undefined);
-    assert.equal(mif.resetPassword(hash('r'), 'hash-3', 3100), undefined); // used
-    assert.equal(mif.hasEmailToken(hash('a'), 'verify', 3100), false);
-  });
-
-  it('a password change keeps only the session it was made from', () => {
-    const { mif } = accountsDb();
-    const { user } = mif.registerUser('jonas@vu.lt', 'hash-1', 1000);
-    const other = mif.registerUser('ona@vu.lt', 'hash-o', 1000).user;
-    mif.createSession(hash('s'), user.id, 90_000, 2000);
-    mif.createSession(hash('t'), user.id, 90_000, 2000);
-    mif.createSession(hash('o'), other.id, 90_000, 2000);
-    mif.addEmailToken(hash('r'), user.id, 'reset', 50_000);
-
-    mif.changePassword(user.id, 'hash-2', hash('s'));
-    assert.equal(mif.findUserByEmail('jonas@vu.lt')?.password_hash, 'hash-2');
-    assert.equal(mif.findSession(hash('s'), 3000)?.id, user.id);
-    assert.equal(mif.findSession(hash('t'), 3000), undefined);
-    assert.equal(mif.findSession(hash('o'), 3000)?.id, other.id);
-    // A reset link asked for before the change does not work after it
-    assert.equal(mif.hasEmailToken(hash('r'), 'reset', 3000), false);
-  });
-
-  it('removes expired sessions, expired tokens and accounts never verified', () => {
-    const { mif, db } = accountsDb();
-    const old = mif.registerUser('old@vu.lt', 'h', 1000).user;
-    const fresh = mif.registerUser('fresh@vu.lt', 'h', 1000 + DAY).user;
-    const verified = mif.registerUser('verified@vu.lt', 'h', 1000).user;
-    mif.addEmailToken(hash('o'), old.id, 'verify', 1000 + DAY);
-    mif.addEmailToken(hash('v'), verified.id, 'verify', 1000 + DAY);
-    mif.verifyEmail(hash('v'), 2000);
-    mif.addEmailToken(hash('e'), verified.id, 'reset', 3000);
-    mif.addEmailToken(hash('k'), verified.id, 'reset', 9000 + DAY);
-    mif.createSession(hash('s'), verified.id, 4000, 2000);
-    mif.createSession(hash('t'), verified.id, 9000 + DAY, 2000);
-
-    const now = 2000 + DAY;
-    assert.deepEqual(mif.removeExpiredAuth(now, now - DAY), { sessions: 1, tokens: 2, users: 1 });
-    assert.equal(mif.findUserByEmail('old@vu.lt'), undefined);
-    assert.equal(mif.findUserByEmail('fresh@vu.lt')?.id, fresh.id);
-    assert.equal(mif.findUserByEmail('verified@vu.lt')?.id, verified.id);
-    assert.equal(mif.findSession(hash('t'), now)?.id, verified.id);
-    assert.equal(mif.hasEmailToken(hash('k'), 'reset', now), true);
-    // An account past its day whose link was sent again later lives until that link expires
-    const late = mif.registerUser('late@vu.lt', 'h', now).user;
-    mif.addEmailToken(hash('l'), late.id, 'verify', now + 2 * DAY);
-    const later = now + DAY + 1000;
-    assert.equal(mif.removeExpiredAuth(later, later - DAY).users, 1); // fresh@vu.lt
-    assert.equal(mif.findUserByEmail('late@vu.lt')?.id, late.id);
-    assert.equal(mif.verifyEmail(hash('l'), later)?.id, late.id);
-    // User 0 has no email: it is not an unverified account
-    assert.equal(
-      (db.prepare('SELECT count(*) AS n FROM users WHERE id = 0').get() as { n: number }).n,
-      1
-    );
-  });
-
-  it('makes a ready account for development, and sets its password again', () => {
-    const { mif } = accountsDb();
-    const made = mif.ensureVerifiedUser('dev@vu.lt', 'hash-1', 1000);
-    assert.equal(made.verified_at, 1000);
-    assert.equal(made.password_hash, 'hash-1');
-
-    const again = mif.ensureVerifiedUser('dev@vu.lt', 'hash-2', 2000);
-    assert.equal(again.id, made.id);
-    assert.equal(again.password_hash, 'hash-2');
-    assert.equal(again.verified_at, 1000);
-    assert.equal(again.created_at, 1000);
-
-    // An account still waiting for its email becomes verified
-    const pending = mif.registerUser('ona@vu.lt', 'hash-o', 3000).user;
-    assert.equal(mif.ensureVerifiedUser('ona@vu.lt', 'hash-p', 4000).verified_at, 4000);
-    assert.equal(mif.findUserByEmail('ona@vu.lt')?.id, pending.id);
+    const left = db
+      .prepare(`SELECT name FROM sqlite_master WHERE name IN ('sessions', 'sessions_user_id')`)
+      .all();
+    assert.deepEqual(left, []);
+    assert.equal(new MifDb(db).getAccount(user.id)?.email, 'jonas@vu.lt');
+    assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
   });
 
   it('makes exactly the verified accounts of the list administrators', () => {
-    const { mif } = accountsDb();
-    const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
-    mif.ensureVerifiedUser('user@vu.lt', 'h', 1000);
-    // In the list, but its owner has not opened the link yet
-    mif.registerUser('pending@vu.lt', 'h', 1000);
+    const { mif, db } = accountsDb();
+    const admin = account(mif, 'admin@vu.lt', 1000);
+    account(mif, 'user@vu.lt', 1000);
+    // In the list, but its address is not verified
+    db.prepare(
+      `INSERT INTO users (email, password_hash, created_at) VALUES ('pending@vu.lt', 'h', 1000)`
+    ).run();
     const list = ['admin@vu.lt', 'pending@vu.lt', 'nobody@vu.lt'];
 
     assert.deepEqual(mif.syncAdmins(list), { promoted: 1, demoted: 0 });
@@ -416,38 +272,36 @@ describe('MifDb accounts', () => {
     // Another list: the role moves
     assert.deepEqual(mif.syncAdmins(['user@vu.lt']), { promoted: 1, demoted: 1 });
     assert.equal(mif.findUserByEmail('admin@vu.lt')?.role, 'user');
-    assert.equal(mif.getAccount(admin.id, 2000)?.role, 'user');
+    assert.equal(mif.getAccount(admin.id)?.role, 'user');
     assert.deepEqual(mif.syncAdmins([]), { promoted: 0, demoted: 1 });
   });
 
-  it('blocks, unblocks and signs out an account, and logs each action', () => {
+  it('blocks and unblocks an account and logs each action, ended sessions too', () => {
     const { mif } = accountsDb();
-    const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
-    const user = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000);
-    mif.createSession(hash('s'), user.id, 90_000, 2000);
-    mif.createSession(hash('t'), user.id, 2500, 2000); // expired by 3000
-    assert.equal(mif.getAccount(user.id, 3000)?.sessions, 1);
+    const admin = account(mif, 'admin@vu.lt', 1000);
+    const user = mif.upsertClerkUser('user_1', 'jonas@vu.lt', 1000);
+    // The account as an administrator sees it is the user row; its sessions are in Clerk
+    assert.deepEqual(mif.getAccount(user.id), user);
 
     const blocked = mif.blockUser(admin.id, user.id, 'spam', 3000);
     assert.equal(blocked?.banned_at, 3000);
     assert.equal(blocked?.ban_reason, 'spam');
-    assert.equal(blocked?.sessions, 0);
-    assert.equal(mif.findSession(hash('s'), 3000), undefined);
+    assert.equal(blocked?.clerk_user_id, 'user_1');
 
     const unblocked = mif.unblockUser(admin.id, user.id, 4000);
     assert.equal(unblocked?.banned_at, null);
     assert.equal(unblocked?.ban_reason, null);
 
-    mif.createSession(hash('u'), user.id, 90_000, 4000);
-    assert.equal(mif.endUserSessions(admin.id, user.id, 5000), 1);
-    assert.equal(mif.endUserSessions(admin.id, user.id, 5000), 0);
+    // Every time an administrator ends the sessions, also when Clerk then fails
+    assert.equal(mif.logEndSessions(admin.id, user.id, 5000), true);
+    assert.equal(mif.logEndSessions(admin.id, user.id, 5000), true);
 
     // User 0 and unknown ids are not accounts: nothing happens and nothing is logged
     for (const id of [0, 999]) {
       assert.equal(mif.blockUser(admin.id, id, 'x', 6000), undefined);
       assert.equal(mif.unblockUser(admin.id, id, 6000), undefined);
-      assert.equal(mif.endUserSessions(admin.id, id, 6000), undefined);
-      assert.equal(mif.getAccount(id, 6000), undefined);
+      assert.equal(mif.logEndSessions(admin.id, id, 6000), false);
+      assert.equal(mif.getAccount(id), undefined);
     }
     assert.deepEqual(
       mif
@@ -462,40 +316,13 @@ describe('MifDb accounts', () => {
     );
   });
 
-  it('keeps an unverified account an administrator blocked or acted on, when cleaning up', () => {
-    const { mif } = accountsDb();
-    const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
-    const blocked = mif.registerUser('blocked@vu.lt', 'h', 1000).user;
-    const unblocked = mif.registerUser('unblocked@vu.lt', 'h', 1000).user;
-    const untouched = mif.registerUser('untouched@vu.lt', 'h', 1000).user;
-    mif.blockUser(admin.id, blocked.id, 'spam', 2000);
-    mif.blockUser(admin.id, unblocked.id, 'by mistake', 2000);
-    mif.unblockUser(admin.id, unblocked.id, 2100);
-
-    // A day later: without the rule this delete breaks a foreign key of admin_log, and the
-    // block would be gone with the row
-    const later = 1000 + DAY + 1;
-    assert.deepEqual(mif.removeExpiredAuth(later, later - DAY), {
-      sessions: 0,
-      tokens: 0,
-      users: 1,
-    });
-    assert.equal(mif.findUserByEmail('untouched@vu.lt'), undefined);
-    assert.equal(mif.findUserByEmail('blocked@vu.lt')?.banned_at, 2000);
-    assert.equal(mif.findUserByEmail('unblocked@vu.lt')?.id, unblocked.id);
-    assert.equal(untouched.id > 0, true);
-    assert.equal(mif.getAdminLog(10).length, 3);
-    // The blocked address cannot come back by registering again
-    assert.equal(mif.registerUser('blocked@vu.lt', 'h2', later).user.banned_at, 2000);
-  });
-
   it('finds accounts by a part of the address, wildcards taken literally', () => {
     const { mif } = accountsDb();
     for (const email of ['jonas@vu.lt', 'jonas_2@vu.lt', 'ona@mif.vu.lt']) {
-      mif.ensureVerifiedUser(email, 'h', 1000);
+      account(mif, email, 1000);
     }
     const emails = (text: string, limit = 20) =>
-      mif.searchUsers(text, limit, 2000).map((user) => user.email);
+      mif.searchUsers(text, limit).map((user) => user.email);
     assert.deepEqual(emails('jonas'), ['jonas@vu.lt', 'jonas_2@vu.lt']);
     assert.deepEqual(emails('vu.lt', 2), ['jonas@vu.lt', 'jonas_2@vu.lt']);
     assert.deepEqual(emails('s_2'), ['jonas_2@vu.lt']);
@@ -506,9 +333,9 @@ describe('MifDb accounts', () => {
 
   it('finds an account by its user id too, first, but never a system user', () => {
     const { mif } = accountsDb();
-    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000);
-    mif.ensureVerifiedUser(`user${ona.id}@vu.lt`, 'h', 1000);
-    const emails = (text: string) => mif.searchUsers(text, 20, 2000).map((user) => user.email);
+    const ona = account(mif, 'ona@vu.lt', 1000);
+    account(mif, `user${ona.id}@vu.lt`, 1000);
+    const emails = (text: string) => mif.searchUsers(text, 20).map((user) => user.email);
     // The id of a restore's changedBy, and the same digits in an address after it
     assert.deepEqual(emails(String(ona.id)), ['ona@vu.lt', `user${ona.id}@vu.lt`]);
     assert.deepEqual(emails(' 0 '), []);
@@ -516,21 +343,22 @@ describe('MifDb accounts', () => {
 
   it('deletes an account but keeps its row, its pixels and the admin log', () => {
     const { mif, db } = accountsDb();
-    const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
-    const user = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000);
-    mif.createSession(hash('s'), user.id, 90_000, 2000);
-    mif.addEmailToken(hash('r'), user.id, 'reset', 90_000);
+    const admin = account(mif, 'admin@vu.lt', 1000);
+    const user = account(mif, 'jonas@vu.lt', 1000);
+    db.prepare(
+      `INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at)
+         VALUES (?, ?, 'reset', 90000)`
+    ).run(hash('r'), user.id);
     mif.appendEvent({ user_id: user.id, color_id: 0, position: 3 }, 2000);
     mif.blockUser(admin.id, user.id, 'spam', 2500);
     mif.unblockUser(admin.id, user.id, 2600);
 
     assert.equal(mif.deleteAccount(user.id), true);
     assert.equal(mif.findUserByEmail('jonas@vu.lt'), undefined);
-    assert.equal(mif.getAccount(user.id, 3000), undefined);
-    assert.equal(mif.hasEmailToken(hash('r'), 'reset', 3000), false);
+    assert.equal(mif.getAccount(user.id), undefined);
     const count = (table: string) =>
       (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
-    assert.equal(count('sessions'), 0);
+    assert.equal(count('email_tokens'), 0);
     assert.equal(count('events'), 1);
     assert.equal(count('admin_log'), 2);
     assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
@@ -540,7 +368,7 @@ describe('MifDb accounts', () => {
     assert.equal(mif.deleteAccount(0), false);
     assert.equal(mif.deleteAccount(999), false);
     // The address is free again
-    assert.notEqual(mif.registerUser('jonas@vu.lt', 'h2', 4000).user.id, user.id);
+    assert.notEqual(mif.upsertClerkUser('user_new', 'jonas@vu.lt', 4000).id, user.id);
   });
 
   it('rejects an account without a password, an upper-case address and an unknown role', () => {
@@ -556,7 +384,7 @@ describe('MifDb accounts', () => {
   });
 
   it('provisions and links Clerk accounts by clerk_user_id and email', () => {
-    const { mif } = accountsDb();
+    const { mif, db } = accountsDb();
     // Brand-new Clerk user without a local password hash
     const created = mif.upsertClerkUser('user_clerk_1', 'Jonas@MIF.stud.vu.lt', 1000);
     assert.equal(created.clerk_user_id, 'user_clerk_1');
@@ -571,7 +399,12 @@ describe('MifDb accounts', () => {
     assert.equal(renamed.email, 'jonas.new@mif.stud.vu.lt');
 
     // Linking an existing legacy user by email preserves its id and attaches clerk_user_id
-    const legacy = mif.ensureVerifiedUser('ona@vu.lt', 'legacy-hash', 1500);
+    const legacy = db
+      .prepare(
+        `INSERT INTO users (email, password_hash, created_at, verified_at)
+           VALUES ('ona@vu.lt', 'legacy-hash', 1500, 1500) RETURNING id`
+      )
+      .get() as { id: number };
     const linked = mif.upsertClerkUser('user_clerk_2', 'ona@vu.lt', 3000);
     assert.equal(linked.id, legacy.id);
     assert.equal(linked.clerk_user_id, 'user_clerk_2');
@@ -589,8 +422,8 @@ describe('MifDb cooldown', () => {
 
   it('rejects a pixel within the cooldown of the same user and writes nothing', () => {
     const { mif } = cooldownDb();
-    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
-    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000).id;
+    const jonas = account(mif, 'jonas@vu.lt', 1000).id;
+    const ona = account(mif, 'ona@vu.lt', 1000).id;
 
     const first = mif.appendEvent(pixel(jonas), 10_000, { cooldownMs: 60_000 });
     assert.equal(mif.getLastPlacementAt(jonas), 10_000);
@@ -637,7 +470,7 @@ describe('MifDb cooldown', () => {
 
   it('stores the cooldown an administrator sets and logs every change', () => {
     const { mif, db } = cooldownDb();
-    const admin = mif.ensureVerifiedUser('admin@vu.lt', 'h', 1000);
+    const admin = account(mif, 'admin@vu.lt', 1000);
     assert.equal(mif.getPixelCooldownMs(), null);
 
     mif.setPixelCooldownMs(admin.id, 30_000, 2000);
@@ -718,7 +551,7 @@ describe('MifDb request id (MP-71)', () => {
 
   it('answers a repeated id with the first event, without a cooldown check or a second row', () => {
     const { mif } = requestDb();
-    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1000).id;
+    const jonas = account(mif, 'jonas@vu.lt', 1000).id;
 
     const first = mif.appendEventOnce(pixel(jonas, ID), 10_000, { cooldownMs: 60_000 });
     assert.deepEqual(first, { id: first.id, timestamp: 10_000, repeated: false });
@@ -752,7 +585,7 @@ describe('MifDb request id (MP-71)', () => {
 
   it('keeps ids apart per user and leaves events without an id alone', () => {
     const { mif } = requestDb();
-    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1000).id;
+    const ona = account(mif, 'ona@vu.lt', 1000).id;
     const a = mif.appendEvent(pixel(0, ID), 1000);
     const b = mif.appendEventOnce(pixel(ona, ID), 1000);
     assert.equal(b.repeated, false);
@@ -816,7 +649,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     db.pragma('foreign_keys = ON');
     migrate(db, loadMigrations(MIGRATIONS_DIR));
     const mif = new MifDb(db);
-    return { mif, db, admin: mif.ensureVerifiedUser('admin@vu.lt', 'h', 1).id };
+    return { mif, db, admin: account(mif, 'admin@vu.lt', 1).id };
   }
   const pixel = (user_id: number, x: number, y: number, color_id = 2) => ({
     user_id,
@@ -881,7 +714,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
 
   it('checks the lock before the cooldown, and a repeat of a pixel placed before the lock', () => {
     const { mif, admin } = canvasDb();
-    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1).id;
+    const jonas = account(mif, 'jonas@vu.lt', 1).id;
     const first = mif.appendEventOnce({ ...pixel(jonas, 3, 3), request_id: 'req-1' }, 1000, {
       cooldownMs: 60_000,
     });
@@ -967,7 +800,7 @@ describe('MifDb locked areas and restore (MP-153)', () => {
 
   it('restores an area to a past event: a picture worked out by hand comes back', () => {
     const { mif, db, admin } = canvasDb();
-    const vandal = mif.ensureVerifiedUser('vandal@vu.lt', 'h', 1).id;
+    const vandal = account(mif, 'vandal@vu.lt', 1).id;
     // The picture in (0,0)..(2,1): row 0 = 1 2 3, row 1 = 4 5 (never painted)
     mif.appendEvent(pixel(0, 0, 0, 1), 1000);
     mif.appendEvent(pixel(0, 1, 0, 2), 1001);
@@ -1052,8 +885,8 @@ describe('MifDb locked areas and restore (MP-153)', () => {
 
   it('answers who painted the area after the moment, most pixels first', () => {
     const { mif, admin } = canvasDb();
-    const jonas = mif.ensureVerifiedUser('jonas@vu.lt', 'h', 1).id;
-    const ona = mif.ensureVerifiedUser('ona@vu.lt', 'h', 1).id;
+    const jonas = account(mif, 'jonas@vu.lt', 1).id;
+    const ona = account(mif, 'ona@vu.lt', 1).id;
     mif.appendEvent(pixel(ona, 0, 0, 3), 1000);
     mif.appendEvent(pixel(jonas, 0, 0, 4), 2000);
     mif.appendEvent(pixel(jonas, 1, 1, 4), 3000);

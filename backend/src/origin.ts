@@ -1,6 +1,6 @@
 // Does a request come from our own page? Browsers send the Origin header with every WebSocket
 // upgrade and every POST, and a page of another site cannot fake it. Checked for the live
-// connection (live/gateway.ts) and for the requests that use the session cookie (auth/router.ts).
+// connection (live/gateway.ts) and for the requests that change something (auth/guard.ts).
 //
 // origin and host are the request's headers. The page's own host is always allowed,
 // allowedOrigins adds others (WS_ALLOWED_ORIGINS). A request without Origin is not from a

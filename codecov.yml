@@ -20,7 +20,6 @@ ignore:
   - frontend/src/main.ts
   - mcp/src/server.ts
   - tools/src/export-palette.ts
-  - tools/src/pixel-rain.ts
   - tools/src/seed-png.ts
 
 flags:
@@ -88,7 +87,6 @@ component_management:
         - backend/src/origin.ts
         - shared/src/auth.ts
         - frontend/src/auth.ts
-        - frontend/src/route.ts
     - component_id: frontend_canvas
       name: Canvas UI
       paths:
