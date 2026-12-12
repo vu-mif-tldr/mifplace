@@ -9,8 +9,8 @@ import http, { type RequestListener } from 'node:http';
 
 // POST /api/pixels: {"pos":16383,"colorIndex":12} is about 30 bytes
 export const PIXEL_BODY_LIMIT = 1024;
-// The forms (/api/auth, /api/waitlist, /api/admin): an address of 254 characters, two
-// passwords of 128 or a reason of 500, even with every character escaped as \uXXXX
+// The forms (/api/auth, /api/admin): an address of 254 characters, two passwords of 128 or
+// a reason of 500, even with every character escaped as \uXXXX
 export const FORM_BODY_LIMIT = 4 * 1024;
 
 export const jsonBody = (limit: number) => express.json({ limit });

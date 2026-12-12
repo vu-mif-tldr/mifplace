@@ -12,13 +12,9 @@ import {
   type ClerkAuthProvider,
 } from './auth/clerk.js';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
-import { HourlyQuota } from './email-budget.js';
-import { onOff, positiveInt } from './env-number.js';
 import { liveOptionsFromEnv } from './live/config.js';
 import { rateLimitsFromEnv } from './rate-limits.js';
 import { startLiveServer } from './live/live-server.js';
-import { mailerFromEnv } from './mailer.js';
-import { CONFIRM_WITHIN_MS, type WaitlistOptions } from './waitlist.js';
 
 // Settings come from the environment, then from .env in the repository root (see .env.example).
 loadDotEnv();
@@ -46,19 +42,6 @@ const rateLimits = rateLimitsFromEnv();
 // The cooldown between two pixels until an administrator sets one; fails here if not valid
 const pixelCooldownMs = pixelCooldownFromEnv();
 
-const production = process.env.NODE_ENV === 'production';
-
-// Where the page is: used for waitlist email links and production configuration.
-const publicUrl = process.env.PUBLIC_URL || (production ? undefined : `http://localhost:${PORT}`);
-if (!publicUrl) {
-  throw new Error('PUBLIC_URL must be set in production, e.g. https://vu.place (see .env.example)');
-}
-// Fails here, before the database is opened, if production has no SMTP settings.
-const mailer = mailerFromEnv();
-// The waitlist of vu.place before launch (POST /api/waitlist); in production only where asked for
-const waitlistOn = onOff(process.env, 'WAITLIST_ENABLED', !production);
-// All emails of the server together, see .env.example
-const mailQuota = new HourlyQuota(positiveInt(process.env, 'MAIL_PER_HOUR', 40));
 // Allowed email domains (defaults to vu.lt and all *.vu.lt subdomains; set ALLOWED_EMAIL_DOMAINS=* to allow any).
 const emailDomains = emailDomainsFromEnv();
 // Who is an administrator; fails here if an entry is not an address
@@ -97,12 +80,6 @@ try {
 
   // Reads the whole event log once; after that GET /api/canvas is served from memory
   canvas = loadCanvas(mifDb, canvasSize);
-
-  if (waitlistOn) {
-    // Pending addresses whose link has expired are of no use, see confirmWithinMs.
-    const removed = mifDb.removeExpiredWaitlist(Date.now() - CONFIRM_WITHIN_MS);
-    if (removed > 0) console.log(`Waitlist: removed ${removed} expired unconfirmed addresses`);
-  }
 
   const synced = mifDb.syncAdmins(adminEmails);
   console.log(
@@ -153,19 +130,9 @@ const app = createApp({
   getLiveStats: () => live.stats(),
   rateLimits,
   trustProxy,
-  waitlist: waitlistOptions(),
   auth: resolvedAuthOptions,
   pixelCooldownMs,
 });
-
-function waitlistOptions(): WaitlistOptions | undefined {
-  if (!waitlistOn) {
-    console.log('Waitlist: off (WAITLIST_ENABLED)');
-    return undefined;
-  }
-  console.log(`Waitlist: on, email links point to ${publicUrl}`);
-  return { store: mifDb, mailer, publicUrl: publicUrl!, quota: mailQuota };
-}
 
 // The live server is attached before the port opens, so no upgrade request can arrive first.
 // Everything in the log up to the loaded checkpoint is in the snapshot; later events go out live.

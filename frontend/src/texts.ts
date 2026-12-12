@@ -72,6 +72,7 @@ export const authTexts = {
 
   registerTitle: 'Registracija',
   register: 'Registruotis',
+  joinWaitlist: 'Užsirašyti į laukimo sąrašą',
   toSignIn: 'Jau turi paskyrą? Prisijunk',
 
   forgotTitle: 'Pamiršai slaptažodį?',

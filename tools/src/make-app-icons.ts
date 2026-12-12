@@ -1,28 +1,22 @@
-// Writes the icons of the app (frontend/public) and of the landing page of vu.place
-// (deploy/landing) from the grid in app-icon.ts: npm run icons --workspace=tools
+// Writes the icons of the app (frontend/public) from the grid in app-icon.ts:
+// npm run icons --workspace=tools
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BORDO, ico, iconPng, iconSvg } from './app-icon.js';
 
 const root = join(import.meta.dirname, '../..');
-const writeTo = (dir: string) => (name: string, data: string | Buffer) => {
-  writeFileSync(join(root, dir, name), data);
-  console.log(`${dir}/${name}`);
+const write = (name: string, data: string | Buffer) => {
+  writeFileSync(join(root, 'frontend/public', name), data);
+  console.log(`frontend/public/${name}`);
 };
-const write = writeTo('frontend/public');
 
-// The tab and home screen icons, the same on both sites
-const favicons = {
-  'favicon.svg': iconSvg(),
-  'favicon.ico': ico([16, 32, 48].map((size) => ({ size, png: iconPng(size) }))),
-  // iOS rounds the corners itself
-  'apple-touch-icon.png': iconPng(180, { rounded: false }),
-};
-for (const dir of ['frontend/public', 'deploy/landing']) {
-  for (const [name, data] of Object.entries(favicons)) writeTo(dir)(name, data);
-}
+// The tab and home screen icons
+write('favicon.svg', iconSvg());
+write('favicon.ico', ico([16, 32, 48].map((size) => ({ size, png: iconPng(size) }))));
+// iOS rounds the corners itself
+write('apple-touch-icon.png', iconPng(180, { rounded: false }));
 
-// Only the app can be installed: the landing page has no manifest
+// The app can be installed
 write('icon-192.png', iconPng(192));
 write('icon-512.png', iconPng(512));
 // Android cuts maskable icons to its own shape; the letters stay in the middle 80 % circle

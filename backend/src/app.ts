@@ -26,7 +26,6 @@ import { createAdminRouter, requireAdmin, type RestoreArea } from './auth/admin.
 import { createAuthRouter, createClerkProvider, type AuthOptions } from './auth/clerk.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { PixelCooldown, cooldownState } from './cooldown.js';
-import { createWaitlistRouter, type WaitlistOptions } from './waitlist.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
@@ -67,8 +66,6 @@ export interface AppConfig {
   // Express "trust proxy": which proxies may set X-Forwarded-For. Behind Caddy it must be set,
   // otherwise every request has the proxy's address and the per-IP limits become global.
   trustProxy?: boolean | number | string;
-  // The waitlist on vu.place (POST /api/waitlist...). Left out, the routes do not exist.
-  waitlist?: WaitlistOptions;
   // The accounts (/api/auth/...). With them every other /api route needs a session. Left
   // out (tests of single routes; the server always passes it), there are no accounts, the
   // routes are open and pixels belong to the system user.
@@ -105,7 +102,6 @@ export function createApp({
   getLiveStats,
   rateLimits,
   trustProxy = false,
-  waitlist,
   auth,
   pixelCooldownMs = 0,
 }: AppConfig) {
@@ -124,9 +120,6 @@ export function createApp({
   const now = auth?.now ?? Date.now;
   // One person, one pixel per cooldown (FR-8). Counted per account, so only with accounts.
   const cooldown = auth && new PixelCooldown(auth.store, pixelCooldownMs);
-
-  // The public part of the API: the waitlist and the accounts.
-  if (waitlist) app.use('/api/waitlist', createWaitlistRouter(waitlist, limits));
 
   if (auth) {
     const clerk = auth.authenticate ? undefined : (auth.clerk ?? createClerkProvider());
