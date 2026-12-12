@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import http, { type Server } from 'node:http';
 import { createApp, listen, type AppConfig } from './app.js';
-import { ConsoleMailer } from './mailer.js';
 import type { AuthOptions, SessionUser } from './auth/clerk.js';
-import type { WaitlistStore } from './waitlist.js';
 import { clientError } from './errors.js';
 
 // Errors no route answers itself (errors.ts): the API error body, never the HTML page of
@@ -115,19 +113,6 @@ describe('a body the JSON parser cannot read', () => {
       code: 'invalid_request',
       error: 'Request body too large',
     });
-  });
-
-  it('POST /api/waitlist: not JSON is a 400 with the API error', async () => {
-    const base = await start({
-      waitlist: {
-        store: {} as WaitlistStore,
-        mailer: new ConsoleMailer(() => {}),
-        publicUrl: 'https://vu.place/',
-      },
-    });
-    const answer = await send(`${base}/api/waitlist`, MALFORMED);
-    expect(answer.status).toBe(400);
-    expectApiError(answer, { success: false, error: 'Malformed JSON body' });
   });
 });
 

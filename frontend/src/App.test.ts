@@ -14,12 +14,12 @@ const getToken = ref(vi.fn(async () => 'test-clerk-token'));
 vi.mock('@clerk/vue', () => ({
   useAuth: () => ({ isLoaded, isSignedIn, getToken }),
   useUser: () => ({ user: ref(null) }),
+  useClerk: () => ref(null),
   Show: {
     props: ['when'],
     template: '<slot />',
   },
   SignInButton: { template: '<div class="clerk-sign-in"><slot /></div>' },
-  SignUpButton: { template: '<div class="clerk-sign-up"><slot /></div>' },
   UserButton: { template: '<div class="clerk-user-button" />' },
 }));
 

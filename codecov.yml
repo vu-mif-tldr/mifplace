@@ -81,13 +81,6 @@ component_management:
       paths:
         - shared/src/api.ts
         - shared/src/position.ts
-    - component_id: waitlist
-      name: Waitlist
-      paths:
-        - backend/src/waitlist.ts
-        - backend/src/mailer.ts
-        - backend/src/email-budget.ts
-        - shared/src/waitlist.ts
     - component_id: accounts
       name: Accounts
       paths:

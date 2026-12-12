@@ -55,21 +55,14 @@ demo.vu.place {
 	}
 }
 
-# Before launch: the static landing page with the waitlist form (landing/ in this directory,
-# copied to /var/www/vu.place). Only the waitlist API goes to the production app (compose.prod.yaml):
-# the launch has not happened yet, so the canvas and the accounts must not be reachable here.
-# "/api/waitlist*" with the star right after the name also matches /api/waitlist itself.
+# The production app (compose.prod.yaml). A visitor first sees the sign-in of Clerk; Clerk runs
+# in waitlist mode, so only people approved in the Clerk Dashboard get an account.
 vu.place {
 	import security
+	# Express does not compress responses.
 	encode zstd gzip
-	handle /api/waitlist* {
-		reverse_proxy 127.0.0.1:3002 {
-			import to_app
-		}
-	}
-	handle {
-		root * /var/www/vu.place
-		file_server
+	reverse_proxy 127.0.0.1:3002 {
+		import to_app
 	}
 }
 
