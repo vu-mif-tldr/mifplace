@@ -6,9 +6,9 @@ import {
   areaCells,
 } from './api.js';
 
-// Accounts: sign-in with an email address and a password (docs/api.md, "Accounts").
-// The backend checks requests with these schemas, the frontend checks the forms and the
-// responses with the same ones.
+// Accounts: people sign in through Clerk, the backend keeps a local account per person
+// (docs/api.md, "Accounts"). The backend checks requests with these schemas, the frontend
+// checks the forms and the responses with the same ones.
 
 export const UserRoleSchema = z.enum(['user', 'admin']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
@@ -37,64 +37,6 @@ export const AccountEmailSchema = z
   .toLowerCase()
   .max(254)
   .pipe(z.email('not a valid email address'));
-
-export const PASSWORD_MIN_LENGTH = 10;
-// Hashing time grows with the length, so there is an upper limit too
-export const PASSWORD_MAX_LENGTH = 128;
-
-// A password being set. Length is the only rule: no required digits or symbols.
-export const NewPasswordSchema = z
-  .string()
-  .min(PASSWORD_MIN_LENGTH, `password must be at least ${PASSWORD_MIN_LENGTH} characters`)
-  .max(PASSWORD_MAX_LENGTH, `password must be at most ${PASSWORD_MAX_LENGTH} characters`);
-
-// A password being checked against the stored one: the rules for new passwords may change,
-// an existing one must still be accepted.
-const CurrentPasswordSchema = z.string().min(1).max(PASSWORD_MAX_LENGTH);
-
-// The token from an email link: 32 random bytes as base64url
-export const EmailTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not a valid link');
-
-// Body of POST /api/auth/register
-export const RegisterRequestSchema = z.object({
-  email: AccountEmailSchema,
-  password: NewPasswordSchema,
-});
-export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
-
-// Body of POST /api/auth/login
-export const LoginRequestSchema = z.object({
-  email: AccountEmailSchema,
-  password: CurrentPasswordSchema,
-});
-export type LoginRequest = z.infer<typeof LoginRequestSchema>;
-
-// Body of POST /api/auth/verify
-export const VerifyEmailRequestSchema = z.object({ token: EmailTokenSchema });
-export type VerifyEmailRequest = z.infer<typeof VerifyEmailRequestSchema>;
-
-// Body of POST /api/auth/password/forgot
-export const ForgotPasswordRequestSchema = z.object({ email: AccountEmailSchema });
-export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
-
-// Body of POST /api/auth/password/reset
-export const ResetPasswordRequestSchema = z.object({
-  token: EmailTokenSchema,
-  password: NewPasswordSchema,
-});
-export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
-
-// Body of POST /api/auth/password/change
-export const ChangePasswordRequestSchema = z.object({
-  currentPassword: CurrentPasswordSchema,
-  newPassword: NewPasswordSchema,
-});
-export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
-
-// Body of DELETE /api/auth/account: the password once more, so a forgotten open tab is not
-// enough to delete an account
-export const DeleteAccountRequestSchema = z.object({ password: CurrentPasswordSchema });
-export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>;
 
 // Body of POST /api/admin/users/:id/block
 export const BlockUserRequestSchema = z.object({
@@ -259,7 +201,7 @@ export const AuthUserSchema = z.object({
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
-// 200 response of POST /api/auth/login and GET /api/auth/me
+// 200 response of GET /api/auth/me
 export const AuthUserResponseSchema = z.object({
   success: z.literal(true),
   user: AuthUserSchema,
@@ -271,13 +213,11 @@ export type AuthUserResponse = z.infer<typeof AuthUserResponseSchema>;
 export const AuthErrorCodeSchema = z.enum([
   // 400: the body does not match the schema
   'invalid_request',
-  // 400: the address is not in an allowed domain, or has a "+" part
+  // 403: no verified address of the Clerk user is in an allowed domain without a "+" part
   'email_not_allowed',
-  // 401 on login, 403 on password change and account deletion: wrong email or password
-  'invalid_credentials',
   // 401: no session, or it has expired
   'unauthenticated',
-  // 403: the password is right, the address is not verified yet
+  // 403: the Clerk user has no verified address
   'email_not_verified',
   // 403: the account is blocked
   'banned',
@@ -287,14 +227,6 @@ export const AuthErrorCodeSchema = z.enum([
   'forbidden',
   // 404: there is no such account (or lock, /api/admin/locks)
   'not_found',
-  // 404: the link from the email is unknown, used or expired
-  'invalid_token',
-  // 429: too many wrong passwords for this account
-  'too_many_attempts',
-  // 503: the email could not be sent, or the hourly mail quota is used up
-  'mail_unavailable',
-  // 503: too many passwords are being checked at once
-  'busy',
   // 502: Clerk failed or did not answer in time (admin: revoking the sessions of an account)
   'clerk_unavailable',
   // 500

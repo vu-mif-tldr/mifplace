@@ -9,15 +9,16 @@ import http, { type RequestListener } from 'node:http';
 
 // POST /api/pixels: {"pos":16383,"colorIndex":12} is about 30 bytes
 export const PIXEL_BODY_LIMIT = 1024;
-// The forms (/api/auth, /api/admin): an address of 254 characters, two passwords of 128 or
-// a reason of 500, even with every character escaped as \uXXXX
+// The admin forms (/api/admin): a block reason of 500 characters even with every character
+// escaped as \uXXXX; the other bodies are a few numbers
 export const FORM_BODY_LIMIT = 4 * 1024;
 
 export const jsonBody = (limit: number) => express.json({ limit });
 
 // The request line (with the URL) and the headers together; Node answers 431 above it, before
-// Express sees the request. Node's default is 16 KiB; ours are far smaller (the session cookie
-// is about 60 bytes), and Caddy in front passes them on as they are.
+// Express sees the request. Node's default is 16 KiB; ours are far smaller (Clerk's session
+// token, a JWT in the Authorization header or the __session cookie, is 1–2 KB), and Caddy in
+// front passes them on as they are.
 export const MAX_HEADER_BYTES = 8 * 1024;
 
 // The HTTP server of the app, with the header limit. server.ts attaches the live server to it.
