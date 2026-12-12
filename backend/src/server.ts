@@ -5,12 +5,8 @@ import { pixelCooldownFromEnv } from './cooldown.js';
 import type { CanvasStore } from './canvas-state.js';
 import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
-import {
-  createClerkProvider,
-  resolveSessionUser,
-  type AuthOptions,
-  type ClerkAuthProvider,
-} from './auth/clerk.js';
+import { createClerkProvider, resolveSessionUser, type AuthOptions } from './auth/clerk.js';
+import { forgetUsersDeletedInClerk } from './auth/clerk-deleted.js';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { liveOptionsFromEnv } from './live/config.js';
 import { rateLimitsFromEnv } from './rate-limits.js';
@@ -48,7 +44,7 @@ const emailDomains = emailDomainsFromEnv();
 const adminEmails = adminEmailsFromEnv();
 
 // Clerk SDK requires CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in .env / environment.
-const clerk: ClerkAuthProvider = createClerkProvider({
+const clerk = createClerkProvider({
   publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
   secretKey: process.env.CLERK_SECRET_KEY,
 });
@@ -111,11 +107,19 @@ const resolvedAuthOptions: AuthOptions = {
   adminEmails,
   publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
   clerk,
-  // An admin block or session revocation closes live WebSocket connections immediately
+  // An admin block, a session revocation or an account deleted in Clerk closes live WebSocket
+  // connections immediately
   onSessionsEnded: (ended) => live.endSessions(ended),
+  // Empty counts as unset, like the other settings
+  webhookSigningSecret: process.env.CLERK_WEBHOOK_SIGNING_SECRET || undefined,
 };
 console.log(
   `Accounts: Clerk (${emailDomains.length > 0 ? emailDomains.join(', ') : 'any email domain'})`
+);
+console.log(
+  resolvedAuthOptions.webhookSigningSecret
+    ? 'Clerk webhook: POST /api/webhooks/clerk (user.deleted)'
+    : 'Clerk webhook: off, CLERK_WEBHOOK_SIGNING_SECRET is not set; accounts deleted in Clerk are only found at start'
 );
 
 const app = createApp({
@@ -174,6 +178,15 @@ console.log(`Server running at http://${hostname}:${PORT}/`);
 console.log(
   `Live updates at ws://${hostname}:${PORT}${liveOptions.path}: batches every ${liveOptions.batchMs} ms, up to ${liveOptions.maxConnections} connections`
 );
+
+// Accounts deleted in Clerk while no webhook reached us. In the background, after the port is
+// open: a slow or unreachable Clerk does not hold up the start, and the live connections of an
+// emptied account can already be closed.
+void forgetUsersDeletedInClerk({
+  store: mifDb,
+  clerk,
+  onSessionsEnded: resolvedAuthOptions.onSessionsEnded,
+});
 
 let shuttingDown = false;
 

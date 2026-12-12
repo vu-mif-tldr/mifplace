@@ -224,6 +224,7 @@ describe('rateLimitsFromEnv', () => {
         RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE: '15',
         RATE_LIMIT_SESSION_PER_USER_PER_MINUTE: '16',
         RATE_LIMIT_COOLDOWN_PER_MINUTE: '17',
+        RATE_LIMIT_WEBHOOK_PER_MINUTE: '18',
       })
     ).toEqual({
       palettePerMinute: 1,
@@ -237,6 +238,7 @@ describe('rateLimitsFromEnv', () => {
       pixelsPerUserPerMinute: 15,
       sessionPerUserPerMinute: 16,
       cooldownPerMinute: 17,
+      webhookPerMinute: 18,
     });
   });
 

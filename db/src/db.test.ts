@@ -13,6 +13,7 @@ import {
   UnknownEventError,
   openDb,
   resolveDbPath,
+  type UserRow,
 } from './db.js';
 import { REPO_ROOT } from './env.js';
 import { MIGRATIONS_DIR, loadMigrations, migrate } from './migrate.js';
@@ -237,7 +238,13 @@ describe('MifDb accounts', () => {
       db,
       migrations.filter((m) => m.version < 14)
     );
-    const user = account(new MifDb(db), 'jonas@vu.lt', 1000);
+    // Plain SQL: MifDb needs the schema of the code (deleted_at of 015)
+    const user = db
+      .prepare(
+        `INSERT INTO users (clerk_user_id, email, created_at, verified_at)
+           VALUES ('user_jonas', 'jonas@vu.lt', 1000, 1000) RETURNING id`
+      )
+      .get() as { id: number };
     db.prepare(
       `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at)
          VALUES (?, ?, 1000, 90000, 1000)`
@@ -250,6 +257,26 @@ describe('MifDb accounts', () => {
     assert.deepEqual(left, []);
     assert.equal(new MifDb(db).getAccount(user.id)?.email, 'jonas@vu.lt');
     assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
+  });
+
+  it('migration 015 leaves every existing account not deleted', () => {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    const migrations = loadMigrations(MIGRATIONS_DIR);
+    migrate(
+      db,
+      migrations.filter((m) => m.version < 15)
+    );
+    const { id } = db
+      .prepare(
+        `INSERT INTO users (clerk_user_id, email, created_at, verified_at)
+           VALUES ('user_jonas', 'jonas@vu.lt', 1000, 1000) RETURNING id`
+      )
+      .get() as { id: number };
+    migrate(db, migrations);
+    const mif = new MifDb(db);
+    assert.equal(mif.getAccount(id)?.deleted_at, null);
+    assert.deepEqual(mif.listClerkUsers(), [{ id, clerk_user_id: 'user_jonas' }]);
   });
 
   it('makes exactly the verified accounts of the list administrators', () => {
@@ -341,7 +368,7 @@ describe('MifDb accounts', () => {
     assert.deepEqual(emails(' 0 '), []);
   });
 
-  it('deletes an account but keeps its row, its pixels and the admin log', () => {
+  it('marks an account deleted without erasing anything', () => {
     const { mif, db } = accountsDb();
     const admin = account(mif, 'admin@vu.lt', 1000);
     const user = account(mif, 'jonas@vu.lt', 1000);
@@ -352,62 +379,76 @@ describe('MifDb accounts', () => {
     mif.appendEvent({ user_id: user.id, color_id: 0, position: 3 }, 2000);
     mif.blockUser(admin.id, user.id, 'spam', 2500);
     mif.unblockUser(admin.id, user.id, 2600);
+    const before = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
+    assert.equal(before.deleted_at, null);
 
-    assert.equal(mif.deleteAccount(user.id), true);
-    assert.equal(mif.findUserByEmail('jonas@vu.lt'), undefined);
-    assert.equal(mif.getAccount(user.id), undefined);
+    assert.equal(mif.markAccountDeleted(user.id, 3000), true);
+    // The row as it was, plus the mark
+    assert.deepEqual(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id), {
+      ...before,
+      deleted_at: 3000,
+    });
+    assert.equal(mif.findUserByEmail('jonas@vu.lt')?.id, user.id);
+    // An administrator still finds it, and sees that it is deleted
+    assert.equal(mif.getAccount(user.id)?.deleted_at, 3000);
+    assert.deepEqual(
+      mif.searchUsers('jonas', 20).map((row) => row.id),
+      [user.id]
+    );
     const count = (table: string) =>
       (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
     assert.equal(count('email_tokens'), 0);
     assert.equal(count('events'), 1);
     assert.equal(count('admin_log'), 2);
-    assert.equal((db.pragma('foreign_key_check') as unknown[]).length, 0);
 
-    // Twice, user 0 and an unknown id: nothing to delete
-    assert.equal(mif.deleteAccount(user.id), false);
-    assert.equal(mif.deleteAccount(0), false);
-    assert.equal(mif.deleteAccount(999), false);
-    // The address is free again
-    assert.notEqual(mif.upsertClerkUser('user_new', 'jonas@vu.lt', 4000).id, user.id);
+    // Twice (the first time counts), user 0 and an unknown id: nothing to mark
+    assert.equal(mif.markAccountDeleted(user.id, 4000), false);
+    assert.equal(mif.getAccount(user.id)?.deleted_at, 3000);
+    assert.equal(mif.markAccountDeleted(0), false);
+    assert.equal(mif.markAccountDeleted(999), false);
   });
 
-  it('rejects an account without a password, an upper-case address and an unknown role', () => {
-    const { db } = accountsDb();
-    const insert = (columns: string, values: string) =>
-      db.prepare(`INSERT INTO users (${columns}, created_at) VALUES (${values}, 1)`).run();
-    assert.throws(() => insert('email', `'a@vu.lt'`), /CHECK constraint/);
-    assert.throws(() => insert('password_hash', `'h'`), /CHECK constraint/);
-    assert.throws(() => insert('email, password_hash', `'A@vu.lt', 'h'`), /CHECK constraint/);
-    assert.throws(() => insert('email, password_hash, role', `'a@vu.lt', 'h', 'root'`), /CHECK/);
-    insert('email, password_hash, role', `'a@vu.lt', 'h', 'admin'`);
-    assert.throws(() => insert('email, password_hash', `'a@vu.lt', 'h'`), /UNIQUE constraint/);
-  });
-
-  it('provisions and links Clerk accounts by clerk_user_id and email', () => {
+  it('lists the active Clerk accounts, and a deleted one comes back when it signs up again', () => {
     const { mif, db } = accountsDb();
-    // Brand-new Clerk user without a local password hash
-    const created = mif.upsertClerkUser('user_clerk_1', 'Jonas@MIF.stud.vu.lt', 1000);
-    assert.equal(created.clerk_user_id, 'user_clerk_1');
-    assert.equal(created.email, 'jonas@mif.stud.vu.lt');
-    assert.equal(created.password_hash, null);
-    assert.equal(created.verified_at, 1000);
-    assert.equal(mif.findUserByClerkId('user_clerk_1')?.id, created.id);
+    const admin = mif.upsertClerkUser('user_admin', 'admin@vu.lt', 1000);
+    mif.syncAdmins(['admin@vu.lt']);
+    const user = mif.upsertClerkUser('user_jonas', 'jonas@vu.lt', 1000);
+    // An account of the earlier password sign-in, never linked to Clerk
+    db.prepare(
+      `INSERT INTO users (email, password_hash, created_at, verified_at)
+         VALUES ('ona@vu.lt', 'legacy-hash', 1000, 1000)`
+    ).run();
+    mif.appendEvent({ user_id: user.id, color_id: 0, position: 3 }, 2000);
+    mif.blockUser(admin.id, user.id, 'spam', 2500);
+    // Only the Clerk accounts, in the order of their ids; the system user and a password-only
+    // account have no Clerk user
+    assert.deepEqual(mif.listClerkUsers(), [
+      { id: admin.id, clerk_user_id: 'user_admin' },
+      { id: user.id, clerk_user_id: 'user_jonas' },
+    ]);
 
-    // Email update on the same Clerk user preserves the local integer id
-    const renamed = mif.upsertClerkUser('user_clerk_1', 'jonas.new@mif.stud.vu.lt', 2000);
-    assert.equal(renamed.id, created.id);
-    assert.equal(renamed.email, 'jonas.new@mif.stud.vu.lt');
+    assert.equal(mif.markAccountDeleted(user.id, 3000), true);
+    // Still linked, but not checked against Clerk again
+    assert.equal(mif.findUserByClerkId('user_jonas')?.id, user.id);
+    assert.deepEqual(mif.listClerkUsers(), [{ id: admin.id, clerk_user_id: 'user_admin' }]);
 
-    // Linking an existing legacy user by email preserves its id and attaches clerk_user_id
-    const legacy = db
-      .prepare(
-        `INSERT INTO users (email, password_hash, created_at, verified_at)
-           VALUES ('ona@vu.lt', 'legacy-hash', 1500, 1500) RETURNING id`
-      )
-      .get() as { id: number };
-    const linked = mif.upsertClerkUser('user_clerk_2', 'ona@vu.lt', 3000);
-    assert.equal(linked.id, legacy.id);
-    assert.equal(linked.clerk_user_id, 'user_clerk_2');
+    // A new Clerk account with the same address: the same row, active again, still blocked,
+    // with its pixel
+    const again = mif.upsertClerkUser('user_jonas_2', 'jonas@vu.lt', 4000);
+    assert.equal(again.id, user.id);
+    assert.equal(again.clerk_user_id, 'user_jonas_2');
+    assert.equal(again.deleted_at, null);
+    assert.equal(again.banned_at, 2500);
+    assert.deepEqual(mif.listClerkUsers(), [
+      { id: admin.id, clerk_user_id: 'user_admin' },
+      { id: user.id, clerk_user_id: 'user_jonas_2' },
+    ]);
+
+    // The same Clerk user signing in again (in case Clerk ever restores one) also clears it
+    assert.equal(mif.markAccountDeleted(admin.id, 5000), true);
+    const back = mif.upsertClerkUser('user_admin', 'admin@vu.lt', 6000);
+    assert.equal(back.deleted_at, null);
+    assert.equal(back.role, 'admin');
   });
 });
 

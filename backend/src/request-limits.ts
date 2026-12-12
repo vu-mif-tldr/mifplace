@@ -12,6 +12,10 @@ export const PIXEL_BODY_LIMIT = 1024;
 // The admin forms (/api/admin): a block reason of 500 characters even with every character
 // escaped as \uXXXX; the other bodies are a few numbers
 export const FORM_BODY_LIMIT = 4 * 1024;
+// POST /api/webhooks/clerk: a user.deleted event is about 500 bytes. A user.created or
+// user.updated one (if more events are ever ticked in the Clerk Dashboard) can carry up to
+// three metadata objects of 8 KB each; those are answered too, so they must fit.
+export const WEBHOOK_BODY_LIMIT = 64 * 1024;
 
 export const jsonBody = (limit: number) => express.json({ limit });
 

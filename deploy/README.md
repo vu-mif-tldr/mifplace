@@ -40,6 +40,7 @@ Needs SSH access to the server with `sudo`.
 2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
    `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
    verified. Configure → Restrictions → Sign-up mode **Waitlist**. Take the keys from API keys.
+   Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook).
 
 3. **Firewall.** Only SSH, HTTP and HTTPS are open:
 
@@ -62,7 +63,7 @@ Needs SSH access to the server with `sudo`.
    ```sh
    sudo mkdir -p /srv/mifplace-prod && cd /srv/mifplace-prod
    sudo curl -fsSLo compose.yaml https://raw.githubusercontent.com/vu-mif-tldr/mifplace/main/deploy/compose.prod.yaml
-   sudo nano app.env               # the Clerk keys, see the comment in compose.yaml
+   sudo nano app.env               # the Clerk keys and the webhook secret, see the comment in compose.yaml
    sudo chmod 600 app.env
    sudo docker compose up -d
    curl -s http://127.0.0.1:3002/health   # {"status":"ok",...}
@@ -87,6 +88,55 @@ Needs SSH access to the server with `sudo`.
    invitation. An approved person who signs in with a VU address sees the canvas. If the page
    does not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued. See
    also the checks in [Cloudflare proxy](#cloudflare-proxy).
+
+## Clerk webhook
+
+When a person deletes their account in Clerk (or an administrator deletes it in the Clerk
+Dashboard), Clerk calls `POST https://vu.place/api/webhooks/clerk` and the app marks the local account
+deleted and closes its live connections. The row keeps its address, its pixels and a block
+([docs/api.md](../docs/api.md#clerk-webhook-post-apiwebhooksclerk)). The first start of this
+version adds the column (migration 015), so copy the database first (see [Update](#update)).
+Without the webhook the app finds such accounts only at its next start.
+
+1. Clerk Dashboard → the production instance → Configure → **Webhooks** → Add Endpoint. Endpoint
+   URL `https://vu.place/api/webhooks/clerk`, subscribe to the event **`user.deleted`** only, Create.
+2. On the page of the new endpoint, copy the **Signing Secret** (`whsec_...`) into `app.env`:
+
+   ```sh
+   cd /srv/mifplace-prod
+   sudo nano app.env               # CLERK_WEBHOOK_SIGNING_SECRET=whsec_...
+   sudo docker compose up -d       # re-creates the container with the new setting
+   sudo docker compose logs app | grep 'Clerk webhook'
+   ```
+
+   The log must say `Clerk webhook: POST /api/webhooks/clerk (user.deleted)`, not
+   `Clerk webhook: off`.
+
+3. **Check.** On the endpoint page → Testing, send the example `user.deleted`. Its Message
+   Attempts must show `200`, and the app log the line
+   `Clerk webhook: user.deleted for a user without an account here (or marked already), nothing to do`
+   (the example user does not exist here). A `400` means a secret that does not belong to this
+   endpoint: the app logs `Refused 400 POST /api/webhooks/clerk: webhook signature`. Clerk
+   retries a failed event for some days, so a fixed secret still gets it.
+
+**Cloudflare must not challenge this path.** Clerk's sender (Svix) is a server: it cannot solve a
+challenge, it only sees a `403` and retries until it gives up. Checked on 2026-12-13: Bot Fight
+Mode is off, the zone has no custom WAF rules, Security Level is Medium, and a `POST` to the path
+reaches the app (`401` from the app, no `cf-mitigated` header). Keep it that way:
+
+- **Bot Fight Mode** (Security → Settings → Bot traffic) stays **off**. On the Free plan it cannot
+  be switched off for one path: no WAF rule can skip it.
+- **Under Attack mode**, or a raised Security Level, challenges every request, the webhook too.
+  If either is ever needed, add a custom rule first (Security → WAF → Custom rules): field URI
+  Path, equals `/api/webhooks/clerk`, action **Skip** with "All remaining custom rules" and
+  "Security Level" (and "Browser Integrity Check" if Clerk's attempts show `403`).
+- After a change there, send a test event again (step 3); Security → Events shows any request
+  Cloudflare challenged or blocked.
+
+At every start the app also asks Clerk which of its linked users still exist (Backend API, 100
+per request) and marks the accounts of the deleted ones: `sudo docker compose logs app | grep
+'Clerk accounts'`. If Clerk cannot be asked, that line says so and the app starts anyway. If not a
+single user is found (the keys of another Clerk instance in `app.env`), nothing is changed.
 
 ## Cloudflare proxy
 

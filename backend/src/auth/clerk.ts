@@ -20,6 +20,7 @@ import {
 import type { CooldownStore } from '../cooldown.js';
 import { limiter, type RateLimits } from '../rate-limits.js';
 import type { AdminStore } from './admin.js';
+import type { ClerkDeletionStore, ClerkUserDirectory } from './clerk-deleted.js';
 
 // Clerk authentication: Express middleware, local user provisioning, WebSocket upgrade
 // verification, and GET /api/auth/me.
@@ -53,7 +54,7 @@ export interface AuthStore {
 
 // Abstraction over @clerk/express so production uses real Clerk JWT/API verification while
 // unit and integration tests can inject deterministic offline identities.
-export interface ClerkAuthProvider {
+export interface ClerkAuthProvider extends Partial<ClerkUserDirectory> {
   middleware: RequestHandler;
   getIdentity(req: Request): ClerkIdentity | undefined;
   // Returns all verified email addresses (lower-cased) for a Clerk user, primary first.
@@ -67,8 +68,9 @@ export interface ClerkAuthProvider {
 }
 
 export interface AuthOptions {
-  // The database, for user provisioning, admin routes, and pixel cooldowns (MifDb is all).
-  store: AuthStore & AdminStore & CooldownStore;
+  // The database, for user provisioning, admin routes, pixel cooldowns and accounts deleted in
+  // Clerk (MifDb is all).
+  store: AuthStore & AdminStore & CooldownStore & ClerkDeletionStore;
   // Allowed email domains (empty array means any domain is allowed).
   emailDomains: string[];
   // Origins allowed besides the page's own host (WS_ALLOWED_ORIGINS).
@@ -80,6 +82,9 @@ export interface AuthOptions {
   // Public Clerk Publishable Key (pk_...) exposed to the SPA via GET /api/auth/config so a
   // single Docker image works with any Clerk instance, set at runtime in app.env.
   publishableKey?: string;
+  // CLERK_WEBHOOK_SIGNING_SECRET: with it POST /api/webhooks/clerk exists and marks deleted the
+  // account of a user deleted in Clerk (clerk-deleted.ts). Left out, that route does not exist.
+  webhookSigningSecret?: string;
   // Clerk provider; defaults to the real @clerk/express provider.
   clerk?: ClerkAuthProvider;
   // How long the admin routes wait for the Clerk Backend API (counting and revoking sessions);
@@ -145,7 +150,9 @@ function upgradeToWebRequest(req: IncomingMessage): globalThis.Request {
 const SESSION_PAGE = 100;
 
 // Production Clerk provider backed by @clerk/express.
-export function createClerkProvider(options: ClerkProviderOptions = {}): ClerkAuthProvider {
+export function createClerkProvider(
+  options: ClerkProviderOptions = {}
+): ClerkAuthProvider & ClerkUserDirectory {
   const client =
     options.client ??
     (options.publishableKey || options.secretKey
@@ -180,6 +187,27 @@ export function createClerkProvider(options: ClerkProviderOptions = {}): ClerkAu
       return auth.userId && auth.sessionId
         ? { userId: auth.userId, sessionId: auth.sessionId }
         : undefined;
+    },
+
+    async listedUserIds(clerkUserIds) {
+      if (clerkUserIds.length === 0) return new Set();
+      // Without the count Clerk would make a second, slower query for every batch
+      const { data } = await client.users.getUserListWithoutCount({
+        userId: [...clerkUserIds],
+        limit: clerkUserIds.length,
+      });
+      return new Set(data.map((user) => user.id));
+    },
+
+    async userExists(clerkUserId) {
+      try {
+        await client.users.getUser(clerkUserId);
+        return true;
+      } catch (error) {
+        // Any other error (network, 401, 429) is not an answer: it stops the check
+        if ((error as { status?: unknown }).status === 404) return false;
+        throw error;
+      }
     },
 
     async countActiveSessions(clerkUserId) {
@@ -233,7 +261,14 @@ export async function resolveSessionUser(
     return { ok: false, status: 403, code: 'banned', error: 'This account is blocked.' };
   }
 
-  if (!row || row.email === null || !isEligibleEmail(row.email, emailDomains)) {
+  // A deleted account (migration 015) goes through upsertClerkUser too, which makes it active
+  // again: the person signed in, so their Clerk account exists.
+  if (
+    !row ||
+    row.deleted_at !== null ||
+    row.email === null ||
+    !isEligibleEmail(row.email, emailDomains)
+  ) {
     const emails = (await clerk?.getVerifiedEmails(identity.userId)) ?? [];
     if (emails.length === 0) {
       return {
