@@ -1,14 +1,13 @@
 # Deployment
 
-The app runs at <https://vu.place> on the team VPS (netcup), see
-[Production on vu.place](#production-on-vuplace). Visitors first see the sign-in of Clerk; Clerk
-is in waitlist mode, so only people approved in the Clerk Dashboard get an account. The demo at
-<https://demo.vu.place>, behind a password, is going away.
+The app runs at <https://vu.place> on the team VPS (netcup). Visitors first see the sign-in of
+Clerk; Clerk is in waitlist mode, so only people approved in the Clerk Dashboard get an account.
 
 ```text
-browser ── HTTPS ──> Caddy on the host ── 127.0.0.1:3001 ──> container "app" ──> SQLite in volume "data"
-                     TLS, password,                          Node: /api, /health
-                     compression                             and the built frontend
+browser ── HTTPS ──> Cloudflare ──> Caddy on the host ── 127.0.0.1:3002 ──> container "app" ──> SQLite in volume "data"
+                     proxy          TLS, compression                         Node: /api, /health
+                                                                             and the built frontend
+                                                                               └── Clerk (sign-in, waitlist, emails)
 ```
 
 - **Image.** [`Dockerfile`](../Dockerfile) in the repository root. The backend serves the built
@@ -21,23 +20,28 @@ browser ── HTTPS ──> Caddy on the host ── 127.0.0.1:3001 ──> con
   image" → Run workflow on `main`. The server only pulls images, it never builds them.
 - **Database.** The SQLite file lives in the named volume `data`. The container creates it on the
   first start and applies pending migrations on every start.
-- **Caddy** runs on the host as a system service, the same one that serves `vu.place`.
+- **Accounts and email** are Clerk's: sign-in, the waitlist and every email. The app sends no mail.
+- **Caddy** runs on the host as a system service. The same server also serves other sites, so
+  only add to `/etc/caddy/Caddyfile`, do not replace it.
 
-Files in this directory: [`compose.yaml`](compose.yaml) (the demo container),
-[`compose.prod.yaml`](compose.prod.yaml) (the production container),
-[`Caddyfile`](Caddyfile) (security headers and the site blocks for Caddy).
+Files in this directory: [`compose.prod.yaml`](compose.prod.yaml) (the app container, saved on the
+server as `/srv/mifplace-prod/compose.yaml`) and [`Caddyfile`](Caddyfile) (the global options,
+the security headers and the site blocks for Caddy).
 
 ## First setup
 
 Needs SSH access to the server with `sudo`.
 
 1. **DNS.** The domain is registered at Spaceship, its DNS is on Cloudflare (Free plan). In
-   Cloudflare: `vu.place` → DNS → Records, add `CNAME`, name `demo`, target `vu.place`, proxy
-   status **DNS only** (grey cloud) for now. Check: `dig +short demo.vu.place` prints the server
-   address. Once Caddy has the certificate, the proxy can be turned on, see
+   Cloudflare → `vu.place` → DNS → Records: `A` `vu.place` with the server address and `CNAME`
+   `www` → `vu.place`, both proxied (orange cloud); the zone settings are in
    [Cloudflare proxy](#cloudflare-proxy).
 
-2. **Firewall.** Only SSH, HTTP and HTTPS are open:
+2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
+   `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
+   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Take the keys from API keys.
+
+3. **Firewall.** Only SSH, HTTP and HTTPS are open:
 
    ```sh
    sudo ufw allow OpenSSH
@@ -46,45 +50,43 @@ Needs SSH access to the server with `sudo`.
    sudo ufw enable
    ```
 
-   Docker writes its own iptables rules and bypasses ufw: a port published as `3001:3000` would be
-   open to the internet. That is why `compose.yaml` publishes it on `127.0.0.1` only.
+   Docker writes its own iptables rules and bypasses ufw: a port published as `3002:3000` would be
+   open to the internet. That is why `compose.prod.yaml` publishes it on `127.0.0.1` only.
 
-3. **Docker.** Install Docker Engine with the Compose plugin following
+4. **Docker.** Install Docker Engine with the Compose plugin following
    <https://docs.docker.com/engine/install/> (the page for the server's distribution).
    Check: `docker compose version`.
 
-4. **The app.**
+5. **The app.**
 
    ```sh
-   sudo mkdir -p /srv/mifplace-demo && cd /srv/mifplace-demo
-   sudo curl -fsSLo compose.yaml https://raw.githubusercontent.com/vu-mif-tldr/mifplace/main/deploy/compose.yaml
-   sudo nano app.env               # the Clerk keys, see the comment in compose.prod.yaml
+   sudo mkdir -p /srv/mifplace-prod && cd /srv/mifplace-prod
+   sudo curl -fsSLo compose.yaml https://raw.githubusercontent.com/vu-mif-tldr/mifplace/main/deploy/compose.prod.yaml
+   sudo nano app.env               # the Clerk keys, see the comment in compose.yaml
    sudo chmod 600 app.env
    sudo docker compose up -d
-   curl -s http://127.0.0.1:3001/health   # {"status":"ok",...}
+   curl -s http://127.0.0.1:3002/health   # {"status":"ok",...}
    ```
 
    If the pull fails with `denied` or `unauthorized`, the package is private: make it public in
    GitHub → organization `vu-mif-tldr` → Packages → `mifplace` → Package settings → Change
    visibility. The repository is public, so there is nothing secret in the image.
 
-5. **Caddy.** Make a password hash, then edit `/etc/caddy/Caddyfile` following
-   [`Caddyfile`](Caddyfile): the `(security)` snippet at the top, `import security` as the first
-   line of the existing `vu.place` block, and the `demo.vu.place` block with the hash instead of
-   the placeholder:
+6. **Caddy.** Add to `/etc/caddy/Caddyfile` following [`Caddyfile`](Caddyfile): the global
+   options block first (merge its `servers` block into an existing one), then the `(to_app)` and
+   `(security)` snippets and the `vu.place` and `www.vu.place` blocks:
 
    ```sh
-   caddy hash-password             # asks for the password, prints the hash
    sudo nano /etc/caddy/Caddyfile
    caddy validate --config /etc/caddy/Caddyfile
    sudo systemctl reload caddy
    ```
 
-   Share the password with the team outside the repository.
-
-6. **Check.** <https://demo.vu.place> asks for the password and shows the sign-in screen;
-   after registering with a VU address and confirming it, the canvas. If the page does
-   not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued.
+7. **Check.** <https://vu.place> shows the sign-in screen; "Join the waitlist" adds an address to
+   the waitlist in the Clerk Dashboard (Waitlist), where it can be approved: Clerk then emails an
+   invitation. An approved person who signs in with a VU address sees the canvas. If the page
+   does not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued. See
+   also the checks in [Cloudflare proxy](#cloudflare-proxy).
 
 ## Cloudflare proxy
 
@@ -125,23 +127,25 @@ without the global options block.
 
 ## Update
 
-After a merge to `main` and a green "Docker image" run:
+After a merge to `main` and a green "Docker image" run. If the update brings a migration, copy
+the database first: migrations only go forward (see [Rollback](#rollback)).
 
 ```sh
-cd /srv/mifplace-demo
+cd /srv/mifplace-prod
+TS=$(date +%Y%m%d-%H%M%S)
+sudo docker compose exec app node -e "
+  require('better-sqlite3')('/data/mifplace.db', { readonly: true })
+    .backup('/data/pre-update-$TS.db').then(() => console.log('backup ok'))"
+sudo mkdir -p backups && sudo docker compose cp app:/data/pre-update-$TS.db backups/
+
 sudo docker compose pull
 sudo docker compose up -d
 ```
 
-The old container is stopped before the new one starts, so the demo is down for a few seconds.
+The old container is stopped before the new one starts, so the site is down for a few seconds.
 Never run two containers on the same database file.
 
-**The first update to a version with sign-in** needs two things before `up -d`, or the container
-will not start: download the new `compose.yaml` (it sets `PUBLIC_URL` and reads `app.env`) and
-create `app.env` as in step 4 of the setup. The pixels placed before stay; they belong to
-user 0, which nobody can sign in as.
-
-Which build runs: `curl -s http://127.0.0.1:3001/health` shows its commit in `commit`.
+Which build runs: `curl -s http://127.0.0.1:3002/health` shows its commit in `commit`.
 
 ## Rollback
 
@@ -151,7 +155,7 @@ repository → Packages → `mifplace` lists them. Pin the version in `.env` nex
 to `compose.yaml`, so that a later `up -d` keeps it:
 
 ```sh
-cd /srv/mifplace-demo
+cd /srv/mifplace-prod
 echo MIFPLACE_TAG=0.4.1 | sudo tee .env
 sudo docker compose up -d
 ```
@@ -159,62 +163,28 @@ sudo docker compose up -d
 Back to the latest `main`: delete `.env`, then `pull` and `up -d`.
 
 Migrations only go forward. If the newer version has already applied a migration, the older image
-refuses to start with "Database schema version N is newer than the code supports": restore a
-backup made before the update, or reset the database (below).
+refuses to start with "Database schema version N is newer than the code supports": restore the
+copy made before the update. With the container stopped, replace the file in the volume and
+delete its `-wal` and `-shm` files:
+
+```sh
+cd /srv/mifplace-prod
+sudo docker compose stop app
+VOL=$(sudo docker volume inspect mifplace-prod_data --format '{{.Mountpoint}}')
+sudo rm -f "$VOL/mifplace.db-wal" "$VOL/mifplace.db-shm"
+sudo cp backups/pre-update-<time>.db "$VOL/mifplace.db"   # into the existing file: keeps its owner
+sudo docker compose up -d
+```
 
 ## Operations
 
 ```sh
-cd /srv/mifplace-demo
+cd /srv/mifplace-prod
 sudo docker compose ps          # state and health
 sudo docker compose logs -f     # app logs (rotated, at most 30 MB)
-sudo docker compose down -v     # stop and DELETE the database: an empty canvas on the next up -d
 ```
 
-Backups are not set up yet (MP-73).
+`sudo docker compose down -v` stops the app and **deletes the production database**. Never run it
+without a copy.
 
-## Production on vu.place
-
-```text
-browser ── HTTPS ──> Cloudflare ──> Caddy ── 127.0.0.1:3002 ──> container "mifplace-prod" ──> SQLite in volume "data"
-                                                                  └── Clerk (sign-in, waitlist, emails)
-```
-
-The production app runs the same image as the demo with its own database. Caddy forwards
-everything to it. Accounts, the waitlist and every email are Clerk's: the app sends no mail.
-
-1. **Clerk.** In the Clerk Dashboard, the production instance of the application: the domain
-   `vu.place` verified (its DNS records are in Cloudflare, DNS only), Configure → Restrictions →
-   Sign-up mode **Waitlist**. People join the waitlist from the sign-in screen; Waitlist in the
-   Dashboard approves them, and Clerk emails them an invitation. Take the keys from API keys.
-
-2. **The app.**
-
-   ```sh
-   sudo mkdir -p /srv/mifplace-prod && cd /srv/mifplace-prod
-   sudo curl -fsSLo compose.yaml https://raw.githubusercontent.com/vu-mif-tldr/mifplace/main/deploy/compose.prod.yaml
-   sudo nano app.env               # the Clerk keys, see the comment in compose.yaml
-   sudo chmod 600 app.env
-   sudo docker compose up -d
-   curl -s http://127.0.0.1:3002/health   # {"status":"ok",...}
-   ```
-
-3. **Caddy.** The global options block, the `(to_app)` and `(security)` snippets and the
-   `vu.place` and `www.vu.place` blocks from [`Caddyfile`](Caddyfile), then `caddy validate` and
-   `sudo systemctl reload caddy` (as in First setup).
-
-4. **Check.** <https://vu.place> shows the sign-in screen; "Join the waitlist" adds an address to
-   the waitlist in the Clerk Dashboard. An approved person who signs in with a VU address sees the
-   canvas. See also the checks in [Cloudflare proxy](#cloudflare-proxy).
-
-**Update.** As for the demo, in `/srv/mifplace-prod`, and on port 3002. Before an update that
-brings a migration, copy the database (migrations only go forward, see [Rollback](#rollback)):
-
-```sh
-cd /srv/mifplace-prod
-TS=$(date +%Y%m%d-%H%M%S)
-sudo docker compose exec app node -e "
-  require('better-sqlite3')('/data/mifplace.db', { readonly: true })
-    .backup('/data/pre-update-$TS.db').then(() => console.log('backup ok'))"
-sudo mkdir -p backups && sudo docker compose cp app:/data/pre-update-$TS.db backups/
-```
+Regular backups are not set up yet (MP-73).

@@ -1,5 +1,10 @@
 # The production app behind https://vu.place, see README.md next to this file.
-# Caddy forwards everything to it. Separate from the demo: own project name, port and database.
+#
+# Caddy runs on the host, not in Compose: it terminates TLS and forwards everything to the app port
+# below. The image is built by .github/workflows/docker.yml.
+#
+#   docker compose pull && docker compose up -d     update to the latest main
+#   MIFPLACE_TAG=0.4.1 in .env                      pin a version (rollback)
 #
 # On the server: /srv/mifplace-prod/compose.yaml (this file) and app.env next to it (not in git),
 # the keys from the production instance in the Clerk Dashboard → API keys:
@@ -15,24 +20,33 @@ services:
     image: ghcr.io/vu-mif-tldr/mifplace:${MIFPLACE_TAG:-main}
     restart: unless-stopped
     ports:
-      # Loopback only, see compose.yaml
+      # Loopback only: a port published on all interfaces bypasses ufw and would be reachable
+      # from the internet without TLS and without Cloudflare.
       - '127.0.0.1:3002:3000'
     environment:
-      # See compose.yaml
+      # Caddy reaches the container through the Docker bridge (a private address), so the app
+      # trusts X-Forwarded-For from there and sees the real client addresses.
       TRUST_PROXY: uniquelocal
     env_file:
       - app.env
     volumes:
       - data:/data
-    mem_limit: 512m
-    # Hardening, see compose.yaml
+    # The canvas is kept in memory and every open page holds a WebSocket.
+    mem_limit: 1024m
+    # Hardening: if the app is ever taken over, the attacker can do little inside the container.
+    # The image's files cannot be changed, the app writes only to /data (the volume above).
     read_only: true
+    # Writable scratch space in memory, for libraries that expect /tmp.
     tmpfs:
       - /tmp
+    # The app needs no Linux capabilities: it runs as the node user and listens on 3000, not on a
+    # port below 1024.
     cap_drop:
       - ALL
+    # No privilege gain through setuid binaries (su, etc.) inside the image.
     security_opt:
       - no-new-privileges:true
+    # Docker keeps container logs forever by default.
     logging:
       driver: json-file
       options:
@@ -40,5 +54,6 @@ services:
         max-file: '3'
 
 volumes:
-  # The production database: the canvas and the accounts.
+  # The production database: the canvas and the accounts. Survives container re-creation and
+  # image updates; `docker compose down -v` deletes it.
   data:

@@ -74,7 +74,7 @@ export interface AuthOptions {
   // Addresses of administrators (ADMIN_EMAILS).
   adminEmails?: string[];
   // Public Clerk Publishable Key (pk_...) exposed to the SPA via GET /api/auth/config so a
-  // single Docker image can serve demo and production instances from runtime app.env.
+  // single Docker image works with any Clerk instance, set at runtime in app.env.
   publishableKey?: string;
   // Clerk provider; defaults to the real @clerk/express provider.
   clerk?: ClerkAuthProvider;
