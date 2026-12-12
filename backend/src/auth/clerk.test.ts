@@ -21,6 +21,11 @@ export interface FakeClerk extends ClerkAuthProvider {
   revokeAll(clerkUserId: string): void;
   // Looks up the Clerk user id for an email.
   clerkIdOf(email: string): string | undefined;
+  // Makes the Backend API calls (counting and revoking sessions) fail with an error, or never
+  // answer; false makes them work again.
+  breakApi(how: 'error' | 'hang' | false): void;
+  // Backend API calls (counting and revoking sessions) made so far
+  apiCalls: number;
 }
 
 export function createFakeClerk(): FakeClerk {
@@ -29,6 +34,15 @@ export function createFakeClerk(): FakeClerk {
   const emailsByUser = new Map<string, string[]>();
   const userByEmail = new Map<string, string>();
   const sessions = new Map<string, ClerkIdentity>();
+  let broken: 'error' | 'hang' | false = false;
+
+  // A Backend API call: fails or hangs while the API is broken
+  function api<T>(answer: () => T): Promise<T> {
+    fake.apiCalls++;
+    if (broken === 'hang') return new Promise<T>(() => {});
+    if (broken === 'error') return Promise.reject(new Error('Clerk API is down'));
+    return Promise.resolve(answer());
+  }
 
   function tokenFrom(req: Request): string | undefined {
     const auth = req.headers.authorization;
@@ -44,7 +58,9 @@ export function createFakeClerk(): FakeClerk {
     return undefined;
   }
 
-  return {
+  const fake: FakeClerk = {
+    apiCalls: 0,
+
     middleware(_req, _res, next) {
       next();
     },
@@ -58,10 +74,18 @@ export function createFakeClerk(): FakeClerk {
       return [...(emailsByUser.get(clerkUserId) ?? [])];
     },
 
-    async revokeUserSessions(clerkUserId) {
-      for (const [token, id] of sessions) {
-        if (id.userId === clerkUserId) sessions.delete(token);
-      }
+    countActiveSessions(clerkUserId) {
+      return api(() => [...sessions.values()].filter((id) => id.userId === clerkUserId).length);
+    },
+
+    revokeUserSessions(clerkUserId) {
+      return api(() => {
+        let revoked = 0;
+        for (const [token, id] of sessions) {
+          if (id.userId === clerkUserId && sessions.delete(token)) revoked++;
+        }
+        return revoked;
+      });
     },
 
     signIn(email, customClerkId) {
@@ -105,7 +129,12 @@ export function createFakeClerk(): FakeClerk {
     clerkIdOf(email) {
       return userByEmail.get(email.trim().toLowerCase());
     },
+
+    breakApi(how) {
+      broken = how;
+    },
   };
+  return fake;
 }
 
 describe('resolveSessionUser', () => {

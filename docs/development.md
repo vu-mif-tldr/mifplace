@@ -85,7 +85,7 @@ The WebSocket settings (`WS_BATCH_MS`, `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS`, 
 
 ## Accounts
 
-Sign-in with an email address and a password, `/api/auth/*` in [api.md](api.md). The code is in `backend/src/auth/`, the tables (`users`, `sessions`, `email_tokens`) in migration 007.
+Sign-in with an email address and a password, `/api/auth/*` in [api.md](api.md). The code is in `backend/src/auth/`, the tables (`users`, `email_tokens`) in migration 007; the `sessions` table there was dropped in 014, Clerk keeps the sessions.
 
 - **Try the registration:** open the page and register any `@vu.lt` address. Without `SMTP_HOST` the email is printed in the backend console; open its link to confirm the address, then sign in.
 - **The link points to the backend** (`http://localhost:3000/#/verify/...`), which serves the built frontend. With `npm run dev` either open the same address on port 5173, or set `PUBLIC_URL=http://127.0.0.1:5173` in `.env`.

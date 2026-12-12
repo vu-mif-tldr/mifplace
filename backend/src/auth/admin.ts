@@ -16,6 +16,7 @@ import {
   SetCooldownRequestSchema,
   zodErrorMessage,
   type AdminCooldownResponse,
+  type AdminEndSessionsResponse,
   type AdminLockResponse,
   type AdminLocksResponse,
   type AdminUser,
@@ -32,7 +33,7 @@ import type { PixelCooldown } from '../cooldown.js';
 import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
 import { limiter, type RateLimits } from '../rate-limits.js';
 import { sessionUser } from './guard.js';
-import type { SessionsEnded } from './clerk.js';
+import type { ClerkAuthProvider, SessionsEnded } from './clerk.js';
 
 // What administrators can do to accounts, to the cooldown and to the canvas: /api/admin
 // (docs/api.md, "Administrators"). There are no admin screens yet; the routes are the whole
@@ -41,13 +42,16 @@ import type { SessionsEnded } from './clerk.js';
 // How many accounts a search returns at most
 const SEARCH_LIMIT = 20;
 
+// How long a route waits for Clerk (counting or revoking sessions) before it answers without it
+const CLERK_TIMEOUT_MS = 5000;
+
 // What the routes need from the database (MifDb implements it)
 export interface AdminStore {
-  searchUsers(text: string, limit: number, now: number): AdminUserRow[];
-  getAccount(userId: number, now: number): AdminUserRow | undefined;
+  searchUsers(text: string, limit: number): AdminUserRow[];
+  getAccount(userId: number): AdminUserRow | undefined;
   blockUser(adminId: number, userId: number, reason: string, now: number): AdminUserRow | undefined;
   unblockUser(adminId: number, userId: number, now: number): AdminUserRow | undefined;
-  endUserSessions(adminId: number, userId: number, now: number): number | undefined;
+  logEndSessions(adminId: number, userId: number, now: number): boolean;
   getActiveLocks(): CanvasLockRow[];
   lockArea(
     adminId: number,
@@ -82,8 +86,11 @@ export interface AdminOptions {
   cooldown: PixelCooldown;
   // Told when sessions end, so open live connections can be closed
   onSessionsEnded?: (ended: SessionsEnded) => void;
-  // Optional Clerk-side revocation when blocking a user or ending their sessions
-  revokeUserSessions?: (clerkUserId: string) => Promise<void>;
+  // Clerk, which keeps the sessions: counted for every account shown, revoked on a block and
+  // on sessions/end. Left out, sessions is null and ending them answers 502.
+  clerk?: Pick<ClerkAuthProvider, 'countActiveSessions' | 'revokeUserSessions'>;
+  // How long to wait for Clerk; CLERK_TIMEOUT_MS when left out
+  clerkTimeoutMs?: number;
   // Left out, the lock and restore routes do not exist
   canvas?: AdminCanvas;
   now?: () => number;
@@ -91,6 +98,7 @@ export interface AdminOptions {
 
 type AdminResponse = Response<
   | AdminUserResponse
+  | AdminEndSessionsResponse
   | AdminUsersResponse
   | AdminCooldownResponse
   | AdminLocksResponse
@@ -113,7 +121,21 @@ const publicLock = (row: CanvasLockRow): CanvasLock => ({
 const onCanvas = (area: CanvasArea, size: CanvasSize) =>
   area.x1 < size.width && area.y1 < size.height;
 
-const publicAccount = (row: AdminUserRow): AdminUser => ({
+// Settles as the promise does, or rejects when it takes longer than ms
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`Clerk did not answer in ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// sessions: the active Clerk sessions, null when they are not known
+const publicAccount = (row: AdminUserRow, sessions: number | null): AdminUser => ({
   id: row.id,
   email: row.email ?? '',
   role: row.role,
@@ -121,7 +143,7 @@ const publicAccount = (row: AdminUserRow): AdminUser => ({
   verifiedAt: row.verified_at,
   bannedAt: row.banned_at,
   banReason: row.ban_reason,
-  sessions: row.sessions,
+  sessions,
 });
 
 // Lets a request through only for an administrator. It stands behind requireSession, which
@@ -138,7 +160,15 @@ export function requireAdmin(): RequestHandler {
 }
 
 export function createAdminRouter(
-  { store, cooldown, onSessionsEnded, revokeUserSessions, canvas, now = Date.now }: AdminOptions,
+  {
+    store,
+    cooldown,
+    onSessionsEnded,
+    clerk,
+    clerkTimeoutMs = CLERK_TIMEOUT_MS,
+    canvas,
+    now = Date.now,
+  }: AdminOptions,
   limits: Pick<RateLimits, 'adminPerMinute'>
 ): Router {
   const router = Router();
@@ -154,21 +184,67 @@ export function createAdminRouter(
 
   // The account a route acts on, by the id in its path. Answers 404 itself if there is none.
   function target(id: string | undefined, res: AdminResponse): AdminUserRow | undefined {
-    const account = id && /^\d{1,15}$/.test(id) ? store.getAccount(Number(id), now()) : undefined;
+    const account = id && /^\d{1,15}$/.test(id) ? store.getAccount(Number(id)) : undefined;
     if (!account) fail(res, 404, 'not_found', 'There is no such account.');
     return account;
   }
 
+  // The active Clerk sessions of each account, asked for all at once. Null for an account not
+  // linked to Clerk and for one Clerk failed on or did not answer for in time.
+  async function countSessions(accounts: AdminUserRow[]): Promise<(number | null)[]> {
+    const counted = await Promise.allSettled(
+      accounts.map(async (account) => {
+        if (!account.clerk_user_id || !clerk?.countActiveSessions) return null;
+        return withTimeout(clerk.countActiveSessions(account.clerk_user_id), clerkTimeoutMs);
+      })
+    );
+    const failed = counted.flatMap((result, i) =>
+      result.status === 'rejected' ? [{ id: accounts[i]!.id, reason: result.reason }] : []
+    );
+    if (failed.length > 0) {
+      console.error(
+        `Could not count the Clerk sessions of user ${failed.map((f) => f.id).join(', ')}:`,
+        failed[0]!.reason
+      );
+    }
+    return counted.map((result) => (result.status === 'fulfilled' ? result.value : null));
+  }
+
+  // Revokes every Clerk session of an account and then, either way, closes its live
+  // connections. Resolves how many sessions were revoked (0 for an account not linked to
+  // Clerk), undefined when Clerk failed or did not answer in time.
+  async function endSessions(account: AdminUserRow): Promise<number | undefined> {
+    try {
+      if (!account.clerk_user_id) return 0;
+      if (!clerk?.revokeUserSessions) throw new Error('Clerk is not configured');
+      return await withTimeout(clerk.revokeUserSessions(account.clerk_user_id), clerkTimeoutMs);
+    } catch (error) {
+      console.error(`Could not revoke the Clerk sessions of user ${account.id}:`, error);
+      return undefined;
+    } finally {
+      onSessionsEnded?.({ userId: account.id });
+    }
+  }
+
+  // After the sessions ended: none is left, or the account is not linked to Clerk
+  const sessionsAfterEnd = (account: AdminUserRow) => (account.clerk_user_id ? 0 : null);
+
   // Accounts whose address contains ?query=, at most 20.
-  router.get('/users', (req, res: AdminResponse) => {
+  router.get('/users', async (req, res: AdminResponse) => {
     const query = AdminUsersQuerySchema.safeParse(req.query);
     if (!query.success) return fail(res, 400, 'invalid_request', zodErrorMessage(query.error));
-    const users = store.searchUsers(query.data.query, SEARCH_LIMIT, now());
-    return res.json({ success: true, users: users.map(publicAccount) });
+    const users = store.searchUsers(query.data.query, SEARCH_LIMIT);
+    const sessions = await countSessions(users);
+    return res.json({
+      success: true,
+      users: users.map((user, i) => publicAccount(user, sessions[i] ?? null)),
+    });
   });
 
-  // Blocks an account: its sessions and live connections end at once and it cannot sign in.
-  router.post('/users/:id/block', (req, res: AdminResponse) => {
+  // Blocks an account: it cannot sign in from now on, its Clerk sessions are revoked and its
+  // live connections closed. The answer waits for Clerk; 502 when Clerk failed, the block is in
+  // force all the same.
+  router.post('/users/:id/block', async (req, res: AdminResponse) => {
     const body = BlockUserRequestSchema.safeParse(req.body);
     if (!body.success) return fail(res, 400, 'invalid_request', zodErrorMessage(body.error));
     const account = target(req.params.id, res);
@@ -185,33 +261,56 @@ export function createAdminRouter(
     const admin = sessionUser(res)!;
     const blocked = store.blockUser(admin.id, account.id, body.data.reason, now());
     if (!blocked) return fail(res, 404, 'not_found', 'There is no such account.');
-    onSessionsEnded?.({ userId: account.id });
-    if (account.clerk_user_id) void revokeUserSessions?.(account.clerk_user_id);
     console.log(`Admin ${admin.id} blocked user ${account.id}`);
-    return res.json({ success: true, user: publicAccount(blocked) });
+    const ended = await endSessions(account);
+    if (ended === undefined) {
+      return fail(
+        res,
+        502,
+        'clerk_unavailable',
+        'The account is blocked and cannot sign in, but Clerk did not revoke its sessions: ' +
+          `end them with POST /api/admin/users/${account.id}/sessions/end.`
+      );
+    }
+    return res.json({ success: true, user: publicAccount(blocked, sessionsAfterEnd(blocked)) });
   });
 
-  router.post('/users/:id/unblock', (req, res: AdminResponse) => {
+  router.post('/users/:id/unblock', async (req, res: AdminResponse) => {
     const account = target(req.params.id, res);
     if (!account) return undefined;
     const admin = sessionUser(res)!;
     const unblocked = store.unblockUser(admin.id, account.id, now());
     if (!unblocked) return fail(res, 404, 'not_found', 'There is no such account.');
     console.log(`Admin ${admin.id} unblocked user ${account.id}`);
-    return res.json({ success: true, user: publicAccount(unblocked) });
+    const [sessions] = await countSessions([unblocked]);
+    return res.json({ success: true, user: publicAccount(unblocked, sessions ?? null) });
   });
 
-  // Signs every browser of an account out, e.g. when its owner lost a device.
-  router.post('/users/:id/sessions/end', (req, res: AdminResponse) => {
+  // Signs every browser of an account out, e.g. when its owner lost a device: revokes its
+  // Clerk sessions and closes its live connections. The answer waits for Clerk and says how
+  // many sessions were revoked; 502 when Clerk failed (the live connections are closed anyway).
+  router.post('/users/:id/sessions/end', async (req, res: AdminResponse) => {
     const account = target(req.params.id, res);
     if (!account) return undefined;
     const admin = sessionUser(res)!;
-    const ended = store.endUserSessions(admin.id, account.id, now());
-    if (ended === undefined) return fail(res, 404, 'not_found', 'There is no such account.');
-    onSessionsEnded?.({ userId: account.id });
-    if (account.clerk_user_id) void revokeUserSessions?.(account.clerk_user_id);
+    if (!store.logEndSessions(admin.id, account.id, now())) {
+      return fail(res, 404, 'not_found', 'There is no such account.');
+    }
+    const ended = await endSessions(account);
+    if (ended === undefined) {
+      return fail(
+        res,
+        502,
+        'clerk_unavailable',
+        'Clerk did not revoke the sessions of the account; its live connections are closed. Try again.'
+      );
+    }
     console.log(`Admin ${admin.id} ended ${ended} sessions of user ${account.id}`);
-    return res.json({ success: true, user: publicAccount({ ...account, sessions: 0 }) });
+    return res.json({
+      success: true,
+      user: publicAccount(account, sessionsAfterEnd(account)),
+      ended,
+    });
   });
 
   const cooldownAnswer = (): AdminCooldownResponse => ({
