@@ -69,13 +69,11 @@ export function labelWidth(text: string): number {
 }
 
 // Whether the coordinates of a cell go left of its mark instead of right: right while they
-// fit there, else left where they fit, else the side with more room, so the right edge of the
-// view does not cut them off. `x` is the centre of the cell, `reach` how far from it the label
-// starts, `width` the label's width.
+// fit there, else the side with more room (which is the left wherever they fit there), so the
+// right edge of the view does not cut them off. `x` is the centre of the cell, `reach` how far
+// from it the label starts, `width` the label's width.
 export function labelOnLeft(x: number, reach: number, width: number, viewWidth: number): boolean {
-  if (x + reach + width <= viewWidth) return false;
-  if (x - reach - width >= 0) return true;
-  return x > viewWidth / 2;
+  return x + reach + width > viewWidth && x > viewWidth / 2;
 }
 
 // Height of a coordinate label, px: 13 px text on a 16 px line and 5 px of padding above and below

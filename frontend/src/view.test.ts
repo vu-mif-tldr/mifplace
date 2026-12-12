@@ -161,14 +161,20 @@ describe('labelOnLeft', () => {
   it('takes the side with more room where they fit on neither', () => {
     // 2 x (25 + 86) = 222 px is more than the view
     expect(labelOnLeft(104, 25, 86, 211)).toBe(false);
-    expect(labelOnLeft(108, 25, 86, 211)).toBe(true);
+    expect(labelOnLeft(105.5, 25, 86, 211)).toBe(false);
+    expect(labelOnLeft(106, 25, 86, 211)).toBe(true);
   });
 });
 
 describe('labelSide', () => {
   it('goes right, else left, else above or below in a view too narrow for both', () => {
     expect(labelSide(100, 100, 25, 70, 211)).toBe('right');
+    expect(labelSide(211 - 25 - 70, 100, 25, 70, 211)).toBe('right');
+    expect(labelSide(211 - 25 - 70 + 0.5, 100, 25, 70, 211)).toBe('left');
     expect(labelSide(150, 100, 25, 70, 211)).toBe('left');
+    // Room for the label on the left only from 95 px: x 95 fits there, 94.5 does not
+    expect(labelSide(95, 100, 25, 70, 180)).toBe('left');
+    expect(labelSide(94.5, 100, 25, 70, 180)).toBe('above');
     // 480x320 held sideways: a 176 px view, 2 x (25 + 70) is more
     expect(labelSide(88, 100, 25, 70, 176)).toBe('above');
     expect(labelSide(88, 25 + LABEL_HEIGHT, 25, 70, 176)).toBe('above');
