@@ -159,9 +159,6 @@ export class RequestIdReusedError extends Error {
   }
 }
 
-// What a token from an email is for
-export type EmailTokenPurpose = 'verify' | 'reset';
-
 export interface EventRow {
   id: number;
   user_id: number;
@@ -249,14 +246,6 @@ export class MifDb {
   private readonly selectUserByClerkId;
   private readonly selectUserById;
   private readonly upsertClerkUserTx;
-  private readonly registerUserTx;
-  private readonly upsertVerifiedUser;
-  private readonly insertEmailToken;
-  private readonly selectEmailToken;
-  private readonly verifyEmailTx;
-  private readonly resetPasswordTx;
-  private readonly changePasswordTx;
-  private readonly removeExpiredAuthTx;
   private readonly syncAdminsTx;
   private readonly selectAccounts;
   private readonly selectAccount;
@@ -332,94 +321,7 @@ export class MifDb {
         return insertClerkUser.get(clerkUserId, normalized, now, now) as UserRow;
       }
     );
-    // A repeated registration of an address that is not verified yet replaces the password and
-    // restarts the day it has to be verified in. A verified account is left alone (no row back).
-    const upsertPendingUser = db.prepare(
-      `INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)
-         ON CONFLICT (email) DO UPDATE
-           SET password_hash = excluded.password_hash, created_at = excluded.created_at
-           WHERE verified_at IS NULL
-         RETURNING *`
-    );
-    this.upsertVerifiedUser = db.prepare(
-      `INSERT INTO users (email, password_hash, created_at, verified_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (email) DO UPDATE
-           SET password_hash = excluded.password_hash,
-               verified_at = COALESCE(verified_at, excluded.verified_at)
-         RETURNING *`
-    );
-    this.insertEmailToken = db.prepare(
-      'INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)'
-    );
-    this.selectEmailToken = db.prepare(
-      'SELECT user_id FROM email_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?'
-    );
-    const setVerified = db.prepare(
-      'UPDATE users SET verified_at = COALESCE(verified_at, ?) WHERE id = ?'
-    );
-    const setPassword = db.prepare(
-      'UPDATE users SET password_hash = ? WHERE id = ? AND email IS NOT NULL'
-    );
     const deleteTokensOf = db.prepare('DELETE FROM email_tokens WHERE user_id = ?');
-    const deleteVerifyTokensOf = db.prepare(
-      `DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'verify'`
-    );
-    const deleteExpiredTokens = db.prepare('DELETE FROM email_tokens WHERE expires_at <= ?');
-    // Run after the expired tokens are gone: a token left means a link that still works.
-    // A blocked account stays, or the block would lift itself after a day; so does one the
-    // admin log refers to (the log keeps its rows, and they point at the user).
-    const deleteUnverifiedUsers = db.prepare(
-      `DELETE FROM users
-         WHERE email IS NOT NULL AND verified_at IS NULL AND created_at < ?
-           AND banned_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM email_tokens t WHERE t.user_id = users.id)
-           AND NOT EXISTS (SELECT 1 FROM admin_log l
-                             WHERE l.target_user_id = users.id OR l.admin_id = users.id)`
-    );
-
-    // Links from earlier emails stop working: the address is verified only through the email
-    // of the registration whose password the account now has.
-    this.registerUserTx = db.transaction(
-      (email: string, passwordHash: string, now: number): UserRow | undefined => {
-        const row = upsertPendingUser.get(email, passwordHash, now) as UserRow | undefined;
-        if (row) deleteVerifyTokensOf.run(row.id);
-        return row;
-      }
-    );
-
-    // The token is checked and used up in one step, so it works once.
-    this.verifyEmailTx = db.transaction((tokenHash: string, now: number): UserRow | undefined => {
-      const token = this.selectEmailToken.get(tokenHash, 'verify', now) as
-        { user_id: number } | undefined;
-      if (!token) return undefined;
-      setVerified.run(now, token.user_id);
-      deleteVerifyTokensOf.run(token.user_id);
-      return this.selectUserById.get(token.user_id) as UserRow;
-    });
-
-    // The new password and the used-up token must change together.
-    this.resetPasswordTx = db.transaction(
-      (tokenHash: string, passwordHash: string, now: number): UserRow | undefined => {
-        const token = this.selectEmailToken.get(tokenHash, 'reset', now) as
-          { user_id: number } | undefined;
-        if (!token) return undefined;
-        setPassword.run(passwordHash, token.user_id);
-        // The link came by email, so the address is verified too
-        setVerified.run(now, token.user_id);
-        deleteTokensOf.run(token.user_id);
-        return this.selectUserById.get(token.user_id) as UserRow;
-      }
-    );
-
-    this.changePasswordTx = db.transaction((userId: number, passwordHash: string): void => {
-      setPassword.run(passwordHash, userId);
-      deleteTokensOf.run(userId);
-    });
-
-    this.removeExpiredAuthTx = db.transaction((now: number, unverifiedBefore: number) => ({
-      tokens: deleteExpiredTokens.run(now).changes,
-      users: deleteUnverifiedUsers.run(unverifiedBefore).changes,
-    }));
 
     // The administrators are the verified accounts with these addresses (a JSON list), nobody else
     const demoteAdmins = db.prepare(
@@ -919,26 +821,6 @@ export class MifDb {
     return this.upsertClerkUserTx(clerkUserId, email, now);
   }
 
-  // Creates an account that still has to verify its address, or, if the address has one that
-  // is not verified yet, replaces its password and drops its earlier 'verify' tokens. pending
-  // is false when the address belongs to a verified account: that one is returned unchanged.
-  registerUser(
-    email: string,
-    passwordHash: string,
-    now: number = Date.now()
-  ): { user: UserRow; pending: boolean } {
-    const row = this.registerUserTx(email, passwordHash, now);
-    if (row) return { user: row, pending: true };
-    return { user: this.selectUserByEmail.get(email) as UserRow, pending: false };
-  }
-
-  // Creates an account whose address counts as verified, or, if the address has an account,
-  // sets its password (and verifies it). For the development account the backend makes at
-  // start; a registration goes through registerUser and the email.
-  ensureVerifiedUser(email: string, passwordHash: string, now: number = Date.now()): UserRow {
-    return this.upsertVerifiedUser.get(email, passwordHash, now, now) as UserRow;
-  }
-
   // Makes the verified accounts with these addresses administrators and everybody else a
   // user. The list comes from ADMIN_EMAILS: the backend calls this at start and when an
   // address from the list gets verified. Returns how many roles changed.
@@ -991,50 +873,6 @@ export class MifDb {
   // The latest actions of administrators, newest first.
   getAdminLog(limit: number): AdminLogRow[] {
     return this.selectAdminLog.all(limit) as AdminLogRow[];
-  }
-
-  // Stores the hash of a token that goes out in an email.
-  addEmailToken(
-    tokenHash: string,
-    userId: number,
-    purpose: EmailTokenPurpose,
-    expiresAt: number
-  ): void {
-    this.insertEmailToken.run(tokenHash, userId, purpose, expiresAt);
-  }
-
-  // Is this a token for that purpose that has not expired? It stays usable.
-  hasEmailToken(tokenHash: string, purpose: EmailTokenPurpose, now: number = Date.now()): boolean {
-    return this.selectEmailToken.get(tokenHash, purpose, now) !== undefined;
-  }
-
-  // Uses up a 'verify' token: marks the address of its account as verified and returns the
-  // account. Undefined for an unknown, used or expired token.
-  verifyEmail(tokenHash: string, now: number = Date.now()): UserRow | undefined {
-    return this.verifyEmailTx(tokenHash, now);
-  }
-
-  // Uses up a 'reset' token: sets the new password hash. Undefined for an unknown, used or
-  // expired token.
-  resetPassword(
-    tokenHash: string,
-    passwordHash: string,
-    now: number = Date.now()
-  ): UserRow | undefined {
-    return this.resetPasswordTx(tokenHash, passwordHash, now);
-  }
-
-  // Sets a new password hash.
-  changePassword(userId: number, passwordHash: string): void {
-    this.changePasswordTx(userId, passwordHash);
-  }
-
-  // Deletes expired tokens, and accounts created before unverifiedBefore that
-  // never verified their address and have no link left that still works (a link sent again
-  // later keeps its account until it expires). An account an administrator blocked or acted
-  // on is kept. Returns how many of each.
-  removeExpiredAuth(now: number, unverifiedBefore: number): { tokens: number; users: number } {
-    return this.removeExpiredAuthTx(now, unverifiedBefore);
   }
 
   // Online backup that is safe while the server is running.

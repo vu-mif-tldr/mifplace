@@ -6,20 +6,17 @@
 
 **Rate limits.** Every endpoint counts requests per client IP on its own; above the limit the answer is `429` with the usual body `{"success":false,"error":"..."}`, without a `code` (the [cooldown](#cooldown) `429` of `POST /api/pixels` has one). The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../.env.example)):
 
-| Endpoint                          | Setting                             | Default  |
-| --------------------------------- | ----------------------------------- | -------- |
-| `GET /api/palette`                | `RATE_LIMIT_PALETTE_PER_MINUTE`     | 120/min  |
-| `GET /api/canvas/size`            | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE` | 120/min  |
-| `GET /api/canvas`                 | `RATE_LIMIT_CANVAS_PER_MINUTE`      | 20/min   |
-| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`      | 300/min  |
-| `GET /api/cooldown`               | `RATE_LIMIT_COOLDOWN_PER_MINUTE`    | 120/min  |
-| `POST /api/auth/register`         | `RATE_LIMIT_AUTH_REGISTER_PER_HOUR` | 100/hour |
-| `POST /api/auth/login`            | `RATE_LIMIT_AUTH_LOGIN_PER_MINUTE`  | 60/min   |
-| `POST /api/auth/password/*`       | `RATE_LIMIT_AUTH_PASSWORD_PER_HOUR` | 30/hour  |
-| Other `/api/auth/*`               | `RATE_LIMIT_AUTH_PER_MINUTE`        | 120/min  |
-| `/api/admin/*` (all together)     | `RATE_LIMIT_ADMIN_PER_MINUTE`       | 120/min  |
-| Every `/api` route with a session | `RATE_LIMIT_SESSION_PER_MINUTE`     | 600/min  |
-| The page, its files, the 404 page | `RATE_LIMIT_OTHER_PER_MINUTE`       | 120/min  |
+| Endpoint                          | Setting                             | Default |
+| --------------------------------- | ----------------------------------- | ------- |
+| `GET /api/palette`                | `RATE_LIMIT_PALETTE_PER_MINUTE`     | 120/min |
+| `GET /api/canvas/size`            | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE` | 120/min |
+| `GET /api/canvas`                 | `RATE_LIMIT_CANVAS_PER_MINUTE`      | 20/min  |
+| `POST /api/pixels`                | `RATE_LIMIT_PIXELS_PER_MINUTE`      | 300/min |
+| `GET /api/cooldown`               | `RATE_LIMIT_COOLDOWN_PER_MINUTE`    | 120/min |
+| `GET /api/auth/*`, each route     | `RATE_LIMIT_AUTH_PER_MINUTE`        | 120/min |
+| `/api/admin/*` (all together)     | `RATE_LIMIT_ADMIN_PER_MINUTE`       | 120/min |
+| Every `/api` route with a session | `RATE_LIMIT_SESSION_PER_MINUTE`     | 600/min |
+| The page, its files, the 404 page | `RATE_LIMIT_OTHER_PER_MINUTE`       | 120/min |
 
 The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
 
@@ -32,9 +29,9 @@ The routes that need a session (see "Sessions" below) also count together, befor
 
 These only stop a script that floods the API. They are not the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
 
-**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/auth/*` and `/api/admin/*`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
+**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/admin/*`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
 
-**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `wrong passwords`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
+**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting or `body limit 1024 bytes`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
 
 **Sessions.** Every `/api` route needs a session, the cookie a visitor gets by signing in ([Accounts](#accounts-apiauth)). The exception is `/api/auth/*`; `GET /health` is public too. A route added later is closed without saying so.
 
@@ -45,7 +42,7 @@ These only stop a script that floods the API. They are not the cooldown between 
 
 The `401` is answered before the per-IP limit of the route is counted. The page shows the sign-in screens when it gets one. `POST /api/pixels` stores the pixel with the user of the session (FR-19).
 
-**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/auth/*`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/auth/*` and `/api/admin/*` add the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
+**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/admin/*` adds the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
 
 | Status | `error`                  | Case                                                 |
 | ------ | ------------------------ | ---------------------------------------------------- |
@@ -211,21 +208,14 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 
 ### Accounts: `/api/auth/*`
 
-People register with an email address and a password; a session cookie keeps the browser signed in. Every other `/api` route and the WebSocket need that session (see "Sessions" above).
+People sign in through Clerk (sign-ups go through Clerk's waitlist). The page sends Clerk's session token with every request (`Authorization: Bearer <token>`, or the `__session` cookie); the backend checks it and keeps a local account per Clerk user. Every other `/api` route and the WebSocket need that session (see "Sessions" above).
 
-| Route                            | Body                                   | Success                      |
-| -------------------------------- | -------------------------------------- | ---------------------------- |
-| `POST /api/auth/register`        | `{ "email", "password" }`              | `202`, an email is sent      |
-| `POST /api/auth/verify`          | `{ "token" }`                          | `200`, the address counts    |
-| `POST /api/auth/login`           | `{ "email", "password" }`              | `200` with `user`, cookie    |
-| `POST /api/auth/logout`          | none                                   | `200`, cookie deleted        |
-| `GET /api/auth/me`               | none                                   | `200` with `user`            |
-| `POST /api/auth/password/forgot` | `{ "email" }`                          | `202`, an email is sent      |
-| `POST /api/auth/password/reset`  | `{ "token", "password" }`              | `200`, all sessions closed   |
-| `POST /api/auth/password/change` | `{ "currentPassword", "newPassword" }` | `200`, other sessions closed |
-| `DELETE /api/auth/account`       | `{ "password" }`                       | `200`, the account is gone   |
+| Route                  | Body | Success                                          |
+| ---------------------- | ---- | ------------------------------------------------ |
+| `GET /api/auth/config` | none | `200` with `publishableKey`, the Clerk key       |
+| `GET /api/auth/me`     | none | `200` with `user`, the local account of the user |
 
-Success bodies are `{"success":true}`; `login` and `me` add the user:
+`me` answers:
 
 ```json
 { "success": true, "user": { "email": "jonas@mif.stud.vu.lt", "role": "user" } }
@@ -235,41 +225,26 @@ Success bodies are `{"success":true}`; `login` and `me` add the user:
 
 **Rules**
 
-- **Address:** trimmed and lower-cased. Only the domains of `ALLOWED_EMAIL_DOMAINS` and their subdomains may register (`vu.lt` by default), and not addresses with `+` before the `@` (they reach the same mailbox, so one person could have many accounts).
-- **Password:** 10 to 128 characters, no other rules. Stored only as an Argon2id hash.
-- **Verification:** the email links to `PUBLIC_URL/#/verify/<token>`; the page there has a button that sends `POST /api/auth/verify` (a button, because mail scanners open every link). The link works once, for 24 hours; an account not verified by then is deleted. Verifying does not sign in. Registering again before verifying replaces the password and makes earlier links invalid.
-- **Reset:** the email links to `PUBLIC_URL/#/reset/<token>`, valid once, for 1 hour. A reset also verifies the address.
-- **Session:** the cookie `session` (`__Host-session` over HTTPS) is `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS, and lasts 90 days. The server keeps only a hash of it. A blocked user has no session.
-- **Deleting an account** (`DELETE /api/auth/account`, with the password once more): the address and the password hash are removed, every browser is signed out, the address can register again as a new account. The pixels stay in the log: their user row is kept, emptied, so nobody can be named as their author.
-- **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when such an address is verified; an address taken out of the list loses the role at the next start.
-- **Who is registered stays private:** `register` and `forgot` answer `202` whether the address has an account or not (its owner gets an email saying so); `login` answers the same `401` for an unknown address and a wrong password.
-- **Same site only:** a request other than `GET` with an `Origin` header of another site is refused (`403`). The page's own host is allowed, `WS_ALLOWED_ORIGINS` adds others.
-- **Limits besides the per-IP ones:** 5 wrong passwords for one account from one IP in 15 minutes, or 30 from anywhere in an hour, then `429`. One address gets at most one email a minute and 5 a day (above that still `202`, without an email, and a repeated registration changes nothing). All emails of the server together: `MAIL_PER_HOUR` (40).
+- **Address:** the local account takes a verified address of the Clerk user, trimmed and lower-cased. Only the domains of `ALLOWED_EMAIL_DOMAINS` and their subdomains count (`vu.lt` by default), and not addresses with `+` before the `@` (they reach the same mailbox, so one person could have many accounts).
+- **Local account:** made at the first request of a Clerk user, or linked by address to an account that already exists. Its integer id is the user of the pixels.
+- **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when an account with such an address is made or linked; an address taken out of the list loses the role at the next start.
+- **Blocked accounts** are refused (`403`, `banned`), whatever Clerk says.
 
 **Errors** have the usual body plus a `code` the page can pick its text by:
 
 ```json
-{ "success": false, "code": "invalid_credentials", "error": "Wrong email or password." }
+{ "success": false, "code": "banned", "error": "This account is blocked." }
 ```
 
-| Status | `code`                | Case                                                                  |
-| ------ | --------------------- | --------------------------------------------------------------------- |
-| `400`  | `invalid_request`     | The body does not match the schema (schema message in `error`)        |
-| `400`  | `invalid_request`     | The body is not valid JSON (`Malformed JSON body`)                    |
-| `413`  | `invalid_request`     | The body is larger than 4 KiB (`Request body too large`)              |
-| `400`  | `email_not_allowed`   | `register`: domain not allowed, or an address with `+`                |
-| `401`  | `invalid_credentials` | `login`: unknown address or wrong password                            |
-| `401`  | `unauthenticated`     | `me`, `password/change`: no session, or it expired                    |
-| `403`  | `invalid_credentials` | `password/change`, `DELETE account`: the password is wrong            |
-| `403`  | `email_not_verified`  | `login`: right password, address not verified; the link is sent again |
-| `403`  | `banned`              | `login`: the account is blocked                                       |
-| `403`  | `forbidden_origin`    | The request comes from another site                                   |
-| `404`  | `invalid_token`       | `verify`, `password/reset`: unknown, used or expired link             |
-| `429`  | `too_many_attempts`   | Too many wrong passwords for this account                             |
-| `429`  | none                  | Per-IP limit reached (see rate limits above)                          |
-| `503`  | `mail_unavailable`    | The email could not be sent, or `MAIL_PER_HOUR` is used up            |
-| `503`  | `busy`                | Too many passwords are being checked at once, try again               |
-| `500`  | `internal`            | Anything else                                                         |
+| Status | `code`               | Case                                                       |
+| ------ | -------------------- | ---------------------------------------------------------- |
+| `401`  | `unauthenticated`    | `me`: no Clerk session, or it expired                      |
+| `403`  | `email_not_verified` | `me`: the Clerk user has no verified address               |
+| `403`  | `email_not_allowed`  | `me`: no verified address in an allowed domain without `+` |
+| `403`  | `banned`             | `me`: the account is blocked                               |
+| `429`  | none                 | Per-IP limit reached (see rate limits above)               |
+| `503`  | `internal`           | `config`: `CLERK_PUBLISHABLE_KEY` is not set               |
+| `500`  | `internal`           | Anything else                                              |
 
 ### Administrators: `/api/admin/*`
 

@@ -33,14 +33,7 @@ export type RateLimits = {
   pixelsPerUserPerMinute: number;
   // GET /api/cooldown: a page asks it when it opens
   cooldownPerMinute: number;
-  // POST /api/auth/register. Generous for shared addresses: what an address can receive is
-  // limited by the email limits of the accounts.
-  authRegisterPerHour: number;
-  // POST /api/auth/login; wrong passwords are also counted per account (auth/router.ts)
-  authLoginPerMinute: number;
-  // POST /api/auth/password/forgot, /reset and /change, each counted on its own
-  authPasswordPerHour: number;
-  // POST /api/auth/verify and /logout, GET /api/auth/me, each counted on its own
+  // GET /api/auth/config and /api/auth/me, each counted on its own
   authPerMinute: number;
   // /api/admin, all its routes together
   adminPerMinute: number;
@@ -60,9 +53,6 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   pixelsPerMinute: 300,
   pixelsPerUserPerMinute: 60,
   cooldownPerMinute: 120,
-  authRegisterPerHour: 100,
-  authLoginPerMinute: 60,
-  authPasswordPerHour: 30,
   authPerMinute: 120,
   adminPerMinute: 120,
   sessionPerMinute: 600,
@@ -88,17 +78,6 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
       d.pixelsPerUserPerMinute
     ),
     cooldownPerMinute: positiveInt(env, 'RATE_LIMIT_COOLDOWN_PER_MINUTE', d.cooldownPerMinute),
-    authRegisterPerHour: positiveInt(
-      env,
-      'RATE_LIMIT_AUTH_REGISTER_PER_HOUR',
-      d.authRegisterPerHour
-    ),
-    authLoginPerMinute: positiveInt(env, 'RATE_LIMIT_AUTH_LOGIN_PER_MINUTE', d.authLoginPerMinute),
-    authPasswordPerHour: positiveInt(
-      env,
-      'RATE_LIMIT_AUTH_PASSWORD_PER_HOUR',
-      d.authPasswordPerHour
-    ),
     authPerMinute: positiveInt(env, 'RATE_LIMIT_AUTH_PER_MINUTE', d.authPerMinute),
     adminPerMinute: positiveInt(env, 'RATE_LIMIT_ADMIN_PER_MINUTE', d.adminPerMinute),
     sessionPerMinute: positiveInt(env, 'RATE_LIMIT_SESSION_PER_MINUTE', d.sessionPerMinute),
