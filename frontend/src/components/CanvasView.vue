@@ -299,7 +299,14 @@ const ringLabelPlace = computed(() => {
   if (!centre || !ringLabel.value) return { side: 'right' as const, shift: 0 };
   const width = labelWidth(ringLabel.value);
   return {
-    side: labelSide(centre.x, centre.y, ringSize(cellPx.value) / 2 + 8, width, viewWidth.value),
+    side: labelSide(
+      centre.x,
+      centre.y,
+      ringSize(cellPx.value) / 2 + 8,
+      width,
+      viewWidth.value,
+      viewHeight.value
+    ),
     shift: labelShift(centre.x, width, viewWidth.value),
   };
 });

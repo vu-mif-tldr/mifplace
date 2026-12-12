@@ -79,9 +79,15 @@ export function labelOnLeft(x: number, reach: number, width: number, viewWidth: 
 // Height of a coordinate label, px: 13 px text on a 16 px line and 5 px of padding above and below
 export const LABEL_HEIGHT = 26;
 
+// Beside the mark the label runs from 14 px above the centre of the cell to 12 px below it
+// (SelectionRing.vue: `.label { top: -14px }`)
+export const LABEL_RISE = 14;
+
 // Where the coordinates of the selected cell go around its mark: right while they fit there,
 // else left, else (a view too narrow for either, 480x320 held sideways) above the mark, or
-// below it at the top of the view. `reach` is how far from the centre of the cell they start.
+// below it at the top of the view. At the top or bottom edge of the view (zoomed in), where a
+// label beside the mark would be cut, below or above it. `reach` is how far from the centre
+// of the cell they start.
 export type LabelSide = 'right' | 'left' | 'above' | 'below';
 
 export function labelSide(
@@ -89,8 +95,11 @@ export function labelSide(
   y: number,
   reach: number,
   width: number,
-  viewWidth: number
+  viewWidth: number,
+  viewHeight: number
 ): LabelSide {
+  if (y - LABEL_RISE < 0) return 'below';
+  if (y - LABEL_RISE + LABEL_HEIGHT > viewHeight) return 'above';
   if (x + reach + width <= viewWidth) return 'right';
   if (x - reach - width >= 0) return 'left';
   return y - reach - LABEL_HEIGHT >= 0 ? 'above' : 'below';
