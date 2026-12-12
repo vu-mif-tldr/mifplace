@@ -9,6 +9,7 @@ import {
   labelSide,
   labelWidth,
   LABEL_HEIGHT,
+  LABEL_RISE,
   ringSize,
   visiblePart,
   zoomOffset,
@@ -168,17 +169,25 @@ describe('labelOnLeft', () => {
 
 describe('labelSide', () => {
   it('goes right, else left, else above or below in a view too narrow for both', () => {
-    expect(labelSide(100, 100, 25, 70, 211)).toBe('right');
-    expect(labelSide(211 - 25 - 70, 100, 25, 70, 211)).toBe('right');
-    expect(labelSide(211 - 25 - 70 + 0.5, 100, 25, 70, 211)).toBe('left');
-    expect(labelSide(150, 100, 25, 70, 211)).toBe('left');
+    expect(labelSide(100, 100, 25, 70, 211, 211)).toBe('right');
+    expect(labelSide(211 - 25 - 70, 100, 25, 70, 211, 211)).toBe('right');
+    expect(labelSide(211 - 25 - 70 + 0.5, 100, 25, 70, 211, 211)).toBe('left');
+    expect(labelSide(150, 100, 25, 70, 211, 211)).toBe('left');
     // Room for the label on the left only from 95 px: x 95 fits there, 94.5 does not
-    expect(labelSide(95, 100, 25, 70, 180)).toBe('left');
-    expect(labelSide(94.5, 100, 25, 70, 180)).toBe('above');
+    expect(labelSide(95, 100, 25, 70, 180, 180)).toBe('left');
+    expect(labelSide(94.5, 100, 25, 70, 180, 180)).toBe('above');
     // 480x320 held sideways: a 176 px view, 2 x (25 + 70) is more
-    expect(labelSide(88, 100, 25, 70, 176)).toBe('above');
-    expect(labelSide(88, 25 + LABEL_HEIGHT, 25, 70, 176)).toBe('above');
-    expect(labelSide(88, 25 + LABEL_HEIGHT - 1, 25, 70, 176)).toBe('below');
+    expect(labelSide(88, 100, 25, 70, 176, 176)).toBe('above');
+    expect(labelSide(88, 25 + LABEL_HEIGHT, 25, 70, 176, 176)).toBe('above');
+    expect(labelSide(88, 25 + LABEL_HEIGHT - 1, 25, 70, 176, 176)).toBe('below');
+  });
+
+  it('goes below or above at the top or bottom edge of a zoomed-in view', () => {
+    // 844x390 zoomed in: a 289 px high view, a cell 10 px from its top or bottom
+    expect(labelSide(100, 10, 25, 70, 428, 289)).toBe('below');
+    expect(labelSide(100, LABEL_RISE, 25, 70, 428, 289)).toBe('right');
+    expect(labelSide(100, 279, 25, 70, 428, 289)).toBe('above');
+    expect(labelSide(100, 289 - LABEL_HEIGHT + LABEL_RISE, 25, 70, 428, 289)).toBe('right');
   });
 
   it('centres a label above or below on the cell, inside the view', () => {
