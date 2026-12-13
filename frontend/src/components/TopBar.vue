@@ -185,7 +185,8 @@ onUnmounted(() => observer?.disconnect());
     padding: 0 16px 6px;
   }
 
-  /* A smaller sign and name, so the count and account control fit next to them on a 360px phone */
+  /* A smaller sign and name, so the count and account control fit next to them down to a 320px
+     phone: there a three-digit count leaves 14px between the name and the count (MP-158) */
   .start .brand {
     font-size: 26px;
   }
