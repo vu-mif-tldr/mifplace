@@ -20,10 +20,11 @@ the link of the button). Leave "Delivered by Clerk" on.
 ## The logo
 
 `{{> app_logo}}` is the application's logo: Clerk Dashboard → Settings → Branding → Logo (PNG,
-JPEG, GIF or WebP, no SVG). It is the app icon, [`frontend/public/icon-512.png`](../../frontend/public/icon-512.png)
-(nine pixels of the palette on a dark tile, see `tools/src/app-icon.ts`), and Favicon there is
-[`icon-192.png`](../../frontend/public/icon-192.png). The same logo shows in Clerk's windows (sign-in,
-waitlist) and on the Account Portal.
+JPEG, GIF or WebP, no SVG). It is [`frontend/public/logo.png`](../../frontend/public/logo.png),
+the nine pixels of the site on a transparent ground, the white one with a graphite edge so it
+shows on the light page of the emails (see `tools/src/app-icon.ts`). Favicon there is
+[`icon-192.png`](../../frontend/public/icon-192.png). The same logo shows on the Account Portal
+and, as `logo.svg`, in Clerk's windows on the site (`frontend/src/clerkAppearance.ts`).
 
 ## Templates
 

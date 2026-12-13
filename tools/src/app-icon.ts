@@ -1,14 +1,21 @@
-// The app icon: a piece of the canvas, nine pixels of the palette on a dark tile, as if
-// nine people had placed one each. No letters: the logo of the university stays the only
-// sign of VU. One 16×16 grid, so at 16 px every cell is one screen pixel and at 32 px two.
-// make-app-icons.ts writes the files of frontend/public from it.
+// The sign of the site: a piece of the canvas, nine pixels of the palette, as if nine people
+// had placed one each. No letters: the logo of the university stays the only sign of VU.
+// It stands on a transparent ground wherever it can, so one sign serves light and dark pages;
+// the white pixel in the middle has a thin graphite edge to show on white. Only icons that
+// the system wants opaque (the iOS home screen, Android's maskable icon) get the dark tile.
+// make-app-icons.ts writes the files of frontend/public from it. One 16×16 grid, so at 16 px
+// every cell is one screen pixel and at 32 px two.
 import pngjs from 'pngjs';
 
 // The page and the installed app keep the bordo of the site; the tile is the dark ink
 export const BORDO = '#7a003f';
 export const INK = '#2b0016';
+// The edge of the white pixel, and its width in cells (inside the pixel, which keeps its size)
+export const GRAPHITE = '#333333';
+const EDGE = 0.375;
 
-// Colours of the default palette (texts.ts names them), the yellow last as if just placed
+// Colours of the default palette (texts.ts names them), the yellow last as if just placed.
+// W, the white one, gets the edge.
 const FILL: Record<string, string> = {
   R: '#ed1c24',
   O: '#ff7f27',
@@ -21,7 +28,7 @@ const FILL: Record<string, string> = {
   Y: '#ffc90e',
 };
 
-// A letter of FILL, or . for the tile. Pixels of 4 × 4 cells with a cell between them and
+// A letter of FILL, or . for the ground. Pixels of 4 × 4 cells with a cell between them and
 // around them.
 export const GRID = [
   '................',
@@ -47,8 +54,17 @@ export const CELLS = Object.keys(FILL).join('');
 const SIZE = GRID.length;
 // Corner radius of the tile, in cells
 const RADIUS = 3;
+// The logo leaves out the empty cells around the pixels
+const LOGO_FROM = 1;
+const LOGO_CELLS = SIZE - 2 * LOGO_FROM;
+// The white pixel: its first cell and its size, from the grid
+const WHITE_AT = GRID.findIndex((row) => row.includes('W'));
+const WHITE_SIZE = GRID.filter((row) => row.includes('W')).length;
+const WHITE_X = GRID[WHITE_AT].indexOf('W');
 
 export interface IconOptions {
+  // true: on the dark tile, for icons the system wants opaque
+  tile?: boolean;
   // false: a square tile to the edges, for icons the system rounds or masks itself
   rounded?: boolean;
   // Share of the icon the 16 cells take, 1 = all of it. Maskable icons keep the pixels in the
@@ -61,10 +77,14 @@ function rgb(hex: string): [number, number, number] {
   return [n >> 16, (n >> 8) & 255, n & 255];
 }
 
-// The colour of the grid at (x, y) in cells, or null on the tile
-function cellColor(x: number, y: number): string | null {
+// The colour at (x, y) in cells, not rounded, or null on the ground
+function colorAt(x: number, y: number): string | null {
   const ch = GRID[Math.floor(y)]?.[Math.floor(x)];
-  return (ch && FILL[ch]) ?? null;
+  if (!ch || !FILL[ch]) return null;
+  if (ch !== 'W') return FILL[ch];
+  const dx = Math.min(x - WHITE_X, WHITE_X + WHITE_SIZE - x);
+  const dy = Math.min(y - WHITE_AT, WHITE_AT + WHITE_SIZE - y);
+  return Math.min(dx, dy) < EDGE ? GRAPHITE : FILL.W;
 }
 
 function insideTile(x: number, y: number, size: number, rounded: boolean): boolean {
@@ -75,53 +95,95 @@ function insideTile(x: number, y: number, size: number, rounded: boolean): boole
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 
-// RGBA pixels of the icon, size × size. The cells take a whole number of pixels each, so the
-// pixels stay sharp at any size; only the rounded corners are smoothed (4 × 4 samples a pixel).
-export function renderIcon(size: number, { rounded = true, scale = 1 }: IconOptions = {}) {
-  const cell = Math.max(1, Math.floor((size * scale) / SIZE));
-  const offset = Math.round((size - cell * SIZE) / 2);
+// RGBA pixels, size × size, of `cells` cells from `from`, each a whole number of pixels so the
+// pixels stay sharp; 4 × 4 samples a pixel smooth the edge of the white pixel and the corners
+// of the tile.
+function render(
+  size: number,
+  { tile = false, rounded = true, scale = 1 }: IconOptions,
+  from = 0,
+  cells = SIZE
+) {
+  const cell = Math.max(1, Math.floor((size * scale) / cells));
+  const offset = Math.round((size - cell * cells) / 2);
   const data = Buffer.alloc(size * size * 4);
-  const tile = rgb(INK);
+  const ink = rgb(INK);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
-      let covered = 0;
+      const sum = [0, 0, 0, 0];
       for (let sy = 0; sy < 4; sy++) {
         for (let sx = 0; sx < 4; sx++) {
-          if (insideTile(px + (sx + 0.5) / 4, py + (sy + 0.5) / 4, size, rounded)) covered++;
+          const x = px + (sx + 0.5) / 4;
+          const y = py + (sy + 0.5) / 4;
+          const gx = (x - offset) / cell + from;
+          const gy = (y - offset) / cell + from;
+          const inside = gx >= from && gy >= from && gx < from + cells && gy < from + cells;
+          const color = inside ? colorAt(gx, gy) : null;
+          let sample: number[] | null = color ? rgb(color) : null;
+          if (!sample && tile && insideTile(x, y, size, rounded)) sample = ink;
+          if (sample) {
+            sum[0] += sample[0];
+            sum[1] += sample[1];
+            sum[2] += sample[2];
+            sum[3]++;
+          }
         }
       }
-      const gx = (px - offset) / cell;
-      const gy = (py - offset) / cell;
-      const color = gx >= 0 && gy >= 0 ? cellColor(gx, gy) : null;
-      const [r, g, b] = color ? rgb(color) : tile;
-      data.set([r, g, b, Math.round((covered / 16) * 255)], (py * size + px) * 4);
+      if (sum[3]) {
+        const [r, g, b] = sum.slice(0, 3).map((v) => Math.round(v / sum[3]));
+        data.set([r, g, b, Math.round((sum[3] / 16) * 255)], (py * size + px) * 4);
+      }
     }
   }
   return { width: size, height: size, data };
 }
 
-export function iconPng(size: number, options?: IconOptions): Buffer {
-  const png = new pngjs.PNG({ width: size, height: size });
-  png.data = renderIcon(size, options).data;
-  return pngjs.PNG.sync.write(png);
+// The icon: the whole 16 cells, transparent unless on the tile
+export const renderIcon = (size: number, options: IconOptions = {}) => render(size, options);
+
+// The logo: the pixels alone, transparent, cut to them and filling the square
+export const renderLogo = (size: number) => render(size, {}, LOGO_FROM, LOGO_CELLS);
+
+function png(image: { width: number; height: number; data: Buffer }): Buffer {
+  const out = new pngjs.PNG({ width: image.width, height: image.height });
+  out.data = image.data;
+  return pngjs.PNG.sync.write(out);
 }
 
-// The icon as SVG: the tile and one path of the runs of cells of each colour
-export function iconSvg(): string {
-  const paths = Object.entries(FILL).map(([ch, color]) => {
-    const d = GRID.flatMap((row, y) =>
-      [...row.matchAll(new RegExp(`${ch}+`, 'g'))].map(
-        (m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`
-      )
-    ).join('');
-    return `<path fill="${color}" d="${d}"/>`;
-  });
+export const iconPng = (size: number, options?: IconOptions) => png(renderIcon(size, options));
+export const logoPng = (size: number) => png(renderLogo(size));
+
+// One path of the runs of cells of a letter of the grid
+function cellsPath(ch: string): string {
+  return GRID.flatMap((row, y) =>
+    [...row.matchAll(new RegExp(`${ch}+`, 'g'))].map(
+      (m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`
+    )
+  ).join('');
+}
+
+// The pixels as SVG shapes: one path of each colour, the white one as a graphite square with
+// a white one inside
+function pixelsSvg(): string {
+  const colours = Object.entries(FILL)
+    .filter(([ch]) => ch !== 'W')
+    .map(([ch, color]) => `<path fill="${color}" d="${cellsPath(ch)}"/>`)
+    .join('');
+  const inner = WHITE_SIZE - 2 * EDGE;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}">` +
-    `<rect width="${SIZE}" height="${SIZE}" rx="${RADIUS}" fill="${INK}"/>` +
-    `<g shape-rendering="crispEdges">${paths.join('')}</g></svg>\n`
+    `<g shape-rendering="crispEdges">${colours}` +
+    `<rect x="${WHITE_X}" y="${WHITE_AT}" width="${WHITE_SIZE}" height="${WHITE_SIZE}" fill="${GRAPHITE}"/></g>` +
+    `<rect x="${WHITE_X + EDGE}" y="${WHITE_AT + EDGE}" width="${inner}" height="${inner}" fill="${FILL.W}"/>`
   );
 }
+
+// The favicon: the whole 16 cells, so a cell stays one screen pixel at 16 px, transparent
+export const iconSvg = () =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}">${pixelsSvg()}</svg>\n`;
+
+// The logo: cut to the pixels, transparent
+export const logoSvg = () =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_FROM} ${LOGO_FROM} ${LOGO_CELLS} ${LOGO_CELLS}">${pixelsSvg()}</svg>\n`;
 
 // An .ico of PNG images (every browser since IE 9 reads them), smallest first
 export function ico(images: { size: number; png: Buffer }[]): Buffer {

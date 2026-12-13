@@ -1,8 +1,8 @@
 // The look of Clerk's own windows (sign-in, waitlist, user menu and profile), passed to
 // clerkPlugin in main.ts. Without it they follow the system's light or dark mode in Clerk's
 // grey; here they are cards of the page like the one of the sign-in screen: deep bordo, white
-// text, a white pill button with ink text, the name in Space Grotesk. Clerk takes plain
-// colours, so the values of style.css are repeated here.
+// text, a white pill button with ink text, the name in Space Grotesk, our logo.
+// Clerk takes plain colours, so the values of style.css are repeated here.
 const STAGE_DEEP = '#5c0030';
 const INK = '#2b0016';
 // Inputs and the footer of a card: a step darker than the card
@@ -25,6 +25,11 @@ export const clerkAppearance = {
     colorDanger: ERROR,
     fontFamily: FONT_BODY,
     borderRadius: '14px',
+  },
+  options: {
+    // The sign of the site, transparent (npm run icons -w tools); logo.png, the same, is set in
+    // the Clerk Dashboard for the emails and the Account Portal
+    logoImageUrl: '/logo.svg',
   },
   elements: {
     card: { border: '1px solid rgb(255 255 255 / 12%)' },
