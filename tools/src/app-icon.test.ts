@@ -70,14 +70,14 @@ describe('app icon', () => {
 
   it('writes the favicon and the logo as transparent SVG', () => {
     const favicon = iconSvg();
-    expect(favicon).toContain('viewBox="0 0 16 16"');
+    expect(favicon).toContain('width="32" height="32" viewBox="0 0 16 16"');
     expect(favicon).toContain('fill="#ffc90e" d="M11 11h4v1h-4z');
     expect(favicon).toContain(
       '<rect x="5.625" y="5.625" width="4.75" height="4.75" fill="#333333"/>'
     );
     expect(favicon).toContain('fill="#ffffff" d="M6 6h4v1h-4z');
     expect(favicon).not.toContain('#2b0016');
-    expect(logoSvg()).toContain('viewBox="1 1 14 14"');
+    expect(logoSvg()).toContain('width="448" height="448" viewBox="1 1 14 14"');
   });
 
   it('packs PNGs into an .ico with a directory entry for each', () => {
