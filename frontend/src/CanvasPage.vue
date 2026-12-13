@@ -488,6 +488,8 @@ const placeLabel = computed(() => {
      not as a strip cut short. As low as on an upright phone (ActivityTicker.vue), so the
      canvas keeps 200 px on a 360 px phone held sideways with the browser bar showing */
   .page .ticker {
+    --vu-logo: 24px;
+
     grid-area: ticker;
     height: 32px;
     border-top-right-radius: 14px;

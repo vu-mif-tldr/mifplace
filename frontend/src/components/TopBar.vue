@@ -4,7 +4,7 @@ import type { LiveState } from '../live';
 import BrandMark from './BrandMark.vue';
 import LiveStatus from './LiveStatus.vue';
 
-// The bar over the canvas: the logo and the name on the left; on the right how many pages are
+// The bar over the canvas: the sign and the name of the site on the left; on the right how many pages are
 // open, with a green light while the live connection is up, and the Clerk account menu. While
 // the connection is not up, its state in words instead.
 defineProps<{
@@ -106,17 +106,9 @@ defineProps<{
     padding: 12px 16px 10px;
   }
 
-  /* A smaller logo and name, so the count and account control fit next to them on a 360px phone */
-  .top-bar :deep(.brand) {
-    gap: 12px;
-  }
-
-  .top-bar :deep(.logo) {
-    height: 38px;
-  }
-
-  .top-bar :deep(.name) {
-    font-size: 22px;
+  /* A smaller sign and name, so the count and account control fit next to them on a 360px phone */
+  .top-bar .brand {
+    font-size: 26px;
   }
 }
 
@@ -128,16 +120,8 @@ defineProps<{
     padding: 4px 16px;
   }
 
-  .top-bar :deep(.brand) {
-    gap: 12px;
-  }
-
-  .top-bar :deep(.logo) {
-    height: 32px;
-  }
-
-  .top-bar :deep(.name) {
-    font-size: 20px;
+  .top-bar .brand {
+    font-size: 22px;
   }
 
   .online {

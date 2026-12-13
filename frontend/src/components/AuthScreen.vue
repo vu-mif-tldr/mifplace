@@ -148,12 +148,7 @@ function resetEmailStep() {
     <PixelField />
     <main class="card" :class="{ busy }">
       <header class="intro">
-        <div class="title">
-          <BrandMark class="mark" :size="52" :name="false" />
-          <h1>
-            VU<span class="slash">/</span>place<span class="cursor" aria-hidden="true"></span>
-          </h1>
-        </div>
+        <h1><BrandMark /></h1>
         <p class="about">{{ t.about }}</p>
       </header>
 
@@ -240,7 +235,10 @@ function resetEmailStep() {
           <p class="audience">{{ t.audience }}</p>
         </div>
       </Show>
-      <p class="disclaimer">{{ t.disclaimer }}</p>
+      <footer class="credit">
+        <img class="vu-logo" src="/vu-logo.png" alt="Vilniaus universitetas" />
+        <p class="disclaimer">{{ t.disclaimer }}</p>
+      </footer>
     </main>
   </div>
 </template>
@@ -314,8 +312,8 @@ function resetEmailStep() {
   }
 }
 
-/* The logo of the university and the name side by side, in the middle of the card; on a very
-   narrow screen the name goes under the logo */
+/* The sign and the name in the middle of the card, as large as the card allows on a narrow
+   phone (BrandMark is measured in em) */
 .intro {
   display: flex;
   flex-direction: column;
@@ -323,56 +321,13 @@ function resetEmailStep() {
   text-align: center;
 }
 
-.title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 12px 18px;
-}
-
 h1 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 46px;
   line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.035em;
 }
 
-.slash {
-  color: var(--glow);
-}
-
-/* A pixel after the name, changing colour like the ones behind the card */
-.cursor {
-  display: inline-block;
-  width: 0.26em;
-  height: 0.26em;
-  margin-left: 0.08em;
-  background: #ffc90e;
-  animation: hue 6s steps(1) infinite;
-}
-
-@keyframes hue {
-  0% {
-    background: #ffc90e;
-  }
-  17% {
-    background: #00a2e8;
-  }
-  33% {
-    background: #22b14c;
-  }
-  50% {
-    background: #ed1c24;
-  }
-  67% {
-    background: #a349a4;
-  }
-  83% {
-    background: #ffffff;
-  }
+h1 .brand {
+  font-size: clamp(34px, 11vw, 46px);
 }
 
 h2 {
@@ -411,13 +366,33 @@ h2 {
   color: rgb(255 255 255 / 62%);
 }
 
-/* Under everything else in the card, quieter than the line about who it is for */
+/* At the bottom of the card, under a thin line: the logo of the university, whose community the
+   canvas is for, and next to it the line that the project is not the university's own. The
+   logo is high enough to read its words; the line wraps beside it on a narrow phone. */
+.credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: -8px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.vu-logo {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 40px;
+}
+
 .disclaimer {
-  margin: -14px 0 0;
+  margin: 0;
+  padding-left: 14px;
+  border-left: 1px solid rgb(255 255 255 / 22%);
   font-size: 12px;
   line-height: 1.45;
-  text-align: center;
-  color: rgb(255 255 255 / 45%);
+  color: rgb(255 255 255 / 55%);
 }
 
 .field {
@@ -542,31 +517,15 @@ h2 {
   text-decoration-color: #ffffff;
 }
 
-/* BrandMark shrinks its logo on narrow screens; here the words of the logo must still read */
-@media (max-width: 720px) {
-  .card .mark :deep(.logo) {
-    height: 52px;
-  }
-}
-
 @media (max-width: 480px) {
   .card {
     padding: 28px 22px 24px;
     border-radius: 24px;
   }
-
-  .card .mark :deep(.logo) {
-    height: 44px;
-  }
-
-  h1 {
-    font-size: 40px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .cursor,
   .card.busy::before {
     animation: none;
   }
