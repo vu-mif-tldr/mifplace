@@ -143,6 +143,7 @@ const publicAccount = (row: AdminUserRow, sessions: number | null): AdminUser =>
   verifiedAt: row.verified_at,
   bannedAt: row.banned_at,
   banReason: row.ban_reason,
+  deletedAt: row.deleted_at,
   sessions,
 });
 

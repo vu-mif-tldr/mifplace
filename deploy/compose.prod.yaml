@@ -11,6 +11,7 @@
 #
 #   CLERK_PUBLISHABLE_KEY=pk_live_...
 #   CLERK_SECRET_KEY=sk_live_...
+#   CLERK_WEBHOOK_SIGNING_SECRET=whsec_...   # Webhooks → the endpoint of /api/webhooks/clerk, see README.md
 #   ADMIN_EMAILS=...        # who may block accounts (/api/admin), comma-separated addresses
 
 name: mifplace-prod
