@@ -21,6 +21,7 @@ browser ── HTTPS ──> Cloudflare ──> Caddy on the host ── 127.0.0
 - **Database.** The SQLite file lives in the named volume `data`. The container creates it on the
   first start and applies pending migrations on every start.
 - **Accounts and email** are Clerk's: sign-in, the waitlist and every email. The app sends no mail.
+  Our Lithuanian email templates are in [`clerk-emails/`](clerk-emails/README.md).
 - **Caddy** runs on the host as a system service. The same server also serves other sites, so
   only add to `/etc/caddy/Caddyfile`, do not replace it.
 
@@ -40,7 +41,8 @@ Needs SSH access to the server with `sudo`.
 2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
    `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
    verified. Configure → Restrictions → Sign-up mode **Waitlist**. Take the keys from API keys.
-   Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook).
+   Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook). Put in the email
+   templates from [`clerk-emails/`](clerk-emails/README.md).
 
 3. **Firewall.** Only SSH, HTTP and HTTPS are open:
 

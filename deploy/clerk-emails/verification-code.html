@@ -1,0 +1,91 @@
+<re-html>
+  <re-head>
+    <re-title> {{otp_code}} – tavo patvirtinimo kodas </re-title>
+  </re-head>
+  <re-body background-color="#f7eff3" padding="40px 16px 40px 16px">
+    <re-preheader> Įvesk jį {{app.name}} lange. Niekam jo neduok. </re-preheader>
+    <re-header padding="8px 32px 16px 32px">
+      <re-text font-size="18px" font-weight="bold" line-height="26px" color="#2b0016">
+        {{> app_logo}}
+      </re-text>
+    </re-header>
+    <re-main background-color="#ffffff" border-radius="12px">
+      <re-block
+        border-radius="12px"
+        align="left"
+        padding="32px 32px 40px 32px"
+        background-color="#ffffff"
+      >
+        <re-text font-size="14px" line-height="14px" color="#7a003f">
+          <span style="color: #ed1c24">■</span><span style="color: #ff7f27">■</span
+          ><span style="color: #ffc90e">■</span><span style="color: #22b14c">■</span
+          ><span style="color: #00a2e8">■</span><span style="color: #3f48cc">■</span
+          ><span style="color: #a349a4">■</span><span style="color: #7a003f">■</span>
+        </re-text>
+        <re-heading
+          level="h1"
+          align="left"
+          color="#2b0016"
+          font-size="24px"
+          line-height="32px"
+          margin="20px 0px 0px 0px"
+        >
+          Patvirtinimo kodas
+        </re-heading>
+        <re-text
+          margin="16px 0px 0px 0px"
+          align="left"
+          font-size="15px"
+          line-height="24px"
+          color="#4a3a42"
+        >
+          Kai {{app.name}} paprašys, įvesk šį kodą:
+        </re-text>
+        <re-text margin="16px 0px 0px 0px" font-size="36px" line-height="44px" color="#2b0016">
+          <b
+            style="
+              font-family: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+              letter-spacing: 6px;
+            "
+            >{{otp_code}}</b
+          >
+        </re-text>
+        <re-text
+          margin="16px 0px 0px 0px"
+          align="left"
+          font-size="15px"
+          line-height="24px"
+          color="#4a3a42"
+        >
+          Niekam neduok šio kodo: jį turi žinoti tik tu.
+        </re-text>
+        <re-text
+          margin="40px 0px 0px 0px"
+          align="left"
+          font-size="13px"
+          line-height="20px"
+          color="#4a3a42"
+        >
+          <b>Neprašei kodo?</b>
+        </re-text>
+        <re-text
+          margin="4px 0px 0px 0px"
+          align="left"
+          font-size="13px"
+          line-height="20px"
+          color="#8a7a82"
+        >
+          Kodo paprašyta iš <b>{{requested_from}}</b>, <b>{{requested_at}}</b>. Jei tai ne tu, šį
+          laišką gali ignoruoti: be kodo niekas neprisijungs.
+        </re-text>
+      </re-block>
+    </re-main>
+    <re-footer padding="24px 32px 32px 32px">
+      <re-divider background-color="#e5d3dc" height="1px"></re-divider>
+      <re-text margin="16px 0px 0px 0px" font-size="12px" line-height="18px" color="#8a7a82">
+        © {{current_year}} {{app.name}} ·
+        <a href="https://vu.place" style="color: #8a7a82; text-decoration: underline">vu.place</a>
+      </re-text>
+    </re-footer>
+  </re-body>
+</re-html>

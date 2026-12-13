@@ -11,3 +11,7 @@ LICENSE
 
 # Prototypes are standalone projects with their own Prettier config and ignores
 prototypes/
+
+# Clerk email templates: pasted into the Clerk Dashboard as they are; reformatting would add spaces
+# between inline elements (the row of pixels)
+deploy/clerk-emails/*.html
