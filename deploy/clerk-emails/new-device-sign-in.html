@@ -1,0 +1,97 @@
+<re-html>
+<re-head>
+    <re-title>
+        Naujas prisijungimas prie tavo {{app.name}} paskyros
+    </re-title>
+</re-head>
+<re-body background-color="#f7eff3" padding="40px 16px 40px 16px">
+    <re-preheader>
+        Prisijungta iš naujo įrenginio. Jei tai buvai tu, nieko daryti nereikia.
+    </re-preheader>
+    <re-header padding="8px 32px 16px 32px">
+        <re-text font-size="18px" font-weight="bold" line-height="26px" color="#2b0016">
+            {{> app_logo}}
+        </re-text>
+    </re-header>
+    <re-main background-color="#ffffff" border-radius="12px">
+        <re-block border-radius="12px" align="left" padding="32px 32px 40px 32px" background-color="#ffffff">
+            <re-text font-size="14px" line-height="14px" color="#7a003f">
+                <span style="color:#ED1C24">■</span><span style="color:#FF7F27">■</span><span style="color:#FFC90E">■</span><span style="color:#22B14C">■</span><span style="color:#00A2E8">■</span><span style="color:#3F48CC">■</span><span style="color:#A349A4">■</span><span style="color:#7a003f">■</span>
+            </re-text>
+            <re-heading level="h1" align="left" color="#2b0016" font-size="24px" line-height="32px" margin="20px 0px 0px 0px">
+                Prisijungta iš naujo įrenginio
+            </re-heading>
+            <re-text margin="16px 0px 0px 0px" align="left" font-size="15px" line-height="24px" color="#4a3a42">
+                Ką tik prie tavo {{app.name}} paskyros prisijungta iš naujo įrenginio. Jei tai buvai tu, nieko daryti nereikia.
+            </re-text>
+            <re-grid margin="24px 0px 0px 0px">
+                <re-column width="38%" padding="8px 12px 8px 16px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" color="#8a7a82">Įrenginys</re-text>
+                </re-column>
+                <re-column width="62%" padding="8px 16px 8px 0px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" font-weight="bold" color="#2b0016">{{browser_name}}, {{operating_system}}</re-text>
+                </re-column>
+            </re-grid>
+            <re-grid margin="2px 0px 0px 0px">
+                <re-column width="38%" padding="8px 12px 8px 16px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" color="#8a7a82">Vieta</re-text>
+                </re-column>
+                <re-column width="62%" padding="8px 16px 8px 0px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" font-weight="bold" color="#2b0016">{{location}}</re-text>
+                </re-column>
+            </re-grid>
+            <re-grid margin="2px 0px 0px 0px">
+                <re-column width="38%" padding="8px 12px 8px 16px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" color="#8a7a82">IP adresas</re-text>
+                </re-column>
+                <re-column width="62%" padding="8px 16px 8px 0px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" font-weight="bold" color="#2b0016">{{ip_address}}</re-text>
+                </re-column>
+            </re-grid>
+            <re-grid margin="2px 0px 0px 0px">
+                <re-column width="38%" padding="8px 12px 8px 16px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" color="#8a7a82">Laikas</re-text>
+                </re-column>
+                <re-column width="62%" padding="8px 16px 8px 0px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" font-weight="bold" color="#2b0016">{{session_created_at}}</re-text>
+                </re-column>
+            </re-grid>
+            {{#if sign_in_method}}
+            <re-grid margin="2px 0px 0px 0px">
+                <re-column width="38%" padding="8px 12px 8px 16px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" color="#8a7a82">Būdas</re-text>
+                </re-column>
+                <re-column width="62%" padding="8px 16px 8px 0px" background-color="#faf4f7">
+                    <re-text font-size="13px" line-height="20px" font-weight="bold" color="#2b0016">{{sign_in_method}}</re-text>
+                </re-column>
+            </re-grid>
+            {{/if}}
+            {{#if revoke_session_url}}
+            <re-heading level="h2" align="left" color="#2b0016" font-size="17px" line-height="24px" margin="32px 0px 0px 0px">
+                Neatpažįsti šio prisijungimo?
+            </re-heading>
+            <re-text margin="8px 0px 0px 0px" align="left" font-size="15px" line-height="24px" color="#4a3a42">
+                Atjunk tą įrenginį: spausk mygtuką ir patvirtink. Tada pakeisk slaptažodį.
+            </re-text>
+            <re-button padding="12px 20px" href="{{revoke_session_url}}" font-size="15px" border-radius="8px" margin="20px 0px 0px 0px" background-color="#7a003f">
+                Atjungti įrenginį
+            </re-button>
+            <re-text margin="24px 0px 0px 0px" align="left" font-size="13px" line-height="20px" color="#4a3a42">
+                Jei mygtukas neveikia, <a href="{{revoke_session_url}}" style="text-decoration: underline; color: #7a003f;">atjunk įrenginį per šią nuorodą</a>.
+            </re-text>
+            {{/if}}
+            {{#if support_email}}
+            <re-text margin="24px 0px 0px 0px" align="left" font-size="13px" line-height="20px" color="#8a7a82">
+                Klausimų? Rašyk <a href="mailto:{{support_email}}" style="text-decoration: underline; color: #7a003f;">{{support_email}}</a>.
+            </re-text>
+            {{/if}}
+        </re-block>
+    </re-main>
+    <re-footer padding="24px 32px 32px 32px">
+        <re-divider background-color="#e5d3dc" height="1px"></re-divider>
+        <re-text margin="16px 0px 0px 0px" font-size="12px" line-height="18px" color="#8a7a82">
+            © {{current_year}} {{app.name}} · <a href="https://vu.place" style="color: #8a7a82; text-decoration: underline;">vu.place</a>
+        </re-text>
+    </re-footer>
+</re-body>
+</re-html>
