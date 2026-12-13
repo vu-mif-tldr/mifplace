@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, GRID, ico, iconPng, iconSvg, renderIcon } from './app-icon.js';
+import {
+  CELLS,
+  GRID,
+  ico,
+  iconPng,
+  iconSvg,
+  logoPng,
+  logoSvg,
+  renderIcon,
+  renderLogo,
+} from './app-icon.js';
 import { decodePng } from './png-canvas.js';
 
 const pixel = (image: { width: number; data: ArrayLike<number> }, x: number, y: number) =>
@@ -11,24 +21,42 @@ describe('app icon', () => {
     expect(GRID.every((row) => row.length === GRID.length && known.test(row))).toBe(true);
   });
 
-  it('draws one screen pixel a cell at 16 px: palette pixels on the dark tile', () => {
-    const image = renderIcon(16);
-    expect(pixel(image, 1, 1)).toEqual([0xed, 0x1c, 0x24, 255]);
-    expect(pixel(image, 7, 7)).toEqual([255, 255, 255, 255]);
-    expect(pixel(image, 14, 14)).toEqual([0xff, 0xc9, 0x0e, 255]);
-    expect(pixel(image, 5, 7)).toEqual([0x2b, 0x00, 0x16, 255]);
+  it('draws one screen pixel a cell at 32 px: palette pixels on a transparent ground', () => {
+    const image = renderIcon(32);
+    expect(pixel(image, 2, 2)).toEqual([0xed, 0x1c, 0x24, 255]);
+    expect(pixel(image, 29, 29)).toEqual([0xff, 0xc9, 0x0e, 255]);
+    expect(pixel(image, 10, 14)[3]).toBe(0);
+    expect(pixel(image, 0, 0)[3]).toBe(0);
   });
 
-  it('rounds the corners of the tile unless asked not to', () => {
-    expect(pixel(renderIcon(32), 0, 0)[3]).toBe(0);
-    expect(pixel(renderIcon(32, { rounded: false }), 0, 0)[3]).toBe(255);
+  it('gives the white pixel a graphite edge inside it', () => {
+    // 64 px: cells of 4 px, the white pixel from 24 to 40, its edge 1.5 px
+    const image = renderIcon(64);
+    expect(pixel(image, 24, 32)).toEqual([0x33, 0x33, 0x33, 255]);
+    expect(pixel(image, 32, 32)).toEqual([255, 255, 255, 255]);
+    expect(pixel(image, 23, 32)[3]).toBe(0);
+  });
+
+  it('puts the pixels on the dark tile when asked, its corners rounded unless asked not to', () => {
+    expect(pixel(renderIcon(32, { tile: true }), 10, 14)).toEqual([0x2b, 0x00, 0x16, 255]);
+    expect(pixel(renderIcon(32, { tile: true }), 0, 0)[3]).toBe(0);
+    expect(pixel(renderIcon(32, { tile: true, rounded: false }), 0, 0)[3]).toBe(255);
   });
 
   it('keeps cells whole and the grid centred at sizes not divisible by 16', () => {
     // 180 = 11 × 16 + 4: cells of 11 px, 2 px of tile on each side
-    const image = renderIcon(180, { rounded: false });
-    expect(pixel(image, 2 + 6 * 11, 2 + 6 * 11)).toEqual([255, 255, 255, 255]);
-    expect(pixel(image, 2 + 6 * 11 - 1, 2 + 6 * 11)).toEqual([0x2b, 0x00, 0x16, 255]);
+    const image = renderIcon(180, { tile: true, rounded: false });
+    expect(pixel(image, 2 + 11, 2 + 11)).toEqual([0xed, 0x1c, 0x24, 255]);
+    expect(pixel(image, 2 + 11 - 1, 2 + 11)).toEqual([0x2b, 0x00, 0x16, 255]);
+  });
+
+  it('cuts the logo to the pixels', () => {
+    // 14 cells of 2 px: the red pixel starts at the corner, the gaps are transparent
+    const logo = renderLogo(28);
+    expect(pixel(logo, 0, 0)).toEqual([0xed, 0x1c, 0x24, 255]);
+    expect(pixel(logo, 8, 0)[3]).toBe(0);
+    expect(pixel(logo, 27, 27)).toEqual([0xff, 0xc9, 0x0e, 255]);
+    expect(decodePng(logoPng(448)).width).toBe(448);
   });
 
   it('writes a PNG of the asked size', () => {
@@ -36,12 +64,16 @@ describe('app icon', () => {
     expect([image.width, image.height]).toEqual([48, 48]);
   });
 
-  it('writes an SVG with the tile and every colour', () => {
-    const svg = iconSvg();
-    expect(svg).toContain('viewBox="0 0 16 16"');
-    expect(svg).toContain('<rect width="16" height="16" rx="3" fill="#2b0016"/>');
-    expect(svg.match(/<path /g)).toHaveLength(CELLS.length);
-    expect(svg).toContain('fill="#ffc90e" d="M11 11h4v1h-4z');
+  it('writes the favicon and the logo as transparent SVG', () => {
+    const favicon = iconSvg();
+    expect(favicon).toContain('viewBox="0 0 16 16"');
+    expect(favicon).toContain('fill="#ffc90e" d="M11 11h4v1h-4z');
+    expect(favicon).toContain('<rect x="6" y="6" width="4" height="4" fill="#333333"/>');
+    expect(favicon).toContain(
+      '<rect x="6.375" y="6.375" width="3.25" height="3.25" fill="#ffffff"/>'
+    );
+    expect(favicon).not.toContain('#2b0016');
+    expect(logoSvg()).toContain('viewBox="1 1 14 14"');
   });
 
   it('packs PNGs into an .ico with a directory entry for each', () => {
