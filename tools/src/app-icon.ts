@@ -1,7 +1,7 @@
 // The sign of the site: a piece of the canvas, nine pixels of the palette, as if nine people
 // had placed one each. No letters: the logo of the university stays the only sign of VU.
 // It stands on a transparent ground wherever it can, so one sign serves light and dark pages;
-// the white pixel in the middle has a thin graphite edge to show on white. Only icons that
+// the white pixel in the middle has a thin graphite edge around it to show on white. Only icons that
 // the system wants opaque (the iOS home screen, Android's maskable icon) get the dark tile.
 // make-app-icons.ts writes the files of frontend/public from it. One 16×16 grid, so at 16 px
 // every cell is one screen pixel and at 32 px two.
@@ -10,7 +10,8 @@ import pngjs from 'pngjs';
 // The page and the installed app keep the bordo of the site; the tile is the dark ink
 export const BORDO = '#7a003f';
 export const INK = '#2b0016';
-// The edge of the white pixel, and its width in cells (inside the pixel, which keeps its size)
+// The edge of the white pixel, and its width in cells: around the pixel, in the gap to its
+// neighbours, so the pixel keeps the size of the others
 export const GRAPHITE = '#333333';
 const EDGE = 0.375;
 
@@ -80,11 +81,14 @@ function rgb(hex: string): [number, number, number] {
 // The colour at (x, y) in cells, not rounded, or null on the ground
 function colorAt(x: number, y: number): string | null {
   const ch = GRID[Math.floor(y)]?.[Math.floor(x)];
-  if (!ch || !FILL[ch]) return null;
-  if (ch !== 'W') return FILL[ch];
-  const dx = Math.min(x - WHITE_X, WHITE_X + WHITE_SIZE - x);
-  const dy = Math.min(y - WHITE_AT, WHITE_AT + WHITE_SIZE - y);
-  return Math.min(dx, dy) < EDGE ? GRAPHITE : FILL.W;
+  if (ch && FILL[ch]) return FILL[ch];
+  // The edge: the ground just around the white pixel
+  const nearWhite =
+    x >= WHITE_X - EDGE &&
+    x < WHITE_X + WHITE_SIZE + EDGE &&
+    y >= WHITE_AT - EDGE &&
+    y < WHITE_AT + WHITE_SIZE + EDGE;
+  return nearWhite ? GRAPHITE : null;
 }
 
 function insideTile(x: number, y: number, size: number, rounded: boolean): boolean {
@@ -162,18 +166,16 @@ function cellsPath(ch: string): string {
   ).join('');
 }
 
-// The pixels as SVG shapes: one path of each colour, the white one as a graphite square with
-// a white one inside
+// The pixels as SVG shapes: the graphite edge, a square a little larger than the white pixel
+// under it, then one path of each colour
 function pixelsSvg(): string {
   const colours = Object.entries(FILL)
-    .filter(([ch]) => ch !== 'W')
     .map(([ch, color]) => `<path fill="${color}" d="${cellsPath(ch)}"/>`)
     .join('');
-  const inner = WHITE_SIZE - 2 * EDGE;
+  const outer = WHITE_SIZE + 2 * EDGE;
   return (
-    `<g shape-rendering="crispEdges">${colours}` +
-    `<rect x="${WHITE_X}" y="${WHITE_AT}" width="${WHITE_SIZE}" height="${WHITE_SIZE}" fill="${GRAPHITE}"/></g>` +
-    `<rect x="${WHITE_X + EDGE}" y="${WHITE_AT + EDGE}" width="${inner}" height="${inner}" fill="${FILL.W}"/>`
+    `<rect x="${WHITE_X - EDGE}" y="${WHITE_AT - EDGE}" width="${outer}" height="${outer}" fill="${GRAPHITE}"/>` +
+    `<g shape-rendering="crispEdges">${colours}</g>`
   );
 }
 

@@ -29,12 +29,16 @@ describe('app icon', () => {
     expect(pixel(image, 0, 0)[3]).toBe(0);
   });
 
-  it('gives the white pixel a graphite edge inside it', () => {
-    // 64 px: cells of 4 px, the white pixel from 24 to 40, its edge 1.5 px
+  it('gives the white pixel a graphite edge around it, the pixel as large as the others', () => {
+    // 64 px: cells of 4 px, the white pixel from 24 to 40 like its neighbours, its edge 1.5 px
     const image = renderIcon(64);
-    expect(pixel(image, 24, 32)).toEqual([0x33, 0x33, 0x33, 255]);
-    expect(pixel(image, 32, 32)).toEqual([255, 255, 255, 255]);
-    expect(pixel(image, 23, 32)[3]).toBe(0);
+    expect(pixel(image, 24, 32)).toEqual([255, 255, 255, 255]);
+    expect(pixel(image, 39, 32)).toEqual([255, 255, 255, 255]);
+    expect(pixel(image, 23, 32)).toEqual([0x33, 0x33, 0x33, 255]);
+    expect(pixel(image, 40, 32)).toEqual([0x33, 0x33, 0x33, 255]);
+    expect(pixel(image, 21, 32)[3]).toBe(0);
+    // The edge does not reach the purple pixel to the left
+    expect(pixel(image, 19, 32)).toEqual([0xa3, 0x49, 0xa4, 255]);
   });
 
   it('puts the pixels on the dark tile when asked, its corners rounded unless asked not to', () => {
@@ -68,10 +72,10 @@ describe('app icon', () => {
     const favicon = iconSvg();
     expect(favicon).toContain('viewBox="0 0 16 16"');
     expect(favicon).toContain('fill="#ffc90e" d="M11 11h4v1h-4z');
-    expect(favicon).toContain('<rect x="6" y="6" width="4" height="4" fill="#333333"/>');
     expect(favicon).toContain(
-      '<rect x="6.375" y="6.375" width="3.25" height="3.25" fill="#ffffff"/>'
+      '<rect x="5.625" y="5.625" width="4.75" height="4.75" fill="#333333"/>'
     );
+    expect(favicon).toContain('fill="#ffffff" d="M6 6h4v1h-4z');
     expect(favicon).not.toContain('#2b0016');
     expect(logoSvg()).toContain('viewBox="1 1 14 14"');
   });
