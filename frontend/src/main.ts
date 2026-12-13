@@ -13,11 +13,8 @@ import '@fontsource/jetbrains-mono/700.css';
 import './style.css';
 
 async function resolvePublishableKey(): Promise<string> {
-  const fromBuild = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-  if (fromBuild) return fromBuild;
-
-  // In the Docker image the backend provides the runtime publishable key
-  // from app.env, so the same image works with any Clerk instance.
+  // The backend gives the key it was started with (CLERK_PUBLISHABLE_KEY in .env or app.env),
+  // so the same build works with any Clerk instance.
   const response = await fetch('/api/auth/config');
   if (response.ok) {
     const body = (await response.json()) as { publishableKey?: string };
