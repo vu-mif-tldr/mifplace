@@ -179,13 +179,16 @@ function pixelsSvg(): string {
   );
 }
 
+// Both SVGs state their size as well as the viewBox: an SVG with only a viewBox has no size of
+// its own, and Safari showed a letter in the tab instead of the favicon.
+
 // The favicon: the whole 16 cells, so a cell stays one screen pixel at 16 px, transparent
 export const iconSvg = () =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}">${pixelsSvg()}</svg>\n`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 ${SIZE} ${SIZE}">${pixelsSvg()}</svg>\n`;
 
-// The logo: cut to the pixels, transparent
+// The logo: cut to the pixels, transparent, as large as logo.png
 export const logoSvg = () =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_FROM} ${LOGO_FROM} ${LOGO_CELLS} ${LOGO_CELLS}">${pixelsSvg()}</svg>\n`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="448" height="448" viewBox="${LOGO_FROM} ${LOGO_FROM} ${LOGO_CELLS} ${LOGO_CELLS}">${pixelsSvg()}</svg>\n`;
 
 // An .ico of PNG images (every browser since IE 9 reads them), smallest first
 export function ico(images: { size: number; png: Buffer }[]): Buffer {
