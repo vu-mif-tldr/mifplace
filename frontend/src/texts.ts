@@ -27,10 +27,10 @@ export const texts = {
   retry: 'Bandyti dar kartą',
   placeFailed: 'Pikselio padėti nepavyko. Bandyk dar kartą.',
   // 423: an administrator locked the area (FR-17): its corners, so the edge is known, and what
-  // to do. Short, so it fits the room the bar keeps for the longest hint (CanvasPage).
+  // to do. Short: it is said over the canvas (CanvasNotice).
   locked: (x0: number, y0: number, x1: number, y1: number) =>
     `Sritis (${x0}, ${y0})–(${x1}, ${y1}) užrakinta. Pasirink kitą langelį.`,
-  // A hint, not a refusal: the page was refused in this area earlier, and the lock may have
+  // A note, not a refusal: the page was refused in this area earlier, and the lock may have
   // been lifted since. The server decides when the user tries.
   lockedBefore: (x0: number, y0: number, x1: number, y1: number) =>
     `Sritis (${x0}, ${y0})–(${x1}, ${y1}) buvo užrakinta. Gali bandyti dar kartą.`,
@@ -42,11 +42,6 @@ export const texts = {
   live: 'Gyvai',
   connecting: 'Jungiamasi…',
   reconnecting: 'Ryšys nutrūko, jungiamasi iš naujo…',
-  pickCell: 'Spustelk drobę ten, kur nori piešti',
-  confirmHint: (color: string, x: number, y: number) =>
-    `${color} į (${x}, ${y}). Spustelk žiedą dar kartą, mygtuką arba Enter.`,
-  waitHint: (color: string, x: number, y: number) =>
-    `${color} į (${x}, ${y}). Padėsi, kai baigsis laikas.`,
   place: (x: number, y: number) => `Dėti pikselį į (${x}, ${y})`,
   placeNothing: 'Pirma pasirink langelį',
   coordinates: (x: number, y: number) => `${x}, ${y}`,

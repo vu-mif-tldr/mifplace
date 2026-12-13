@@ -1,5 +1,5 @@
-// The canvas page has two layouts. Stacked: the strip, the top bar, the canvas, the bar with
-// the palette and the ticker, one under the other. Side: on a screen wider than high and at
+// The canvas page has two layouts. Stacked: the top bar (on the strip of pixels), the canvas,
+// the bar with the palette and the ticker, one under the other. Side: on a screen wider than high and at
 // most 500 px high (a phone held sideways), the bar with the palette stands right of the
 // canvas, so the canvas keeps its height (MP-155). Stacked there, the bar and the top bar took
 // all the height and the canvas got 0 px. Every phone held sideways is lower than 500 px; a
@@ -24,8 +24,9 @@
 export const SIDE_LAYOUT_QUERY = '(orientation: landscape) and (max-height: 500px)';
 
 // The cell of the pixel strip at the top, px: as many columns as fit at about this size each,
-// and the strip is three cells high. Smaller on a phone or a short window, so the canvas keeps
-// its room, and smallest in the side layout, where every pixel of height is the canvas's.
+// and the strip is stripRows cells high. The top bar stands on it, so it is as high as the bar:
+// smaller on a phone or a short window, so the canvas keeps its room, and smallest in the side
+// layout, where every pixel of height is the canvas's.
 export const STRIP_CELL = 22;
 export const STRIP_PHONE_CELL = 16;
 export const STRIP_SIDE_CELL = 8;
@@ -35,9 +36,23 @@ export function stripCell(width: number, height: number, side: boolean): number 
   return width <= 720 || height < 820 ? STRIP_PHONE_CELL : STRIP_CELL;
 }
 
+// How many rows the strip has: three of the large cells on a desktop (66 px), four of the
+// smaller ones on a phone or a short window (64 px) and five of the smallest in the side
+// layout (40 px). The bar stands at the bottom of the strip, so on a phone, where the name and
+// the count take nearly the whole width, the top row stays free for the pixels.
+export const STRIP_ROWS = 3;
+export const STRIP_PHONE_ROWS = 4;
+export const STRIP_SIDE_ROWS = 5;
+
+export function stripRows(width: number, height: number, side: boolean): number {
+  const cell = stripCell(width, height, side);
+  if (cell === STRIP_SIDE_CELL) return STRIP_SIDE_ROWS;
+  return cell === STRIP_PHONE_CELL ? STRIP_PHONE_ROWS : STRIP_ROWS;
+}
+
 // How many columns the strip has at this width: as many as fit at about one cell each, at
 // least one. At most 120 stacked, as on main; up to 400 in the side layout, so the strip of
-// a wide but low window stays three small cells high (24 px) and is never higher than stacked.
+// a wide but low window stays five small cells high (40 px) and lower than stacked.
 export const STRIP_MAX_COLUMNS = 120;
 export const STRIP_SIDE_MAX_COLUMNS = 400;
 

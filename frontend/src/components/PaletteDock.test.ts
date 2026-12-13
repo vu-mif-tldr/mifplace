@@ -14,9 +14,6 @@ function dock(props: Partial<InstanceType<typeof PaletteDock>['$props']> = {}) {
     props: {
       palette,
       selectedId: 7,
-      hint: 'Pick a cell',
-      hintsToFit: ['Short', 'The longest hint of all'],
-      error: '',
       placeLabel: 'Place',
       canPlace: true,
       cooldown: null,
@@ -41,19 +38,10 @@ describe('PaletteDock', () => {
     expect(wrapper.emitted('select')).toEqual([[palette[0]]]);
   });
 
-  it('shows the hint, or the error instead of it', () => {
-    expect(dock().text()).toContain('Pick a cell');
-    const failed = dock({ error: 'Failed' });
-    expect(failed.get('.error').text()).toBe('Failed');
-    expect(failed.text()).not.toContain('Pick a cell');
-  });
-
-  it('keeps the height of the longest hints under the hint, hidden from everyone', () => {
-    for (const wrapper of [dock(), dock({ error: 'Failed' })]) {
-      const reserves = wrapper.findAll('.reserve');
-      expect(reserves.map((r) => r.text())).toEqual(['Short', 'The longest hint of all']);
-      expect(reserves.map((r) => r.attributes('aria-hidden'))).toEqual(['true', 'true']);
-    }
+  it('shows no hint, no error and no bar: the button and the canvas say it', () => {
+    const wrapper = dock();
+    expect(wrapper.find('.status').exists()).toBe(false);
+    expect(wrapper.find('.progress').exists()).toBe(false);
   });
 
   it('passes the label and the state on to the button and reports a place', async () => {
@@ -61,6 +49,7 @@ describe('PaletteDock', () => {
     expect(disabled.getComponent(ConfirmButton).props()).toEqual({
       label: 'Place',
       disabled: true,
+      progress: null,
     });
 
     const enabled = dock();
@@ -68,19 +57,20 @@ describe('PaletteDock', () => {
     expect(enabled.emitted('place')).toHaveLength(1);
   });
 
-  it('fills the bar from where the cooldown is, and keeps it full without one', async () => {
-    const free = dock();
-    expect(free.get('.fill').classes()).not.toContain('running');
+  it('fills the button from where the cooldown is, and leaves it empty without one', async () => {
+    expect(dock().find('.fill').exists()).toBe(false);
 
-    const wrapper = dock({ cooldown: { id: 1, fromPercent: 25, durationMs: 45_000 } });
-    const fill = wrapper.get('.fill');
-    expect(fill.classes()).toContain('running');
+    const run = { id: 1, fromPercent: 25, durationMs: 45_000 };
+    const wrapper = dock({ cooldown: run, canPlace: false });
+    expect(wrapper.getComponent(ConfirmButton).props('progress')).toEqual(run);
+    const fill = wrapper.get('.place .fill');
     expect(fill.attributes('style')).toContain('--from: 25%');
     expect(fill.attributes('style')).toContain('animation-duration: 45000ms');
+    expect(fill.attributes('aria-hidden')).toBe('true');
 
     // A new state restarts the animation: a new element
     await wrapper.setProps({ cooldown: { id: 2, fromPercent: 30, durationMs: 42_000 } });
-    expect(wrapper.get('.fill').element).not.toBe(fill.element);
+    expect(wrapper.get('.place .fill').element).not.toBe(fill.element);
   });
 
   it('says the start and the end of the cooldown politely to screen readers', () => {

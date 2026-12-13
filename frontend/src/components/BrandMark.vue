@@ -3,7 +3,7 @@
 // the name that changes colour like the pixels placed on the canvas. Everything is measured in
 // em, so a parent sets the size with font-size on .brand (38px by default); the proportions are
 // those of the link preview (tools/og-image.html). The logo of the university is not here: the
-// sign-in screen has it at the bottom of its card, the canvas page at the end of the ticker.
+// sign-in screen has it at the bottom of its card, the canvas page does not show it.
 // The slash is pink as on the link preview, not in the colour held: a dark one would not show.
 </script>
 

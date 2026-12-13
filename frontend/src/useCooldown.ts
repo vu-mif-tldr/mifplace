@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import type { CooldownState } from '@mifplace/shared';
 
-// One run of the progress bar under the canvas: it fills from `fromPercent` to 100% in
+// One run of the fill of the place button (ConfirmButton): it fills from `fromPercent` to 100% in
 // `durationMs`, as a CSS animation, so it moves smoothly without a timer. A new id restarts it.
 export interface CooldownRun {
   id: number;

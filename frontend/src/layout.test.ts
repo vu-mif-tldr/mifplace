@@ -6,9 +6,13 @@ import {
   STRIP_MAX_COLUMNS,
   STRIP_SIDE_CELL,
   STRIP_SIDE_MAX_COLUMNS,
+  STRIP_ROWS,
+  STRIP_PHONE_ROWS,
+  STRIP_SIDE_ROWS,
   sideLayout,
   stripCell,
   stripColumns,
+  stripRows,
 } from './layout';
 
 // The files that lay out the side layout, each with its own @media rule for it (CSS cannot
@@ -58,20 +62,18 @@ describe('the side layout query', () => {
     expect(landscape).toEqual([`@media ${SIDE_LAYOUT_QUERY} {`]);
   });
 
-  it('puts the bar beside the canvas, down to the bottom, and the ticker under the canvas', () => {
+  it('puts the bar beside the canvas and the ticker under the bar, the canvas down to the bottom', () => {
     const page = side('CanvasPage.vue');
     expect(page['.page']['grid-template-areas'].match(/'[^']*'/g)).toEqual([
-      "'strip strip'",
       "'top top'",
       "'stage dock'",
-      "'ticker dock'",
+      "'stage ticker'",
     ]);
     // The canvas row takes the height that is left, and cannot be squeezed below its content
     // by the rows around it: they are as high as their content
-    expect(page['.page']['grid-template-rows']).toBe('auto auto minmax(0, 1fr) auto');
+    expect(page['.page']['grid-template-rows']).toBe('auto minmax(0, 1fr) auto');
     // The canvas column takes what the bar leaves; the bar is at least 280 px wide
     expect(page['.page']['grid-template-columns']).toMatch(/^minmax\(0, 1fr\) clamp\(280px, /);
-    expect(page['.pixel-strip']['grid-area']).toBe('strip');
     expect(page['.top-bar']['grid-area']).toBe('top');
     expect(page['.stage']['grid-area']).toBe('stage');
     expect(page['.dock']['grid-area']).toBe('dock');
@@ -82,7 +84,7 @@ describe('the side layout query', () => {
     const page = side('CanvasPage.vue');
     expect(page['.page:not(.loaded) .stage']).toMatchObject({
       'grid-column': '1 / -1',
-      'grid-row': '3 / 5',
+      'grid-row': '2 / 4',
     });
     expect(read('CanvasPage.vue')).toMatch(/class="page"\s+:class="\{ loaded: ready \}"/);
   });
@@ -157,7 +159,7 @@ describe('stripCell', () => {
     }
   });
 
-  it('keeps the sizes of main stacked, and a 24 px strip in the side layout', () => {
+  it('keeps the sizes of main', () => {
     expect([STRIP_CELL, STRIP_PHONE_CELL, STRIP_SIDE_CELL]).toEqual([22, 16, 8]);
   });
 
@@ -167,10 +169,28 @@ describe('stripCell', () => {
   });
 });
 
+describe('stripRows', () => {
+  it('has three large rows on a desktop, four smaller on a phone, five small in the side layout', () => {
+    expect([STRIP_ROWS, STRIP_PHONE_ROWS, STRIP_SIDE_ROWS]).toEqual([3, 4, 5]);
+    expect(stripRows(1280, 900, false)).toBe(STRIP_ROWS);
+    expect(stripRows(390, 844, false)).toBe(STRIP_PHONE_ROWS);
+    expect(stripRows(1280, 760, false)).toBe(STRIP_PHONE_ROWS);
+    expect(stripRows(844, 390, true)).toBe(STRIP_SIDE_ROWS);
+  });
+
+  // The bar stands on the strip: about 66 px on a desktop, 64 px on a phone, 40 px held sideways
+  it('makes the strip as high as the bar needs, and lowest in the side layout', () => {
+    const high = (cell: number, rows: number) => cell * rows;
+    expect(high(STRIP_CELL, STRIP_ROWS)).toBe(66);
+    expect(high(STRIP_PHONE_CELL, STRIP_PHONE_ROWS)).toBe(64);
+    expect(high(STRIP_SIDE_CELL, STRIP_SIDE_ROWS)).toBe(40);
+  });
+});
+
 describe('stripColumns', () => {
   // Every width from 100 to 3200 px (no screen is narrower; under it whole cells round far
-  // off): stacked, the columns of main (at most 120); in the side layout the strip, three
-  // cells high, is never higher than 25 px, nor higher than stacked
+  // off): stacked, the columns of main (at most 120); in the side layout the strip, five
+  // cells high, is never higher than 42 px, nor higher than stacked
   it('keeps main stacked and a low strip in the side layout, for every width up to 3200', () => {
     for (let width = 100; width <= 3200; width++) {
       for (const height of [320, 500, 819, 820, 1200]) {
@@ -180,9 +200,9 @@ describe('stripColumns', () => {
         );
         if (stripColumns(width, height, false) !== main)
           throw new Error(`stacked ${width}x${height}`);
-        const sideHigh = (3 * width) / stripColumns(width, height, true);
-        const stackedHigh = (3 * width) / main;
-        if (sideHigh > 25 || sideHigh > stackedHigh + 1e-9)
+        const sideHigh = (STRIP_SIDE_ROWS * width) / stripColumns(width, height, true);
+        const stackedHigh = (stripRows(width, height, false) * width) / main;
+        if (sideHigh > 42 || sideHigh > stackedHigh + 1e-9)
           throw new Error(`side ${width}x${height}`);
       }
     }
