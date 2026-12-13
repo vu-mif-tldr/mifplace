@@ -11,8 +11,7 @@
     "db:seed:dev": "tsx --conditions=@mifplace/source src/seed-png.ts",
     "db:palette:export": "tsx --conditions=@mifplace/source src/export-palette.ts",
     "icons": "tsx src/make-app-icons.ts",
-    "load": "tsx src/load/run.ts",
-    "load:seed": "tsx src/load/seed-cli.ts"
+    "load": "tsx src/load/run.ts"
   },
   "keywords": [],
   "author": "",
