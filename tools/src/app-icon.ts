@@ -1,41 +1,57 @@
-// The app icon: the letters VU in pixels on the bordo tile, the tip of the V in the yellow of a
-// pixel just placed. One 16×16 grid, so at 16 px every cell is one screen pixel and at 32 px two.
+// The app icon: a piece of the canvas, nine pixels of the palette on a dark tile, as if
+// nine people had placed one each. No letters: the logo of the university stays the only
+// sign of VU. One 16×16 grid, so at 16 px every cell is one screen pixel and at 32 px two.
 // make-app-icons.ts writes the files of frontend/public from it.
 import pngjs from 'pngjs';
 
+// The page and the installed app keep the bordo of the site; the tile is the dark ink
 export const BORDO = '#7a003f';
-export const WHITE = '#ffffff';
-export const YELLOW = '#ffd635';
+export const INK = '#2b0016';
 
-// X white, A yellow, . the tile. The letters fill the grid but a column on each side.
+// Colours of the default palette (texts.ts names them), the yellow last as if just placed
+const FILL: Record<string, string> = {
+  R: '#ed1c24',
+  O: '#ff7f27',
+  B: '#00a2e8',
+  V: '#a349a4',
+  W: '#ffffff',
+  G: '#22b14c',
+  I: '#3f48cc',
+  P: '#ffaec9',
+  Y: '#ffc90e',
+};
+
+// A letter of FILL, or . for the tile. Pixels of 4 × 4 cells with a cell between them and
+// around them.
 export const GRID = [
   '................',
+  '.RRRR.OOOO.BBBB.',
+  '.RRRR.OOOO.BBBB.',
+  '.RRRR.OOOO.BBBB.',
+  '.RRRR.OOOO.BBBB.',
   '................',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '.XX..XX..XX..XX.',
-  '..XXXX...XX..XX.',
-  '..XXXX...XX..XX.',
-  '...AA....XXXXXX.',
-  '...AA.....XXXX..',
+  '.VVVV.WWWW.GGGG.',
+  '.VVVV.WWWW.GGGG.',
+  '.VVVV.WWWW.GGGG.',
+  '.VVVV.WWWW.GGGG.',
   '................',
+  '.IIII.PPPP.YYYY.',
+  '.IIII.PPPP.YYYY.',
+  '.IIII.PPPP.YYYY.',
+  '.IIII.PPPP.YYYY.',
   '................',
 ];
+
+export const CELLS = Object.keys(FILL).join('');
 
 const SIZE = GRID.length;
 // Corner radius of the tile, in cells
 const RADIUS = 3;
-const FILL: Record<string, string> = { X: WHITE, A: YELLOW };
 
 export interface IconOptions {
   // false: a square tile to the edges, for icons the system rounds or masks itself
   rounded?: boolean;
-  // Share of the icon the 16 cells take, 1 = all of it. Maskable icons keep the letters in the
+  // Share of the icon the 16 cells take, 1 = all of it. Maskable icons keep the pixels in the
   // middle 80 % circle.
   scale?: number;
 }
@@ -45,7 +61,7 @@ function rgb(hex: string): [number, number, number] {
   return [n >> 16, (n >> 8) & 255, n & 255];
 }
 
-// The colour of the grid at (x, y) in cells, or null outside the letters
+// The colour of the grid at (x, y) in cells, or null on the tile
 function cellColor(x: number, y: number): string | null {
   const ch = GRID[Math.floor(y)]?.[Math.floor(x)];
   return (ch && FILL[ch]) ?? null;
@@ -60,12 +76,12 @@ function insideTile(x: number, y: number, size: number, rounded: boolean): boole
 }
 
 // RGBA pixels of the icon, size × size. The cells take a whole number of pixels each, so the
-// letters stay sharp at any size; only the rounded corners are smoothed (4 × 4 samples a pixel).
+// pixels stay sharp at any size; only the rounded corners are smoothed (4 × 4 samples a pixel).
 export function renderIcon(size: number, { rounded = true, scale = 1 }: IconOptions = {}) {
   const cell = Math.max(1, Math.floor((size * scale) / SIZE));
   const offset = Math.round((size - cell * SIZE) / 2);
   const data = Buffer.alloc(size * size * 4);
-  const bordo = rgb(BORDO);
+  const tile = rgb(INK);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       let covered = 0;
@@ -77,7 +93,7 @@ export function renderIcon(size: number, { rounded = true, scale = 1 }: IconOpti
       const gx = (px - offset) / cell;
       const gy = (py - offset) / cell;
       const color = gx >= 0 && gy >= 0 ? cellColor(gx, gy) : null;
-      const [r, g, b] = color ? rgb(color) : bordo;
+      const [r, g, b] = color ? rgb(color) : tile;
       data.set([r, g, b, Math.round((covered / 16) * 255)], (py * size + px) * 4);
     }
   }
@@ -102,7 +118,7 @@ export function iconSvg(): string {
   });
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}">` +
-    `<rect width="${SIZE}" height="${SIZE}" rx="${RADIUS}" fill="${BORDO}"/>` +
+    `<rect width="${SIZE}" height="${SIZE}" rx="${RADIUS}" fill="${INK}"/>` +
     `<g shape-rendering="crispEdges">${paths.join('')}</g></svg>\n`
   );
 }

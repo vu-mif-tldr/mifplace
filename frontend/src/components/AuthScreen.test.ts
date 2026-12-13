@@ -55,6 +55,7 @@ describe('AuthScreen', () => {
     const wrapper = mount(AuthScreen);
     expect(wrapper.text()).toContain('VU/place');
     expect(wrapper.text()).toContain(t.about);
+    expect(wrapper.get('.disclaimer').text()).toBe(t.disclaimer);
     expect(wrapper.get('.clerk-sign-in').text()).toBe(t.signIn);
     expect(wrapper.find('.clerk-user-button').exists()).toBe(false);
 
