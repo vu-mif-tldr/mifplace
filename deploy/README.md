@@ -40,9 +40,12 @@ Needs SSH access to the server with `sudo`.
 
 2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
    `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
-   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Paths → Sign-up: on the
-   application domain, `/sign-up` (the invitations then lead to the page in Lithuanian, not to
-   the Account Portal). Take the keys from API keys.
+   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Paths, all on the
+   application domain: Sign-up `/sign-up`, Sign-in `/`, Waitlist `/`, After sign-out of all
+   sessions `/` (`paths` of the instance config: `sign_up`, `sign_in`, `waitlist`,
+   `after_sign_out_all`). Clerk's links (invitations, the waitlist, signing out) then lead to the
+   page in Lithuanian, not to the Account Portal, which stays in English; the user profile and
+   the features that are off still have their pages there. Take the keys from API keys.
    Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook). Put in the email
    templates from [`clerk-emails/`](clerk-emails/README.md).
 
