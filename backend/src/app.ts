@@ -74,6 +74,8 @@ export interface AppConfig {
   // The cooldown between two pixels of a user in milliseconds (PIXEL_COOLDOWN_SECONDS), until
   // an administrator sets another. It needs accounts: without auth there is none. Left out, 0.
   pixelCooldownMs?: number;
+  // The built page (frontend/dist). Left out, ../frontend/dist from the working directory.
+  staticPath?: string;
 }
 
 // User 0 of the database: it has no address and no password (migration 007). The seed
@@ -105,6 +107,7 @@ export function createApp({
   trustProxy = false,
   auth,
   pixelCooldownMs = 0,
+  staticPath,
 }: AppConfig) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -383,11 +386,18 @@ export function createApp({
   // Everything not answered above: the page itself, its files and the 404 page
   app.use(limiter('RATE_LIMIT_OTHER_PER_MINUTE', limits.otherPerMinute));
 
-  const STATIC_PATH = path.join(process.cwd(), '../frontend/dist');
+  const STATIC_PATH = staticPath ?? path.join(process.cwd(), '../frontend/dist');
 
   // Express serves static files (HTML, CSS, JS, etc.) from this directory.
   // It handles file lookup, Content-Type headers, and streaming automatically.
   app.use(express.static(STATIC_PATH));
+
+  // The sign-up page of an invitation is the page itself: Clerk's links of an approval from the
+  // waitlist (Clerk Dashboard → Paths → Sign-up, docs/development.md) lead to
+  // /sign-up?__clerk_ticket=…, where the page shows Clerk's sign-up form (App.vue).
+  app.get(['/sign-up', '/sign-up/'], (_req, res) => {
+    res.sendFile(path.join(STATIC_PATH, 'index.html'));
+  });
 
   // Show our custom 404 page when no static file matches the request.
   app.use((_req, res) => {

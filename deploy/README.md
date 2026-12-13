@@ -40,7 +40,9 @@ Needs SSH access to the server with `sudo`.
 
 2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
    `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
-   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Take the keys from API keys.
+   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Paths → Sign-up: on the
+   application domain, `/sign-up` (the invitations then lead to the page in Lithuanian, not to
+   the Account Portal). Take the keys from API keys.
    Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook). Put in the email
    templates from [`clerk-emails/`](clerk-emails/README.md).
 
@@ -87,7 +89,8 @@ Needs SSH access to the server with `sudo`.
 
 7. **Check.** <https://vu.place> shows the sign-in screen; "Join the waitlist" adds an address to
    the waitlist in the Clerk Dashboard (Waitlist), where it can be approved: Clerk then emails an
-   invitation. An approved person who signs in with a VU address sees the canvas. If the page
+   invitation, whose link opens `https://vu.place/sign-up?__clerk_ticket=…` with the sign-up form
+   in Lithuanian. An approved person who signs in with a VU address sees the canvas. If the page
    does not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued. See
    also the checks in [Cloudflare proxy](#cloudflare-proxy).
 

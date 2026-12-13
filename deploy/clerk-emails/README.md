@@ -46,7 +46,9 @@ and, as `logo.svg`, in Clerk's windows on the site (`frontend/src/clerkAppearanc
 | Waitlist       | Waitlist invitation                     | [`waitlist-invitation.html`](waitlist-invitation.html)                         | `Tavo vieta {{app.name}} drobėje jau laukia`                   |
 
 A person approved from the waitlist gets **Waitlist invitation**; **Invitation** is for an
-invitation sent by hand (Users → Invite). The file names follow Clerk's template slugs (the
+invitation sent by hand (Users → Invite). The link of both (`{{action_url}}`) leads to
+`https://vu.place/sign-up` with the ticket of the invitation (Paths → Sign-up,
+[deploy/README.md](../README.md)). The file names follow Clerk's template slugs (the
 address of the template in the Dashboard ends in `/email/<slug>/edit`, with `_` for `-`).
 
 Templates of features that are off (magic links, organizations, billing, SMS) are not here.
