@@ -1,50 +1,81 @@
 <script setup lang="ts">
-// The logo of the university and the name of the site, set apart by space alone (the logo has
-// a line of its own). White on the bordo page, whatever colour is selected. The logo is large
-// enough to read its words. With name = false only the logo is drawn (the sign-in screen
-// writes the name large under it).
-withDefaults(defineProps<{ size?: number; name?: boolean }>(), { size: 78, name: true });
+// The sign of the site (logo.svg, nine pixels of the palette) and its name, with a pixel after
+// the name that changes colour like the pixels placed on the canvas. Everything is measured in
+// em, so a parent sets the size with font-size on .brand (38px by default); the proportions are
+// those of the link preview (tools/og-image.html). The logo of the university is not here: the
+// sign-in screen has it at the bottom of its card, the canvas page at the end of the ticker.
+// The slash is pink as on the link preview, not in the colour held: a dark one would not show.
 </script>
 
 <template>
-  <span class="brand" :style="{ '--logo': `${size}px` }">
-    <img class="logo" src="/vu-logo.png" alt="Vilniaus universitetas" />
-    <span v-if="name" class="name">VU/place</span>
+  <span class="brand">
+    <img class="logo" src="/logo.svg" alt="" />
+    <span class="name">
+      VU<span class="slash">/</span>place<span class="cursor" aria-hidden="true"></span>
+    </span>
   </span>
 </template>
 
 <style scoped>
 .brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 30px;
+  gap: 0.27em;
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
 }
 
 .logo {
   display: block;
-  width: auto;
-  height: var(--logo);
+  flex: none;
+  width: 0.83em;
+  height: 0.83em;
 }
 
 .name {
-  font-family: var(--font-display);
-  font-size: 38px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
+  white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .brand {
-    gap: 18px;
-  }
+.slash {
+  color: #ff99aa;
+}
 
-  .logo {
-    height: calc(var(--logo) * 0.65);
-  }
+.cursor {
+  display: inline-block;
+  width: 0.26em;
+  height: 0.26em;
+  margin-left: 0.08em;
+  background: #ffc90e;
+  animation: hue 6s steps(1) infinite;
+}
 
-  .name {
-    font-size: 26px;
+@keyframes hue {
+  0% {
+    background: #ffc90e;
+  }
+  17% {
+    background: #00a2e8;
+  }
+  33% {
+    background: #22b14c;
+  }
+  50% {
+    background: #ed1c24;
+  }
+  67% {
+    background: #a349a4;
+  }
+  83% {
+    background: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
   }
 }
 </style>

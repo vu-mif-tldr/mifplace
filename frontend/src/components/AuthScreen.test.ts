@@ -55,7 +55,10 @@ describe('AuthScreen', () => {
     const wrapper = mount(AuthScreen);
     expect(wrapper.text()).toContain('VU/place');
     expect(wrapper.text()).toContain(t.about);
-    expect(wrapper.get('.disclaimer').text()).toBe(t.disclaimer);
+    expect(wrapper.get('h1').text()).toBe('VU/place');
+    // The logo of the university at the bottom of the card, next to the disclaimer
+    expect(wrapper.get('.credit img').attributes('alt')).toBe('Vilniaus universitetas');
+    expect(wrapper.get('.credit .disclaimer').text()).toBe(t.disclaimer);
     expect(wrapper.get('.clerk-sign-in').text()).toBe(t.signIn);
     expect(wrapper.find('.clerk-user-button').exists()).toBe(false);
 

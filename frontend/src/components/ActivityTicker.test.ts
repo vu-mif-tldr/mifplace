@@ -4,7 +4,7 @@ import ActivityTicker from './ActivityTicker.vue';
 import { BELT_SPEED } from '../belt';
 import { MAX_BATCH_FOR_BLOOMS } from '../blooms';
 import { INK } from '../glow';
-import { texts } from '../texts';
+import { authTexts, texts } from '../texts';
 
 // The belt runs on requestAnimationFrame: the test runs the frames itself. happy-dom measures
 // nothing: the strip gets its width from a fake ResizeObserver, every message is WIDTH px wide.
@@ -78,6 +78,13 @@ describe('ActivityTicker', () => {
     expect(quiet(wrapper)).toBe(true);
     expect(wrapper.get('.quiet').text()).toBe(texts.quiet);
     expect(items(wrapper)).toHaveLength(0);
+  });
+
+  it('shows the logo of the university at the right end, saying the project is not its own', () => {
+    const wrapper = ticker();
+    const vu = wrapper.get('.vu');
+    expect(vu.attributes('title')).toBe(authTexts.disclaimer);
+    expect(vu.get('img').attributes('alt')).toBe('Vilniaus universitetas');
   });
 
   it('shows a new pixel as "+1 ●" in its colour with a contrasting outline, without its place', async () => {

@@ -13,18 +13,16 @@ vi.mock('@clerk/vue', () => ({
 }));
 
 describe('BrandMark', () => {
-  it('shows the logo of the university and the name', () => {
-    const wrapper = mount(BrandMark, { props: { size: 40 } });
+  it('shows the sign of the site and the name with its pixel, without the logo of the university', () => {
+    const wrapper = mount(BrandMark);
     expect(wrapper.text()).toBe('VU/place');
     const logo = wrapper.get('img');
-    expect(logo.attributes('alt')).toBe('Vilniaus universitetas');
-    expect(wrapper.get('.brand').attributes('style')).toContain('--logo: 40px');
-  });
-
-  it('draws only the logo when the name is turned off', () => {
-    const wrapper = mount(BrandMark, { props: { name: false } });
-    expect(wrapper.text()).toBe('');
-    expect(wrapper.find('img').exists()).toBe(true);
+    // public/logo.svg, which Vite may inline as a data URL
+    expect(logo.attributes('src')).toMatch(/^\/logo\.svg$|^data:image\/svg\+xml,/);
+    // Decorative: the name next to it says the same
+    expect(logo.attributes('alt')).toBe('');
+    expect(wrapper.find('.cursor').attributes('aria-hidden')).toBe('true');
+    expect(wrapper.find('img[src="/vu-logo.png"]').exists()).toBe(false);
   });
 });
 
