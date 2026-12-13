@@ -14,6 +14,7 @@ coverage:
 # unit tests do not load them, so they would show 0% and pull the totals down.
 ignore:
   - backend/src/server.ts
+  - backend/src/boot.ts
   - db/src/index.ts
   - db/src/setup-db.ts
   - shared/src/index.ts
@@ -21,6 +22,8 @@ ignore:
   - mcp/src/server.ts
   - tools/src/export-palette.ts
   - tools/src/seed-png.ts
+  - tools/src/load/run.ts
+  - tools/src/load/server.ts
 
 flags:
   shared:

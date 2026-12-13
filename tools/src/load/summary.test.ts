@@ -1,0 +1,175 @@
+import { describe, expect, test } from 'vitest';
+import type { Sample } from './probe.js';
+import {
+  endpointsOf,
+  latencyOf,
+  liveOf,
+  renderMarkdown,
+  samplesBetween,
+  serverStats,
+  spikeOf,
+  stressOf,
+  type K6Summary,
+  type Result,
+} from './summary.js';
+
+const trend = (med: number, p95: number, p99: number, max: number) => ({
+  avg: med,
+  min: 0,
+  med,
+  'p(95)': p95,
+  'p(99)': p99,
+  max,
+});
+
+const SUMMARY: K6Summary = {
+  metrics: {
+    'http_reqs{name:POST /api/pixels}': { count: 100, rate: 33 },
+    'http_req_duration{name:POST /api/pixels}': trend(0.71, 1.14, 1.83, 19.7),
+    'http_req_failed{name:POST /api/pixels}': { passes: 1, fails: 99, value: 0.01 },
+    'http_reqs{name:GET /api/canvas}': { count: 0, rate: 0 },
+    'http_reqs{scenario:stress_50}': { count: 1500, rate: 50 },
+    'http_req_duration{scenario:stress_50}': trend(0.5, 1, 2, 3),
+    'http_req_failed{scenario:stress_50}': { passes: 0, fails: 1500, value: 0 },
+    'iterations{scenario:stress_50}': { count: 1500, rate: 50 },
+    'dropped_iterations{scenario:stress_50}': { count: 0, rate: 0 },
+    'iterations{scenario:stress_100}': { count: 2700, rate: 90 },
+    'dropped_iterations{scenario:stress_100}': { count: 300, rate: 10 },
+    ws_opened: { passes: 1998, fails: 2, value: 0.999 },
+    ws_events: { count: 5000, rate: 1 },
+    ws_events_missed: { count: 0, rate: 0 },
+    ws_closed_early: { count: 1, rate: 0 },
+    ws_delivery_ms: trend(26, 46, 53, 61),
+    page_load_ms: trend(730, 760, 763, 763),
+    network_errors: { count: 3, rate: 1 },
+    iterations: { count: 2000, rate: 1 },
+  },
+};
+
+const sample = (t: number, extra: Partial<Sample> = {}): Sample => ({
+  t,
+  lagP50: 0,
+  lagP99: 1,
+  lagMax: 2,
+  cpu: 10,
+  rss: 100,
+  heapUsed: 50,
+  dbBytes: 1000,
+  ...extra,
+});
+
+describe('latencyOf and endpointsOf', () => {
+  test('the requests of one tag, rounded', () => {
+    expect(latencyOf(SUMMARY, 'name:POST /api/pixels')).toEqual({
+      count: 100,
+      p50: 0.7,
+      p95: 1.1,
+      p99: 1.8,
+      max: 19.7,
+      failed: 0.01,
+    });
+  });
+
+  test('only the endpoints that were asked', () => {
+    expect(Object.keys(endpointsOf(SUMMARY))).toEqual(['POST /api/pixels']);
+  });
+});
+
+describe('liveOf and spikeOf', () => {
+  test('the sockets and what they received', () => {
+    expect(liveOf(SUMMARY)).toEqual({
+      opened: 1998,
+      failedToOpen: 2,
+      closedEarly: 1,
+      events: 5000,
+      missed: 0,
+      delivery: { count: 5000, p50: 26, p95: 46, p99: 53, max: 61 },
+    });
+    expect(spikeOf(SUMMARY)).toEqual({
+      pageLoad: { count: 2000, p50: 730, p95: 760, p99: 763, max: 763 },
+      networkErrors: 3,
+    });
+  });
+
+  test('nothing for a scenario without them', () => {
+    expect(liveOf({ metrics: {} })).toBeUndefined();
+    expect(spikeOf({ metrics: {} })).toBeUndefined();
+  });
+});
+
+describe('serverStats', () => {
+  test('the worst second and the average CPU', () => {
+    const stats = serverStats([
+      sample(1, { cpu: 20, lagP99: 5, dbBytes: 1000 }),
+      sample(2, { cpu: 40, lagMax: 30, rss: 300, dbBytes: 2000 }),
+    ]);
+    expect(stats).toEqual({
+      samples: 2,
+      lagP99: 5,
+      lagMax: 30,
+      cpuAvg: 30,
+      cpuMax: 40,
+      rssMax: 300,
+      heapMax: 50,
+      dbFirst: 1000,
+      dbLast: 2000,
+    });
+  });
+
+  test('zeros without samples', () => {
+    expect(serverStats([]).cpuAvg).toBe(0);
+    expect(serverStats([]).dbLast).toBe(0);
+  });
+});
+
+describe('stressOf', () => {
+  test('every step with the samples taken while it ran', () => {
+    const samples = [sample(1000), sample(31_000, { cpu: 50 }), sample(32_000, { cpu: 90 })];
+    expect(samplesBetween(samples, 0, 30_000)).toEqual([samples[0]]);
+    const [first, second] = stressOf(SUMMARY, samples, [50, 100], 30, 0);
+    expect(first).toMatchObject({ rate: 50, achieved: 50, dropped: 0 });
+    expect(first.latency.p95).toBe(1);
+    expect(first.server.cpuAvg).toBe(10);
+    // A step k6 could not keep up with: fewer placed than asked, no requests counted
+    expect(second).toMatchObject({ rate: 100, achieved: 90, dropped: 300 });
+    expect(second.latency.count).toBe(0);
+    expect(second.server.cpuAvg).toBe(70);
+  });
+});
+
+describe('renderMarkdown', () => {
+  test('the tables of every part a run has', () => {
+    const result: Result = {
+      scenario: 'live',
+      date: '2026-12-13 21:00 UTC',
+      settings: { users: 2000, share: 1 },
+      machine: { cpu: 'Test CPU', cores: 1 },
+      startup: { canvasLoadMs: 192.4, lastEventId: 1_000_000 },
+      snapshot: { bytes: 39_000, gzipBytes: 11_500, zstdBytes: 12_000, ms: 2.5 },
+      k6Exit: 99,
+      endpoints: endpointsOf(SUMMARY),
+      spike: spikeOf(SUMMARY),
+      live: liveOf(SUMMARY),
+      stress: stressOf(SUMMARY, [], [50], 30, 0),
+      server: serverStats([sample(1, { rss: 200 * 1024 * 1024 })]),
+    };
+    const markdown = renderMarkdown(result);
+    expect(markdown).toContain('### live, 2026-12-13 21:00 UTC');
+    expect(markdown).toContain('Settings: users 2000, share 1.');
+    expect(markdown).toContain('Thresholds: crossed (k6 exit 99).');
+    expect(markdown).toContain('| POST /api/pixels | 100 | 0.7 | 1.1 | 1.8 | 19.7 | 1 % |');
+    expect(markdown).toContain('| 2000 | 730 | 760 | 763 | 763 | 3 |');
+    expect(markdown).toContain('| 1998 | 2 | 1 | 5000 | 0 | 26 | 46 | 53 | 61 |');
+    expect(markdown).toContain('| 50 | 50 | 0.5 | 1 | 2 | 0 % | 0 |');
+    expect(markdown).toContain('canvas restored at start from 1000000 events in 192 ms');
+    expect(markdown).toContain('snapshot 38.1 KiB (11.2 KiB gzip, 11.7 KiB zstd)');
+    expect(markdown).toContain('memory RSS ≤ 200 MiB');
+  });
+
+  test('thresholds that were met, and a run without k6', () => {
+    const base = { scenario: 'startup', date: 'd', settings: {}, machine: {}, endpoints: {} };
+    const server = serverStats([]);
+    expect(renderMarkdown({ ...base, k6Exit: 0, server })).toContain('Thresholds: all met.');
+    expect(renderMarkdown({ ...base, server })).not.toContain('Thresholds');
+  });
+});

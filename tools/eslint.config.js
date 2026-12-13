@@ -19,6 +19,11 @@ export default tseslint.config(
     rules,
   },
   {
+    // The k6 scripts run in k6, not in Node: its globals, no TypeScript project
+    files: ['load/**/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', console: 'readonly' } },
+  },
+  {
     ignores,
   }
 );

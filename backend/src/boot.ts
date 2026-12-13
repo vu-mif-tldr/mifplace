@@ -1,0 +1,243 @@
+import { MifDb, getDbVersion, openDb, resolveDbPath } from '@mifplace/db';
+import { createHttpServer } from './request-limits.js';
+import { createApp, listen } from './app.js';
+import { pixelCooldownFromEnv } from './cooldown.js';
+import type { CanvasStore } from './canvas-state.js';
+import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
+import type { CanvasSize, PaletteColor } from '@mifplace/shared';
+import {
+  createClerkProvider,
+  resolveSessionUser,
+  type AuthOptions,
+  type ClerkAuthProvider,
+} from './auth/clerk.js';
+import { forgetUsersDeletedInClerk, type ClerkUserDirectory } from './auth/clerk-deleted.js';
+import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
+import { liveOptionsFromEnv } from './live/config.js';
+import { rateLimitsFromEnv } from './rate-limits.js';
+import { startLiveServer } from './live/live-server.js';
+
+// The whole server: settings, database, canvas, HTTP and live updates. server.ts starts it with
+// the real Clerk; the load test (tools/src/load/server.ts, docs/load-test.md) with accounts of
+// its own, so that it measures exactly this wiring. The settings come from process.env: the
+// caller loads .env first if it wants it.
+
+export interface BootOptions {
+  // Who signs in, and which accounts still exist (the check at start). Left out, Clerk with
+  // CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY.
+  clerk?: ClerkAuthProvider & ClerkUserDirectory;
+}
+
+// What the start took, for the log and the load test
+export interface BootResult {
+  // Reading the whole event log into the canvas in memory (loadCanvas)
+  canvasLoadMs: number;
+  // The last event read: where the live stream starts
+  lastEventId: number;
+}
+
+export async function startServer({ clerk: givenClerk }: BootOptions = {}): Promise<BootResult> {
+  const PORT: number = Number(process.env.PORT ?? 3000);
+  if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) {
+    throw new Error(`Invalid PORT: ${process.env.PORT}`);
+  }
+  const hostname: string = process.env.HOST ?? '127.0.0.1';
+
+  // Express "trust proxy" (see .env.example): "true", a number of hops, or addresses/subnets
+  // such as "loopback" or "uniquelocal". Unset: the app is reached directly, no proxy is trusted.
+  function parseTrustProxy(value: string | undefined): boolean | number | string {
+    if (value === undefined || value === '' || value === 'false') return false;
+    if (value === 'true') return true;
+    if (/^\d+$/.test(value)) return Number(value);
+    return value;
+  }
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+
+  // Fail here, before the database is opened, if a WS_* or RATE_LIMIT_* setting is not a
+  // positive integer.
+  const liveOptions = liveOptionsFromEnv();
+  const rateLimits = rateLimitsFromEnv();
+  // The cooldown between two pixels until an administrator sets one; fails here if not valid
+  const pixelCooldownMs = pixelCooldownFromEnv();
+
+  // Allowed email domains (defaults to vu.lt and all *.vu.lt subdomains; set ALLOWED_EMAIL_DOMAINS=* to allow any).
+  const emailDomains = emailDomainsFromEnv();
+  // Who is an administrator; fails here if an entry is not an address
+  const adminEmails = adminEmailsFromEnv();
+
+  // Clerk SDK requires CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in .env / environment.
+  const clerk =
+    givenClerk ??
+    createClerkProvider({
+      publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
+      secretKey: process.env.CLERK_SECRET_KEY,
+    });
+
+  // Fails loudly if DB_PATH is not set or the file does not exist (run db:setup first).
+  const dbPath = resolveDbPath();
+  const db = openDb(dbPath);
+  let mifDb: MifDb;
+  let palette: PaletteColor[];
+  let canvasSize: CanvasSize;
+  let canvas: CanvasStore;
+  let canvasLoadMs: number;
+
+  try {
+    // Version 0 means a file without any applied migration, MifDb cannot work with it.
+    console.log(`Database: ${dbPath}, schema version ${getDbVersion(db)}`);
+    if (getDbVersion(db) === 0) {
+      throw new Error(`Database ${dbPath} has no schema, run "npm run db:setup:dev -w db" first`);
+    }
+    mifDb = new MifDb(db);
+    console.log(`Last event id: ${mifDb.getLastEventId()}`);
+
+    palette = mifDb.getPalette();
+    // The frontend cannot work without colors, so fail at start instead of serving an empty list.
+    if (palette.length === 0) throw new Error('palette table is empty');
+    console.log(`Palette: ${palette.length} colors`);
+
+    canvasSize = mifDb.getCanvasSize();
+    console.log(`Canvas size: ${canvasSize.width}x${canvasSize.height}`);
+
+    // Reads the whole event log once; after that GET /api/canvas is served from memory
+    const loadStart = performance.now();
+    canvas = loadCanvas(mifDb, canvasSize);
+    canvasLoadMs = performance.now() - loadStart;
+
+    const synced = mifDb.syncAdmins(adminEmails);
+    console.log(
+      `Administrators: ${adminEmails.length} in ADMIN_EMAILS, ${synced.promoted} given the role, ${synced.demoted} lost it`
+    );
+    const storedCooldown = mifDb.getPixelCooldownMs();
+    console.log(
+      storedCooldown === null
+        ? `Pixel cooldown: ${pixelCooldownMs / 1000} s (PIXEL_COOLDOWN_SECONDS)`
+        : `Pixel cooldown: ${storedCooldown / 1000} s, set by an administrator (PIXEL_COOLDOWN_SECONDS ${pixelCooldownMs / 1000} s is not used)`
+    );
+    const locks = mifDb.getActiveLocks();
+    console.log(
+      locks.length === 0
+        ? 'Locked areas: none'
+        : `Locked areas: ${locks.length} in force (${locks.map((l) => `${l.id}: (${l.x0}, ${l.y0})-(${l.x1}, ${l.y1})`).join(', ')})`
+    );
+    const { eventId, timestamp } = canvas.snapshot();
+    console.log(
+      `Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()}) in ${Math.round(canvasLoadMs)} ms`
+    );
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+
+  const resolvedAuthOptions: AuthOptions = {
+    store: mifDb,
+    emailDomains,
+    allowedOrigins: liveOptions.allowedOrigins,
+    adminEmails,
+    publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
+    clerk,
+    // An admin block, a session revocation or an account deleted in Clerk closes live WebSocket
+    // connections immediately
+    onSessionsEnded: (ended) => live.endSessions(ended),
+    // Empty counts as unset, like the other settings
+    webhookSigningSecret: process.env.CLERK_WEBHOOK_SIGNING_SECRET || undefined,
+  };
+  console.log(
+    `Accounts: Clerk (${emailDomains.length > 0 ? emailDomains.join(', ') : 'any email domain'})`
+  );
+  console.log(
+    resolvedAuthOptions.webhookSigningSecret
+      ? 'Clerk webhook: POST /api/webhooks/clerk (user.deleted)'
+      : 'Clerk webhook: off, CLERK_WEBHOOK_SIGNING_SECRET is not set; accounts deleted in Clerk are only found at start'
+  );
+
+  const app = createApp({
+    commit: process.env.APP_COMMIT,
+    canvasSize,
+    palette,
+    checkDbHealth: () => mifDb.checkHealth(),
+    getCanvasState: () => canvas.snapshot(),
+    // live is started below; a pixel cannot arrive before the server listens
+    appendEvent: pixelPlacer(mifDb, canvas, (placed) => live.publish(placed)),
+    restoreArea: areaRestorer(mifDb, canvas, (placed) => live.publish(placed)),
+    getLiveStats: () => live.stats(),
+    rateLimits,
+    trustProxy,
+    auth: resolvedAuthOptions,
+    pixelCooldownMs,
+  });
+
+  // The live server is attached before the port opens, so no upgrade request can arrive first.
+  // Everything in the log up to the loaded checkpoint is in the snapshot; later events go out live.
+  const server = createHttpServer(app);
+  const live = startLiveServer(
+    server,
+    {
+      checkpoint: () => canvas.checkpoint,
+      timestampOf: (id) => mifDb.getEventTimestamp(id),
+      eventsBetween: (afterId, toId) =>
+        mifDb
+          .getEventsBetween(afterId, toId)
+          .map((row) => ({ eventId: row.id, pos: row.position, colorId: row.color_id })),
+    },
+    {
+      ...liveOptions,
+      // Only a signed-in Clerk visitor may connect; verified from the upgrade's __session cookie
+      // or Authorization header.
+      async authenticate(_cookieHeader, request) {
+        const identity = await clerk.authenticateUpgrade?.(request);
+        if (!identity) return undefined;
+        const result = await resolveSessionUser(identity, resolvedAuthOptions);
+        if (!result.ok) return undefined;
+        return { userId: result.user.id, session: result.user.sessionId };
+      },
+    }
+  );
+
+  try {
+    await listen(server, PORT, hostname);
+  } catch (error) {
+    // Usually the port is taken by another backend (EADDRINUSE)
+    console.error(`Cannot listen on http://${hostname}:${PORT}/: ${(error as Error).message}`);
+    live.close();
+    db.close();
+    process.exit(1);
+  }
+  console.log(`Server running at http://${hostname}:${PORT}/`);
+  console.log(
+    `Live updates at ws://${hostname}:${PORT}${liveOptions.path}: batches every ${liveOptions.batchMs} ms, up to ${liveOptions.maxConnections} connections`
+  );
+
+  // Accounts deleted in Clerk while no webhook reached us. In the background, after the port is
+  // open: a slow or unreachable Clerk does not hold up the start, and the live connections of an
+  // emptied account can already be closed.
+  void forgetUsersDeletedInClerk({
+    store: mifDb,
+    clerk,
+    onSessionsEnded: resolvedAuthOptions.onSessionsEnded,
+  });
+
+  let shuttingDown = false;
+
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+
+    // Stop the batches, the upgrades and the liveness check, close every client with 1001.
+    // Without this server.close() would wait for the open WebSockets until Docker kills the process.
+    live.close();
+
+    // Stop HTTP server and then close the database.
+    server.close(() => {
+      mifDb.close();
+    });
+
+    // Close idle HTTP keep-alive connections.
+    server.closeIdleConnections();
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  return { canvasLoadMs, lastEventId: canvas.checkpoint.eventId };
+}

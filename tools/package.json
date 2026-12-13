@@ -10,7 +10,9 @@
     "test:coverage": "vitest run --coverage",
     "db:seed:dev": "tsx --conditions=@mifplace/source src/seed-png.ts",
     "db:palette:export": "tsx --conditions=@mifplace/source src/export-palette.ts",
-    "icons": "tsx src/make-app-icons.ts"
+    "icons": "tsx src/make-app-icons.ts",
+    "load": "tsx src/load/run.ts",
+    "load:seed": "tsx src/load/seed-cli.ts"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +24,7 @@
     "@types/node": "^24.0.0",
     "@types/pngjs": "^6.0.5",
     "@vitest/coverage-v8": "^5.0.5",
+    "backend": "*",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.15",
     "vitest": "^5.0.5"

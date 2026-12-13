@@ -3,6 +3,13 @@
   "version": "1.0.0",
   "description": "",
   "main": "server.js",
+  "exports": {
+    "./boot": {
+      "types": "./src/boot.ts",
+      "@mifplace/source": "./src/boot.ts",
+      "default": "./dist/boot.js"
+    }
+  },
   "scripts": {
     "build": "npx tsc -p tsconfig.build.json",
     "typecheck": "npx tsc --noEmit",
