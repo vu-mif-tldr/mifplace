@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { clerkPlugin } from '@clerk/vue';
 import App from './App.vue';
+import { clerkAppearance } from './clerkAppearance';
 import { ltLT } from './clerkLocalization';
 // The fonts of the page, served with the app (only the subsets a page needs are loaded)
 import '@fontsource/inter/400.css';
@@ -27,5 +28,5 @@ async function resolvePublishableKey(): Promise<string> {
 
 const publishableKey = await resolvePublishableKey();
 const app = createApp(App);
-app.use(clerkPlugin, { publishableKey, localization: ltLT });
+app.use(clerkPlugin, { publishableKey, localization: ltLT, appearance: clerkAppearance });
 app.mount('#app');

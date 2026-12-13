@@ -1,0 +1,139 @@
+<!doctype html>
+<!-- The picture of a link to vu.place in chats and social networks (og:image in
+     frontend/index.html), 1200 × 630. Not served: it is drawn into frontend/public/og-image.png
+     by Chrome, see docs/development.md. -->
+<html lang="lt">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../node_modules/@fontsource/inter/500.css" />
+    <link rel="stylesheet" href="../node_modules/@fontsource/space-grotesk/700.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+
+      /* The ground of the sign-in screen: bordo with a faint grid, lit from below */
+      body {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 34px;
+        color: #ffffff;
+        font-family: 'Inter', sans-serif;
+        background:
+          radial-gradient(70% 60% at 50% 100%, rgb(255 153 170 / 30%), transparent),
+          linear-gradient(rgb(255 255 255 / 5%) 1px, transparent 1px) 0 0 / 30px 30px,
+          linear-gradient(90deg, rgb(255 255 255 / 5%) 1px, transparent 1px) 0 0 / 30px 30px,
+          #7a003f;
+      }
+
+      /* Pixels placed here and there on the grid, as behind the sign-in card */
+      .px {
+        position: absolute;
+        width: 30px;
+        height: 30px;
+      }
+
+      .title {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 40px;
+      }
+
+      .title svg {
+        width: 132px;
+        height: 132px;
+        border-radius: 25px;
+        box-shadow: 0 20px 50px -15px rgb(0 0 0 / 60%);
+      }
+
+      h1 {
+        margin: 0;
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 150px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.035em;
+      }
+
+      .slash {
+        color: #ff99aa;
+      }
+
+      .cursor {
+        display: inline-block;
+        width: 0.26em;
+        height: 0.26em;
+        margin-left: 0.08em;
+        background: #ffc90e;
+      }
+
+      p {
+        position: relative;
+        margin: 0;
+        font-size: 36px;
+        font-weight: 500;
+        color: rgb(255 255 255 / 85%);
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="title">
+      <!-- The app icon, as frontend/public/favicon.svg -->
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect width="16" height="16" fill="#2b0016" />
+        <g shape-rendering="crispEdges">
+          <rect x="1" y="1" width="4" height="4" fill="#ed1c24" />
+          <rect x="6" y="1" width="4" height="4" fill="#ff7f27" />
+          <rect x="11" y="1" width="4" height="4" fill="#00a2e8" />
+          <rect x="1" y="6" width="4" height="4" fill="#a349a4" />
+          <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
+          <rect x="11" y="6" width="4" height="4" fill="#22b14c" />
+          <rect x="1" y="11" width="4" height="4" fill="#3f48cc" />
+          <rect x="6" y="11" width="4" height="4" fill="#ffaec9" />
+          <rect x="11" y="11" width="4" height="4" fill="#ffc90e" />
+        </g>
+      </svg>
+      <h1>VU<span class="slash">/</span>place<span class="cursor"></span></h1>
+    </div>
+    <p>Bendra VU bendruomenės drobė, piešiama po vieną pikselį.</p>
+
+    <script>
+      // Small strokes of the palette along the edges, the same every time (a fixed seed), away
+      // from the words in the middle
+      const palette = ['#ed1c24', '#ff7f27', '#fff200', '#ffc90e', '#22b14c', '#00a2e8'];
+      const more = ['#99d9ea', '#3f48cc', '#a349a4', '#ffaec9', '#ffffff', '#b97a57'];
+      const colors = [...palette, ...more];
+      let seed = 7;
+      const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+      const middle = (x, y) => x >= 3 && x <= 36 && y >= 5 && y <= 15;
+      for (let stroke = 0; stroke < 34; stroke++) {
+        let x = Math.floor(random() * 40);
+        let y = Math.floor(random() * 21);
+        const color = colors[Math.floor(random() * colors.length)];
+        const length = 1 + Math.floor(random() * 4);
+        for (let i = 0; i < length; i++) {
+          if (!middle(x, y)) {
+            const px = document.createElement('div');
+            px.className = 'px';
+            px.style.left = `${x * 30}px`;
+            px.style.top = `${y * 30}px`;
+            px.style.background = color;
+            px.style.opacity = String(0.55 + random() * 0.45);
+            document.body.prepend(px);
+          }
+          if (random() < 0.5) x += random() < 0.5 ? -1 : 1;
+          else y += random() < 0.5 ? -1 : 1;
+        }
+      }
+    </script>
+  </body>
+</html>

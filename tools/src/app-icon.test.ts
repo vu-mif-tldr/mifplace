@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRID, ico, iconPng, iconSvg, renderIcon } from './app-icon.js';
+import { CELLS, GRID, ico, iconPng, iconSvg, renderIcon } from './app-icon.js';
 import { decodePng } from './png-canvas.js';
 
 const pixel = (image: { width: number; data: ArrayLike<number> }, x: number, y: number) =>
@@ -7,14 +7,16 @@ const pixel = (image: { width: number; data: ArrayLike<number> }, x: number, y: 
 
 describe('app icon', () => {
   it('has a square grid of known cells', () => {
-    expect(GRID.every((row) => row.length === GRID.length && /^[.XA]+$/.test(row))).toBe(true);
+    const known = new RegExp(`^[.${CELLS}]+$`);
+    expect(GRID.every((row) => row.length === GRID.length && known.test(row))).toBe(true);
   });
 
-  it('draws one screen pixel a cell at 16 px: white letters, yellow tip, bordo tile', () => {
+  it('draws one screen pixel a cell at 16 px: palette pixels on the dark tile', () => {
     const image = renderIcon(16);
-    expect(pixel(image, 1, 2)).toEqual([255, 255, 255, 255]);
-    expect(pixel(image, 3, 12)).toEqual([0xff, 0xd6, 0x35, 255]);
-    expect(pixel(image, 8, 8)).toEqual([0x7a, 0x00, 0x3f, 255]);
+    expect(pixel(image, 1, 1)).toEqual([0xed, 0x1c, 0x24, 255]);
+    expect(pixel(image, 7, 7)).toEqual([255, 255, 255, 255]);
+    expect(pixel(image, 14, 14)).toEqual([0xff, 0xc9, 0x0e, 255]);
+    expect(pixel(image, 5, 7)).toEqual([0x2b, 0x00, 0x16, 255]);
   });
 
   it('rounds the corners of the tile unless asked not to', () => {
@@ -25,8 +27,8 @@ describe('app icon', () => {
   it('keeps cells whole and the grid centred at sizes not divisible by 16', () => {
     // 180 = 11 × 16 + 4: cells of 11 px, 2 px of tile on each side
     const image = renderIcon(180, { rounded: false });
-    expect(pixel(image, 2 + 11, 2 + 2 * 11)).toEqual([255, 255, 255, 255]);
-    expect(pixel(image, 2 + 11 - 1, 2 + 2 * 11)).toEqual([0x7a, 0x00, 0x3f, 255]);
+    expect(pixel(image, 2 + 6 * 11, 2 + 6 * 11)).toEqual([255, 255, 255, 255]);
+    expect(pixel(image, 2 + 6 * 11 - 1, 2 + 6 * 11)).toEqual([0x2b, 0x00, 0x16, 255]);
   });
 
   it('writes a PNG of the asked size', () => {
@@ -34,11 +36,12 @@ describe('app icon', () => {
     expect([image.width, image.height]).toEqual([48, 48]);
   });
 
-  it('writes an SVG with the tile and both colours', () => {
+  it('writes an SVG with the tile and every colour', () => {
     const svg = iconSvg();
     expect(svg).toContain('viewBox="0 0 16 16"');
-    expect(svg).toContain('fill="#ffffff"');
-    expect(svg).toContain('fill="#ffd635" d="M3 12h2v1h-2z');
+    expect(svg).toContain('<rect width="16" height="16" rx="3" fill="#2b0016"/>');
+    expect(svg.match(/<path /g)).toHaveLength(CELLS.length);
+    expect(svg).toContain('fill="#ffc90e" d="M11 11h4v1h-4z');
   });
 
   it('packs PNGs into an .ico with a directory entry for each', () => {

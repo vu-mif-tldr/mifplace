@@ -148,8 +148,12 @@ function resetEmailStep() {
     <PixelField />
     <main class="card" :class="{ busy }">
       <header class="intro">
-        <BrandMark class="mark" :size="64" :name="false" />
-        <h1>VU<span class="slash">/</span>place<span class="cursor" aria-hidden="true"></span></h1>
+        <div class="title">
+          <BrandMark class="mark" :size="52" :name="false" />
+          <h1>
+            VU<span class="slash">/</span>place<span class="cursor" aria-hidden="true"></span>
+          </h1>
+        </div>
         <p class="about">{{ t.about }}</p>
       </header>
 
@@ -236,6 +240,7 @@ function resetEmailStep() {
           <p class="audience">{{ t.audience }}</p>
         </div>
       </Show>
+      <p class="disclaimer">{{ t.disclaimer }}</p>
     </main>
   </div>
 </template>
@@ -309,20 +314,27 @@ function resetEmailStep() {
   }
 }
 
+/* The logo of the university and the name side by side, in the middle of the card; on a very
+   narrow screen the name goes under the logo */
 .intro {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
 }
 
-.mark {
-  margin-bottom: 28px;
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 18px;
 }
 
 h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 52px;
+  font-size: 46px;
   line-height: 1;
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -397,6 +409,15 @@ h2 {
   line-height: 1.45;
   text-align: center;
   color: rgb(255 255 255 / 62%);
+}
+
+/* Under everything else in the card, quieter than the line about who it is for */
+.disclaimer {
+  margin: -14px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+  color: rgb(255 255 255 / 45%);
 }
 
 .field {
@@ -534,8 +555,12 @@ h2 {
     border-radius: 24px;
   }
 
+  .card .mark :deep(.logo) {
+    height: 44px;
+  }
+
   h1 {
-    font-size: 44px;
+    font-size: 40px;
   }
 }
 

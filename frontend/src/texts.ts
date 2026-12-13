@@ -57,7 +57,8 @@ export const texts = {
 
 // The screen a visitor sees instead of the canvas (components/AuthScreen.vue)
 export const authTexts = {
-  about: 'Bendra Vilniaus universiteto drobė, piešiama po vieną pikselį.',
+  about: 'Bendra VU bendruomenės drobė, piešiama po vieną pikselį.',
+  disclaimer: 'Neoficialus MIF studentų projektas',
   email: 'VU el. paštas',
   emailExample: 'vardas.pavarde@mif.stud.vu.lt',
   signIn: 'Prisijungti',

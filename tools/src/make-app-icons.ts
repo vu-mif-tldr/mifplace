@@ -19,7 +19,7 @@ write('apple-touch-icon.png', iconPng(180, { rounded: false }));
 // The app can be installed
 write('icon-192.png', iconPng(192));
 write('icon-512.png', iconPng(512));
-// Android cuts maskable icons to its own shape; the letters stay in the middle 80 % circle
+// Android cuts maskable icons to its own shape; the pixels stay in the middle 80 % circle
 write('icon-maskable-512.png', iconPng(512, { rounded: false, scale: 0.62 }));
 write(
   'manifest.webmanifest',

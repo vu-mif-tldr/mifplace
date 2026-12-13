@@ -88,6 +88,7 @@ component_management:
         - shared/src/auth.ts
         - frontend/src/auth.ts
         - frontend/src/clerkLocalization.ts
+        - frontend/src/clerkAppearance.ts
     - component_id: frontend_canvas
       name: Canvas UI
       paths:
