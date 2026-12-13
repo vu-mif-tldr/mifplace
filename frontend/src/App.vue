@@ -6,10 +6,13 @@ import { getSession, setTokenGetter, type Session } from './auth';
 import CanvasPage from './CanvasPage.vue';
 import AuthScreen from './components/AuthScreen.vue';
 import LoadState from './components/LoadState.vue';
+import SignUpScreen from './components/SignUpScreen.vue';
+import { holdsInvitation, onSignUpPath } from './signUpPage';
 
 // The page: uses Clerk for sign-in state and asks the backend (GET /api/auth/me) to resolve
 // the local account, role, and access policy (including verified @vu.lt / @*.vu.lt email)
-// before showing the canvas.
+// before showing the canvas. At /sign-up with Clerk's ticket of an invitation it shows Clerk's
+// sign-up form instead (signUpPage.ts).
 
 const { isLoaded, isSignedIn, getToken } = useAuth();
 setTokenGetter(() => getToken.value());
@@ -24,6 +27,15 @@ const user = computed<AuthUser | null>(() =>
 const deniedCode = computed<AuthErrorCode | undefined>(() =>
   typeof session.value === 'object' && 'denied' in session.value ? session.value.denied : undefined
 );
+
+// The sign-up page of an invitation. /sign-up without one, or once signed in, becomes / again
+// (without a reload): the address then matches what the page shows.
+const signUp = ref(holdsInvitation(window.location));
+function leaveSignUpPath() {
+  signUp.value = false;
+  if (onSignUpPath(window.location)) window.history.replaceState(window.history.state, '', '/');
+}
+if (!signUp.value) leaveSignUpPath();
 
 let requestSeq = 0;
 
@@ -44,6 +56,7 @@ watch(
   ([loaded, signedIn]) => {
     if (!loaded) return;
     if (signedIn) {
+      leaveSignUpPath();
       void loadSession();
     } else {
       requestSeq++;
@@ -61,6 +74,7 @@ watch(
   >
     <LoadState :failed="session === 'failed'" @retry="loadSession" />
   </div>
+  <SignUpScreen v-else-if="signUp && !isSignedIn" />
   <AuthScreen v-else-if="!isSignedIn || session === 'anonymous'" />
   <AuthScreen v-else-if="deniedCode" :denied-code="deniedCode" @verified="loadSession" />
   <CanvasPage v-else-if="user" :user="user" @signed-out="loadSession" />

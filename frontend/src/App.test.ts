@@ -6,6 +6,7 @@ import CanvasPage from './CanvasPage.vue';
 import { getSession, setTokenGetter } from './auth';
 import AuthScreen from './components/AuthScreen.vue';
 import LoadState from './components/LoadState.vue';
+import SignUpScreen from './components/SignUpScreen.vue';
 
 const isLoaded = ref(true);
 const isSignedIn = ref(false);
@@ -21,6 +22,7 @@ vi.mock('@clerk/vue', () => ({
   },
   SignInButton: { template: '<div class="clerk-sign-in"><slot /></div>' },
   UserButton: { template: '<div class="clerk-user-button" />' },
+  SignUp: { template: '<div class="clerk-sign-up" />' },
 }));
 
 vi.mock('./auth', () => ({
@@ -39,6 +41,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
   mounted?.unmount();
   mounted = undefined;
   vi.clearAllMocks();
@@ -116,5 +119,49 @@ describe('App', () => {
     await flushPromises();
     expect(wrapper.findComponent(CanvasPage).exists()).toBe(false);
     expect(wrapper.getComponent(AuthScreen).props('deniedCode')).toBe('banned');
+  });
+
+  describe('at /sign-up, where an invitation leads', () => {
+    it("shows Clerk's sign-up form with the ticket of an invitation", async () => {
+      window.history.replaceState(null, '', '/sign-up?__clerk_ticket=abc');
+      const wrapper = await page();
+      expect(wrapper.findComponent(SignUpScreen).exists()).toBe(true);
+      expect(wrapper.find('.clerk-sign-up').exists()).toBe(true);
+      expect(wrapper.findComponent(AuthScreen).exists()).toBe(false);
+      expect(window.location.pathname).toBe('/sign-up');
+    });
+
+    it('shows the sign-in screen at / without a ticket', async () => {
+      window.history.replaceState(null, '', '/sign-up');
+      const wrapper = await page();
+      expect(wrapper.findComponent(SignUpScreen).exists()).toBe(false);
+      expect(wrapper.findComponent(AuthScreen).exists()).toBe(true);
+      expect(window.location.pathname).toBe('/');
+    });
+
+    it('goes to the canvas at / once the account is made and signed in', async () => {
+      window.history.replaceState(null, '', '/sign-up?__clerk_ticket=abc');
+      vi.mocked(getSession).mockResolvedValue(user);
+      const wrapper = await page();
+      expect(wrapper.findComponent(SignUpScreen).exists()).toBe(true);
+
+      isSignedIn.value = true;
+      await flushPromises();
+      expect(wrapper.findComponent(SignUpScreen).exists()).toBe(false);
+      expect(wrapper.getComponent(CanvasPage).props('user')).toEqual(user);
+      expect(window.location.pathname + window.location.search).toBe('/');
+
+      // Signing out later shows the sign-in screen, not the form again
+      isSignedIn.value = false;
+      await flushPromises();
+      expect(wrapper.findComponent(AuthScreen).exists()).toBe(true);
+    });
+
+    it('leaves the ticket alone at / (not the sign-up path)', async () => {
+      window.history.replaceState(null, '', '/?__clerk_ticket=abc');
+      const wrapper = await page();
+      expect(wrapper.findComponent(AuthScreen).exists()).toBe(true);
+      expect(window.location.search).toBe('?__clerk_ticket=abc');
+    });
   });
 });
