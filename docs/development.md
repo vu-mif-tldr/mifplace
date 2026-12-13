@@ -13,7 +13,9 @@ npm run setup   # .env from .env.example, creates data/mifplace.db
 npm run dev     # backend on :3000, frontend on :5173
 ```
 
-`npm run setup` is safe to repeat: it keeps an existing `.env` and only applies new migrations. To sign in, put the Clerk keys of the development instance into `.env` before `npm run dev` (see [Accounts](#accounts)).
+`npm run setup` is safe to repeat: it keeps an existing `.env` and only applies new migrations. To sign in, put the Clerk secret key of the development instance into `.env` before `npm run dev` (see [Without access to the Clerk Dashboard](#without-access-to-the-clerk-dashboard)).
+
+After a pull that brings new files in `db/migrations/`, run `npm run setup` (or `npm run db:setup:dev -w db`) again: the backend does not migrate by itself, and with an old database it stops at start with an SQLite error such as `no such column: clerk_user_id`.
 
 **Without a local install:** GitHub → Code → Codespaces → Create codespace on main. The dev container runs `npm ci` and `npm run setup` itself, then `npm run dev` is enough. Codespaces hours are per person, so stop a codespace you do not use.
 
@@ -95,7 +97,7 @@ The WebSocket settings (`WS_BATCH_MS`, `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS`, 
 
 Sign-in is Clerk's: Clerk keeps the accounts, the passwords and email codes, the sessions and the waitlist, and sends every email. The backend keeps one row per person in `users` (migration 007, `clerk_user_id` since 012) for the pixels, the roles and the blocks. The code is in `backend/src/auth/`: `clerk.ts` (Clerk, the local account, `GET /api/auth/me`), `guard.ts` (`requireSession`), `admin.ts`. The `waitlist` (006) and `sessions` (007) tables were dropped in 013 and 014; `email_tokens` and `users.password_hash` are left from the password sign-in, the backend no longer uses them.
 
-- **Keys:** `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in `.env`, from Clerk Dashboard → API keys of the development instance (`pk_test_`/`sk_test_`). Without them nobody can sign in, and the page stops with "Add your Clerk Publishable Key".
+- **Keys:** `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in `.env`, from Clerk Dashboard → API keys of the development instance (`pk_test_`/`sk_test_`). The publishable key is public and already in `.env.example`, so `npm run setup` puts it into `.env`; only the secret key has to be added. Without it the backend answers every request with "Publishable key is missing" or a Clerk error, and nobody can sign in. Never use the production keys (`pk_live_`/`sk_live_`) locally: they work only on `vu.place` and would act on the real accounts.
 - **The page gets the publishable key** from `VITE_CLERK_PUBLISHABLE_KEY` at build time if it is set, otherwise from `GET /api/auth/config` (`frontend/src/main.ts`), so one Docker image works with any Clerk instance. With `npm run dev` Vite forwards `/api` to the backend, so `.env` is enough.
 - **Try it locally:** open `http://127.0.0.1:5173` and sign in through Clerk. The development instance has its own accounts, separate from production. Whether anyone may sign up, or only people approved from the waitlist, is a setting of the instance (Clerk Dashboard → Restrictions), not of the code; an account can also be added under Users.
 - **Who may use the canvas:** a Clerk account with a verified address in `ALLOWED_EMAIL_DOMAINS` (`vu.lt` and its subdomains by default), without a `+` part. On the first request of a new person the backend asks the Clerk Backend API for the verified addresses and creates the local row (`resolveSessionUser` in `clerk.ts`, `upsertClerkUser` in `db/src/db.ts`); a row that already has the address, from the password sign-in, is linked instead. Without a Clerk session the answer is `401 unauthenticated`; a signed-in person who may not use the canvas gets `403` with `email_not_verified`, `email_not_allowed` or `banned`.
@@ -107,6 +109,16 @@ Sign-in is Clerk's: Clerk keeps the accounts, the passwords and email codes, the
 - **Accounts deleted in Clerk** are marked here (`users.deleted_at`, migration 015; nothing in the row is erased, and signing up again with the address clears the mark): by the webhook `POST /api/webhooks/clerk` when `CLERK_WEBHOOK_SIGNING_SECRET` is set, and by a check against Clerk's Backend API at every start (`backend/src/auth/clerk-deleted.ts`). Clerk cannot reach `localhost`, so locally only the check at start runs; the tests sign webhook bodies themselves (`clerk-deleted.test.ts`).
 - **User 0** is a system user for the seed scripts: it has no address and no Clerk account, so nobody can sign in as it.
 - **No addresses in the logs:** the account code logs user ids only.
+
+### Without access to the Clerk Dashboard
+
+Only the owner of the Clerk application "VU Place" sees its keys. A teammate does not need the Dashboard, only the development secret key:
+
+1. Ask the owner for `CLERK_SECRET_KEY` of the **development** instance (`sk_test_…`). It comes in a private message or a password manager, never in git, an issue or a group chat.
+2. Set up as usual (`npm install`, `npm run setup`), then put the key into `.env`: `CLERK_SECRET_KEY=sk_test_…`. `CLERK_PUBLISHABLE_KEY` is already there from `.env.example`.
+3. `npm run dev`, open `http://127.0.0.1:5173` and sign up with your own `@vu.lt` address. The development instance takes anybody (sign-up mode "public", unlike production with its waitlist), the code comes by email. To try the admin routes, put that address into `ADMIN_EMAILS` and restart the backend.
+
+The development key reaches only the development instance: its test accounts, not the people on `vu.place`. Still, it is a full key to that instance, so the owner rolls it (Dashboard → API keys) when someone leaves the team, and everybody updates `.env`. The owner can also add a teammate to the workspace in the Clerk Dashboard, then they copy the keys themselves.
 
 ## Database
 

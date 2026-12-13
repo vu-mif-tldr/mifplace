@@ -23,7 +23,11 @@ async function resolvePublishableKey(): Promise<string> {
     const body = (await response.json()) as { publishableKey?: string };
     if (body.publishableKey) return body.publishableKey;
   }
-  throw new Error('Add your Clerk Publishable Key (VITE_CLERK_PUBLISHABLE_KEY) to .env.local');
+  throw new Error(
+    'No Clerk publishable key: GET /api/auth/config gave none. Set CLERK_PUBLISHABLE_KEY ' +
+      '(and CLERK_SECRET_KEY) in .env at the repository root and restart the backend, ' +
+      'see docs/development.md, Accounts.'
+  );
 }
 
 const publishableKey = await resolvePublishableKey();
