@@ -1,13 +1,29 @@
 <script setup lang="ts">
+import type { CooldownRun } from '../useCooldown';
+
 // The button that places the pixel: a wide white button with the label and an arrow. Dimmed
-// while there is nothing to place or the cooldown runs (then the label counts down).
-defineProps<{ label: string; disabled: boolean }>();
+// while there is nothing to place or the cooldown runs; then the label counts down and the
+// button fills from the left, from where the cooldown is to the end by itself (a CSS
+// animation, restarted with every new run: a new key).
+withDefaults(defineProps<{ label: string; disabled: boolean; progress?: CooldownRun | null }>(), {
+  progress: null,
+});
 defineEmits<{ press: [] }>();
 </script>
 
 <template>
   <button type="button" class="confirm" :disabled="disabled" @click="$emit('press')">
-    {{ label }}
+    <span
+      v-if="progress"
+      :key="progress.id"
+      class="fill"
+      aria-hidden="true"
+      :style="{
+        '--from': `${progress.fromPercent}%`,
+        animationDuration: `${progress.durationMs}ms`,
+      }"
+    ></span>
+    <span class="label">{{ label }}</span>
     <svg
       width="18"
       height="18"
@@ -17,6 +33,7 @@ defineEmits<{ press: [] }>();
       stroke-width="2.4"
       stroke-linecap="round"
       stroke-linejoin="round"
+      class="arrow"
     >
       <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
@@ -25,6 +42,8 @@ defineEmits<{ press: [] }>();
 
 <style scoped>
 .confirm {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -61,6 +80,29 @@ defineEmits<{ press: [] }>();
   background: rgb(255 255 255 / 16%);
   color: rgb(255 255 255 / 75%);
   box-shadow: none;
+}
+
+/* The cooldown filling up behind the label */
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgb(255 255 255 / 16%);
+  animation: refill linear forwards;
+}
+
+@keyframes refill {
+  from {
+    width: var(--from);
+  }
+
+  to {
+    width: 100%;
+  }
+}
+
+.label,
+.arrow {
+  position: relative;
 }
 
 @media (max-width: 720px) {

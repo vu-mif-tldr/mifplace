@@ -12,8 +12,7 @@ describe('colorName', () => {
 });
 
 describe('texts', () => {
-  it('puts the colour and the cell into the hints', () => {
-    expect(texts.confirmHint('Žydra', 4, 7)).toContain('Žydra į (4, 7)');
+  it('puts the cell into the label of the button and the coordinates', () => {
     expect(texts.place(4, 7)).toBe('Dėti pikselį į (4, 7)');
     expect(texts.coordinates(4, 7)).toBe('4, 7');
   });
@@ -31,7 +30,6 @@ describe('texts', () => {
     expect(texts.nextPixelIn(65_000)).toBe('Kitas pikselis po 1:05');
     expect(texts.nextPixelIn(3_600_000)).toBe('Kitas pikselis po 1:00:00');
     expect(texts.nextPixelIn(3_661_000)).toBe('Kitas pikselis po 1:01:01');
-    expect(texts.waitHint('Žydra', 4, 7)).toContain('Žydra į (4, 7)');
   });
 });
 

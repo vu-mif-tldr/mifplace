@@ -5,25 +5,18 @@ import { colorName } from '../texts';
 import type { CooldownRun } from '../useCooldown';
 import ConfirmButton from './ConfirmButton.vue';
 
-// The bar under the canvas, kept small so the canvas is the main thing on the page: a hint (or
-// the error of the last pixel), the progress bar of the cooldown, then the palette in one row
-// with the button that places the pixel. While the cooldown runs, the bar fills up and the
-// button counts down (the page gives its label); screen readers hear only its start and end. On a narrow screen the palette wraps into two rows and
-// the button goes under it.
-//
-// The hint keeps one height: under it, hidden, lie the longest hints the page may show, so the
-// bar does not grow or shrink when the hint changes. Otherwise the canvas above would move with
-// it, and on a phone the cell just picked would slide from under the finger.
+// The bar under the canvas, kept small so the canvas is the main thing on the page: the
+// palette in one row with the button that places the pixel. The button says what to do (pick a
+// cell first, place it at x, y, or how long until the next pixel) and fills up while the
+// cooldown runs; screen readers hear only its start and end. A refusal of the last pixel is
+// said over the canvas (CanvasNotice), not here. On a narrow screen the palette wraps into two
+// rows and the button goes under it.
 defineProps<{
   palette: PaletteColor[];
   selectedId: number | undefined;
-  hint: string;
-  // The longest hints the page may show, for the height of the hint
-  hintsToFit: string[];
-  error: string;
   placeLabel: string;
   canPlace: boolean;
-  // The cooldown running now, or null: the bar is full
+  // The cooldown running now, or null
   cooldown: CooldownRun | null;
   // Said to screen readers: the cooldown started or ended
   announcement: string;
@@ -35,28 +28,6 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
 <template>
   <footer class="dock">
     <section class="card">
-      <div class="status">
-        <span class="dot" :class="{ ready: canPlace }"></span>
-        <div class="messages">
-          <p v-for="(reserve, i) in hintsToFit" :key="i" class="message reserve" aria-hidden="true">
-            {{ reserve }}
-          </p>
-          <p v-if="error" :key="error" class="message error" role="alert">{{ error }}</p>
-          <p v-else class="message">{{ hint }}</p>
-        </div>
-      </div>
-      <div class="progress">
-        <span
-          v-if="cooldown"
-          :key="cooldown.id"
-          class="fill running"
-          :style="{
-            '--from': `${cooldown.fromPercent}%`,
-            animationDuration: `${cooldown.durationMs}ms`,
-          }"
-        ></span>
-        <span v-else class="fill"></span>
-      </div>
       <p class="announcement" aria-live="polite">{{ announcement }}</p>
       <div class="controls">
         <div class="palette">
@@ -89,6 +60,7 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
           class="place"
           :label="placeLabel"
           :disabled="!canPlace"
+          :progress="cooldown"
           @press="$emit('place')"
         />
       </div>
@@ -110,116 +82,9 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   width: 100%;
   max-width: 960px;
   box-sizing: border-box;
-  padding: 12px 14px 14px;
+  padding: 14px;
   border-radius: 20px;
   background: rgb(255 255 255 / 10%);
-}
-
-.status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 20px;
-}
-
-.dot {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: #ffffff;
-  transition: background-color 0.3s ease;
-}
-
-.dot.ready {
-  background: var(--ok);
-}
-
-/* The hint over the hidden longest ones, in one cell: as high as the highest of them */
-.messages {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-
-.messages > * {
-  grid-area: 1 / 1;
-  align-self: center;
-}
-
-.message {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-/* As high as an error, which has a frame around it */
-.reserve {
-  visibility: hidden;
-  padding: 4px 0;
-}
-
-.error {
-  justify-self: start;
-  animation: error-in 240ms ease-out;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgb(255 179 192 / 16%);
-  box-shadow: inset 0 0 0 1px rgb(255 179 192 / 45%);
-}
-
-/* A refusal arrives with a short nudge, so it is seen where the hint was */
-@keyframes error-in {
-  0% {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  60% {
-    transform: translateX(3px);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .error {
-    animation: none;
-  }
-}
-
-/* The cooldown: full while a pixel may be placed. While it runs the bar fills from where the
-   cooldown is to the end by itself (a CSS animation, restarted with every new state). */
-.progress {
-  height: 3px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 18%);
-}
-
-.fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--ok);
-}
-
-.fill.running {
-  background: rgb(255 255 255 / 70%);
-  animation: refill linear forwards;
-}
-
-@keyframes refill {
-  from {
-    width: var(--from);
-  }
-
-  to {
-    width: 100%;
-  }
 }
 
 /* For screen readers only */
@@ -331,8 +196,7 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
    counts. Auto margins, not justify-content: center, so a column too short for the card starts
    at the card's top and scrolls down to its button. */
 @media (orientation: landscape) and (max-height: 500px) {
-  /* 8 px under the card, not 12: at 480x320 a two-line hint then still fits the column, and
-     it does not scroll by a couple of pixels under the thumb */
+  /* 8 px under the card, not 12, over the ticker at the bottom of the column */
   .dock {
     flex-direction: column;
     /* Not the centre of the stacked bar: in a column it would centre the card and push its

@@ -1,75 +1,59 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { SIDE_LAYOUT_QUERY, STRIP_SIDE_MAX_COLUMNS, sideLayout, stripColumns } from '../layout';
+import { SIDE_LAYOUT_QUERY, sideLayout, stripColumns, stripRows } from '../layout';
+import { stripPixels, type Hole } from '../strip';
 
-// The strip of coloured pixels along the top of the page: decoration only. The pixels thin out
-// downwards and pop in one after another when the page opens. Always the same pattern (a fixed
-// seed). As many columns as fit at about one cell each (stripCell in layout.ts), so the strip runs from edge to edge in
-// whole pixels. Drawn as one SVG with crisp edges: neighbours share an edge exactly, with no
-// hairline gaps or overlaps between them.
-const ROWS = 3;
-const COLORS = [
-  '#FFD635',
-  '#2F7FE0',
-  '#E4002B',
-  '#FFFFFF',
-  '#51E9F4',
-  '#FF99AA',
-  '#7EED56',
-  '#FF6A13',
-  '#811E9F',
-  '#00A368',
-];
-
-let seed = 11;
-function random() {
-  seed = (seed * 16807) % 2147483647;
-  return seed / 2147483647;
-}
-
-// Column by column, so a wider screen adds columns at the end and keeps the ones before
-// As many columns as the widest strip needs; a strip of fewer columns takes the first ones
-const PATTERN = Array.from({ length: STRIP_SIDE_MAX_COLUMNS }, (_, x) =>
-  Array.from({ length: ROWS }, (_, y) => {
-    const shown = random() < 0.85 - y * (0.75 / ROWS);
-    const color = shown ? COLORS[Math.floor(random() * COLORS.length)] : null;
-    const delay = `${(y * 0.06 + (x % 50) * 0.012 + random() * 0.08).toFixed(2)}s`;
-    return color ? { x, y, color, delay } : null;
-  })
-);
+// The strip of coloured pixels along the top of the page, the ground of the top bar:
+// decoration only. Which pixels show is strip.ts: they keep out of the way of the holes (the
+// places of the things in the bar, px from the strip's top left corner) and thin out
+// downwards, hanging from the top edge. They pop in one after another when the page opens. As many columns as fit at
+// about one cell each (stripCell in layout.ts) and stripRows high, so the strip runs from edge
+// to edge in whole, square pixels and sets the height of the bar. Drawn as one SVG with crisp
+// edges: neighbours share an edge exactly, with no hairline gaps or overlaps between them.
+const props = withDefaults(defineProps<{ holes?: readonly Hole[] }>(), { holes: () => [] });
 
 const stripEl = ref<InstanceType<typeof window.SVGSVGElement> | null>(null);
 const columns = ref(48);
+const rows = ref(3);
+const width = ref(0);
 
-const pixels = computed(() =>
-  PATTERN.slice(0, columns.value)
-    .flat()
-    .filter((pixel) => pixel !== null)
-);
+const pixels = computed(() => {
+  // The holes come in px; a cell is as high as it is wide
+  const cell = width.value > 0 ? width.value / columns.value : 0;
+  const holes = cell
+    ? props.holes.map(({ left, top, right, bottom }) => ({
+        left: left / cell,
+        top: top / cell,
+        right: right / cell,
+        bottom: bottom / cell,
+      }))
+    : [];
+  return stripPixels(columns.value, rows.value, holes);
+});
 
-function fit(width: number) {
-  if (width <= 0) return;
+function fit() {
+  if (width.value <= 0) return;
   // A narrow or a short window gets smaller pixels, so the canvas keeps its room (layout.ts)
-  columns.value = stripColumns(width, window.innerHeight, sideLayout());
+  const side = sideLayout();
+  columns.value = stripColumns(width.value, window.innerHeight, side);
+  rows.value = stripRows(width.value, window.innerHeight, side);
 }
 
 let observer: InstanceType<typeof window.ResizeObserver> | null = null;
-let stripWidth = 0;
 // The side layout can turn on or off while the width stays (a window made lower): fit again
 const side = typeof window.matchMedia === 'function' ? window.matchMedia(SIDE_LAYOUT_QUERY) : null;
-const refit = () => fit(stripWidth);
 onMounted(() => {
   if (!stripEl.value || typeof window.ResizeObserver === 'undefined') return;
   observer = new window.ResizeObserver(([entry]) => {
-    stripWidth = entry.contentRect.width;
-    fit(stripWidth);
+    width.value = entry.contentRect.width;
+    fit();
   });
   observer.observe(stripEl.value);
-  side?.addEventListener('change', refit);
+  side?.addEventListener('change', fit);
 });
 onUnmounted(() => {
   observer?.disconnect();
-  side?.removeEventListener('change', refit);
+  side?.removeEventListener('change', fit);
 });
 </script>
 
@@ -77,10 +61,11 @@ onUnmounted(() => {
   <svg
     ref="stripEl"
     class="pixel-strip"
-    :viewBox="`0 0 ${columns} ${ROWS}`"
+    :viewBox="`0 0 ${columns} ${rows}`"
     preserveAspectRatio="none"
     shape-rendering="crispEdges"
-    :style="{ aspectRatio: `${columns} / ${ROWS}` }"
+    aria-hidden="true"
+    :style="{ aspectRatio: `${columns} / ${rows}` }"
   >
     <rect
       v-for="pixel in pixels"
@@ -118,6 +103,12 @@ rect {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  rect {
+    animation: none;
   }
 }
 </style>

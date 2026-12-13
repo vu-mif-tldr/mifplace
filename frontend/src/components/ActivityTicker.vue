@@ -3,16 +3,14 @@ import { onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { addItem, emptyBelt, screenX, step, type Belt } from '../belt';
 import { MAX_BATCH_FOR_BLOOMS, type NewBloom } from '../blooms';
 import { outlineFor } from '../glow';
-import { authTexts, texts } from '../texts';
+import { texts } from '../texts';
 
 // The strip at the bottom: a belt of new pixels running from right to left (belt.ts), each
 // "+1 ●" in its colour, shown at once and pushing the belt if there is no room. Another pixel of
 // the same colour makes it "+2", and so on, while the message is fully in view; once it has begun
 // to leave on the left, a new message comes instead. "Dabar ramu..." is not on the belt: it comes
 // out from the left edge once the canvas has been quiet for a while and stays there until the
-// next new pixel sends it away. Places only, never people (NFR-11). At the right end, out of the
-// belt's way, the logo of the university, whose community the canvas is for; its title says the
-// project is not the university's own. New messages come out from behind it.
+// next new pixel sends it away. Places only, never people (NFR-11).
 type Message = {
   id: number;
   color: string;
@@ -145,9 +143,6 @@ onUnmounted(() => {
     <Transition name="quiet">
       <p v-if="quiet" class="quiet">{{ texts.quiet }}</p>
     </Transition>
-    <span class="vu" :title="authTexts.disclaimer">
-      <img src="/vu-logo.png" alt="Vilniaus universitetas" />
-    </span>
   </section>
 </template>
 
@@ -155,15 +150,9 @@ onUnmounted(() => {
 .ticker {
   /* Space between a count and its colour dot */
   --count-gap: 4px;
-  /* Height of the logo of the university at the right end */
-  --vu-logo: 26px;
-  /* The logo, the soft edge left of it and a margin right of it */
-  --vu-width: calc(var(--vu-logo) * 771 / 401 + 32px);
 
   position: relative;
   height: 36px;
-  /* The belt ends left of the logo: its width (the content box) is measured without this */
-  padding-right: var(--vu-width);
   overflow: hidden;
   border-top: 1px solid rgb(255 255 255 / 8%);
   background: var(--stage-deep);
@@ -207,28 +196,6 @@ li {
   padding: 0 48px 0 16px;
   white-space: nowrap;
   background: linear-gradient(to right, var(--stage-deep) calc(100% - 32px), transparent);
-}
-
-/* Over the belt, at the right edge: a message coming in fades in from behind its soft edge, and
-   one resting at the end of the belt is clear of it */
-.vu {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: var(--vu-width);
-  height: 100%;
-  padding: 0 12px 0 20px;
-  background: linear-gradient(to right, transparent, var(--stage-deep) 20px);
-}
-
-.vu img {
-  display: block;
-  width: calc(var(--vu-logo) * 771 / 401);
-  height: var(--vu-logo);
 }
 
 /* Out from the left edge at an easy pace; away quickly when a new pixel comes */
@@ -277,8 +244,6 @@ li {
 
 @media (max-width: 720px) {
   .ticker {
-    --vu-logo: 24px;
-
     height: 32px;
     font-size: 12px;
   }

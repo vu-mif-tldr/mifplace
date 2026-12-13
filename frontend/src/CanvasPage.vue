@@ -23,17 +23,17 @@ import { getSession } from './auth';
 import type { NewBloom } from './blooms';
 import { glowColor } from './glow';
 import { connectLive, type LiveConnection, type LivePixel, type LiveState } from './live';
-import { colorName, texts } from './texts';
+import { texts } from './texts';
 import { useActivity } from './useActivity';
 import { useBlooms } from './useBlooms';
 import { useCooldown } from './useCooldown';
 import { useTopLights } from './useTopLights';
 import { clickAction, type Cell } from './view';
 import ActivityTicker from './components/ActivityTicker.vue';
+import CanvasNotice from './components/CanvasNotice.vue';
 import CanvasView from './components/CanvasView.vue';
 import LoadState from './components/LoadState.vue';
 import PaletteDock from './components/PaletteDock.vue';
-import PixelStrip from './components/PixelStrip.vue';
 import TopBar from './components/TopBar.vue';
 import TopLights from './components/TopLights.vue';
 
@@ -251,6 +251,8 @@ async function place() {
   if (!size || !cell || !color || placing.value || cooldown.waiting.value) return;
 
   placing.value = true;
+  // A new try: the last refusal goes, so the same one is said again if it comes back
+  pixelError.value = '';
   try {
     // The server checks the position again, it does not trust the client
     const placed = await placePixel(toPosition(size, cell.x, cell.y), color.id);
@@ -313,36 +315,17 @@ onUnmounted(() => {
   live?.close();
 });
 
-const hint = computed(() => {
+// Said over the canvas (CanvasNotice): why the last pixel was not placed, else that the picked
+// cell is in an area this page was refused in. That one is a note, not a refusal: the lock may
+// have been lifted since, and the server decides. The button says everything else.
+const notice = computed(() => {
+  if (pixelError.value) return { message: pixelError.value, alert: true, stamp: '' };
   const cell = selectedCell.value;
-  if (!cell || !selectedColor.value) return texts.pickCell;
-  // A cell in an area this page was refused in says so at once, also during the cooldown, as
-  // a hint: the lock may have been lifted since, and the server decides
-  const lock = lockedAreas.value.find((area) => inArea(area, cell));
-  if (lock) return texts.lockedBefore(lock.x0, lock.y0, lock.x1, lock.y1);
-  const name = colorName(selectedColor.value.color);
-  if (cooldown.waiting.value) return texts.waitHint(name, cell.x, cell.y);
-  return texts.confirmHint(name, cell.x, cell.y);
-});
-// The hints the bar under the canvas must fit, so it keeps its height (PaletteDock): each one
-// the page may show, with the longest colour name and the widest coordinates, 8 in every digit.
-// The dock lays them over each other, so the highest of them counts, not the one with the most
-// characters: a character count is not a width.
-const hintsToFit = computed(() => {
-  const names = palette.value.map((c) => colorName(c.color));
-  const name = names.reduce((a, b) => (b.length > a.length ? b : a), '');
-  const widest = (n: number) => Number(String(Math.max(0, n - 1)).replace(/\d/g, '8'));
-  const size = canvasSize.value ?? { width: 0, height: 0 };
-  const [x, y] = [widest(size.width), widest(size.height)];
-  return [
-    texts.pickCell,
-    texts.confirmHint(name, x, y),
-    texts.waitHint(name, x, y),
-    // The refusals take the hint's place, so they count too
-    texts.placeFailed,
-    texts.locked(x, y, x, y),
-    texts.lockedBefore(x, y, x, y),
-  ];
+  const lock = cell && lockedAreas.value.find((area) => inArea(area, cell));
+  if (!lock) return { message: '', alert: false, stamp: '' };
+  const message = texts.lockedBefore(lock.x0, lock.y0, lock.x1, lock.y1);
+  // Each cell picked in the area says it again
+  return { message, alert: false, stamp: `${cell.x},${cell.y}` };
 });
 // While the cooldown runs the button counts down; else it says where the pixel goes
 const placeLabel = computed(() => {
@@ -362,7 +345,6 @@ const placeLabel = computed(() => {
     }"
   >
     <TopLights :lights="topLights" />
-    <PixelStrip />
     <TopBar
       :live-state="ready ? liveState : null"
       :online="liveState === 'connected' ? online : null"
@@ -381,15 +363,18 @@ const placeLabel = computed(() => {
         @pick="onPick"
         @release="letGo"
       />
+      <CanvasNotice
+        v-if="ready"
+        :message="notice.message"
+        :alert="notice.alert"
+        :stamp="notice.stamp"
+      />
     </main>
 
     <PaletteDock
       v-show="ready"
       :palette="palette"
       :selected-id="selectedColor?.id"
-      :hint="hint"
-      :hints-to-fit="hintsToFit"
-      :error="pixelError"
       :place-label="placeLabel"
       :can-place="selectedCell !== null && !placing && !cooldown.waiting.value"
       :cooldown="cooldown.run.value"
@@ -411,7 +396,7 @@ const placeLabel = computed(() => {
   isolation: isolate;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   overflow: hidden;
   background:
     radial-gradient(
@@ -430,35 +415,31 @@ const placeLabel = computed(() => {
     --energy 2s ease;
 }
 
+/* A little room under the strip, so its lowest pixels do not touch the canvas */
 .stage {
   position: relative;
-  margin: 0 16px;
+  margin: 6px 16px 0;
 }
 
 @media (max-width: 720px) {
   .stage {
-    margin: 0 4px;
+    margin: 6px 4px 0;
   }
 }
 
 /* The side layout (layout.ts, SIDE_LAYOUT_QUERY): on a phone held sideways the bar with the
-   palette stands right of the canvas and runs down to the bottom, and the ticker sits under
-   the canvas. Stacked, the bar and the top bar took all the height and the canvas got 0 px
+   palette stands right of the canvas, the ticker under it at the bottom of the same column, and
+   the canvas has its column to the bottom of the screen. Stacked, the bar and the top bar took all the height and the canvas got 0 px
    (MP-155). The side column is wide enough for swatches about as wide as on an upright phone,
    and scrolls should the bar not fit, so the button is never cut off. */
 @media (orientation: landscape) and (max-height: 500px) {
   .page {
     grid-template-columns: minmax(0, 1fr) clamp(280px, 60vw, 400px);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'strip strip'
       'top top'
       'stage dock'
-      'ticker dock';
-  }
-
-  .pixel-strip {
-    grid-area: strip;
+      'stage ticker';
   }
 
   .top-bar {
@@ -467,14 +448,14 @@ const placeLabel = computed(() => {
 
   .stage {
     grid-area: stage;
-    margin: 0 0 4px 16px;
+    margin: 4px 0 8px 16px;
   }
 
   /* While the canvas loads or failed to load, the bar and the ticker are hidden: the message
      takes the whole width, not the canvas column beside an empty one */
   .page:not(.loaded) .stage {
     grid-column: 1 / -1;
-    grid-row: 3 / 5;
+    grid-row: 2 / 4;
     margin-right: 16px;
   }
 
@@ -484,15 +465,12 @@ const placeLabel = computed(() => {
     overflow-y: auto;
   }
 
-  /* It ends at the canvas column: a rounded corner there, so it reads as the canvas's tray and
-     not as a strip cut short. As low as on an upright phone (ActivityTicker.vue), so the
-     canvas keeps 200 px on a 360 px phone held sideways with the browser bar showing */
+  /* It starts at the canvas column: a rounded corner there, so it reads as the bar's tray and
+     not as a strip cut short. As low as on an upright phone (ActivityTicker.vue) */
   .page .ticker {
-    --vu-logo: 24px;
-
     grid-area: ticker;
     height: 32px;
-    border-top-right-radius: 14px;
+    border-top-left-radius: 14px;
     font-size: 12px;
   }
 }

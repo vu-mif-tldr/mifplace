@@ -16,6 +16,7 @@ import { connectLive, type LiveHandlers } from './live';
 import { NEUTRAL_GLOW } from './glow';
 import { texts } from './texts';
 import ActivityTicker from './components/ActivityTicker.vue';
+import CanvasNotice from './components/CanvasNotice.vue';
 import CanvasView from './components/CanvasView.vue';
 import LoadState from './components/LoadState.vue';
 import PaletteDock from './components/PaletteDock.vue';
@@ -98,6 +99,10 @@ async function page() {
 const pick = (wrapper: Awaited<ReturnType<typeof page>>, x: number, y: number) =>
   wrapper.getComponent(CanvasView).vm.$emit('pick', { x, y });
 
+// What is said over the canvas: a refusal of the last pixel (alert) or a note, '' for none
+const noticeOf = (wrapper: Awaited<ReturnType<typeof page>>) =>
+  wrapper.getComponent(CanvasNotice).props() as { message: string; alert: boolean };
+
 describe('CanvasPage', () => {
   it('loads the canvas and follows it from the snapshot checkpoint', async () => {
     const wrapper = await page();
@@ -130,7 +135,7 @@ describe('CanvasPage', () => {
     await pick(wrapper, 1, 1);
     await flushPromises();
     expect(wrapper.emitted('signedOut')).toHaveLength(1);
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    expect(noticeOf(wrapper).message).toBe('');
     wrapper.unmount();
   });
 
@@ -184,23 +189,6 @@ describe('CanvasPage', () => {
     wrapper.unmount();
   });
 
-  it('gives the dock the longest hints, so the bar under the canvas keeps its height', async () => {
-    const wrapper = await page();
-    const dock = wrapper.getComponent(PaletteDock);
-    // Juoda and Žydra are as long, the first is kept; on a 2x2 canvas the widest coordinate is 8
-    expect(dock.props('hintsToFit')).toEqual([
-      texts.pickCell,
-      texts.confirmHint('Juoda', 8, 8),
-      texts.waitHint('Juoda', 8, 8),
-      texts.placeFailed,
-      texts.locked(8, 8, 8, 8),
-      texts.lockedBefore(8, 8, 8, 8),
-    ]);
-    await pick(wrapper, 1, 1);
-    expect(dock.props('hint').length).toBe(dock.props('hintsToFit')[1].length);
-    wrapper.unmount();
-  });
-
   it('places with Enter and lets go of the cell with Escape', async () => {
     const wrapper = await page();
     await pick(wrapper, 0, 1);
@@ -250,7 +238,7 @@ describe('CanvasPage', () => {
     await pick(wrapper, 0, 0);
     await pick(wrapper, 0, 0);
     await flushPromises();
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(texts.placeFailed);
+    expect(noticeOf(wrapper)).toMatchObject({ message: texts.placeFailed, alert: true });
     // Not placed: the cell stays picked, to try again
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
     wrapper.unmount();
@@ -265,7 +253,7 @@ describe('CanvasPage', () => {
     await flushPromises();
     const message = 'Sritis (0, 0)–(1, 1) užrakinta. Pasirink kitą langelį.';
     expect(texts.locked(0, 0, 1, 1)).toBe(message);
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe(message);
+    expect(noticeOf(wrapper).message).toBe(message);
     expect(wrapper.text()).toContain(message);
     expect(logged).not.toHaveBeenCalled();
     // The cell is let go: no pixel can go there, so the button does not offer one
@@ -273,14 +261,16 @@ describe('CanvasPage', () => {
     // Another cell of the same area says so at once, before any wait, as a hint, not a
     // refusal: the lock may have been lifted since, the server decides. It stays picked.
     await pick(wrapper, 1, 1);
-    const dock = wrapper.getComponent(PaletteDock);
-    expect(dock.props('error')).toBe('');
-    expect(dock.props('hint')).toBe('Sritis (0, 0)–(1, 1) buvo užrakinta. Gali bandyti dar kartą.');
+    expect(noticeOf(wrapper)).toMatchObject({
+      message: 'Sritis (0, 0)–(1, 1) buvo užrakinta. Gali bandyti dar kartą.',
+      alert: false,
+    });
     expect(wrapper.findComponent(SelectionRing).exists()).toBe(true);
-    // A cell outside it has the usual hint
+    // Another cell of it says so again; a cell outside it says nothing
+    await pick(wrapper, 0, 1);
+    expect(wrapper.getComponent(CanvasNotice).props('stamp')).toBe('0,1');
     await pick(wrapper, 2, 2);
-    expect(dock.props('error')).toBe('');
-    expect(dock.props('hint')).not.toContain('užrakinta');
+    expect(noticeOf(wrapper).message).toBe('');
     wrapper.unmount();
   });
 
@@ -294,19 +284,9 @@ describe('CanvasPage', () => {
     await pick(wrapper, 1, 1);
     await pick(wrapper, 1, 1);
     await flushPromises();
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
+    expect(noticeOf(wrapper).message).toBe('');
     await pick(wrapper, 0, 0);
-    expect(wrapper.getComponent(PaletteDock).props('error')).toBe('');
-    expect(wrapper.getComponent(PaletteDock).props('hint')).not.toContain('užrakinta');
-    wrapper.unmount();
-  });
-
-  it('keeps room in the bar for the locked messages with the widest corners', async () => {
-    const wrapper = await page();
-    const reserves = wrapper.getComponent(PaletteDock).props('hintsToFit') as string[];
-    // The canvas of these tests is small: its widest coordinate is 8
-    expect(reserves).toContain(texts.locked(8, 8, 8, 8));
-    expect(reserves).toContain(texts.lockedBefore(8, 8, 8, 8));
+    expect(noticeOf(wrapper).message).toBe('');
     wrapper.unmount();
   });
 
@@ -336,7 +316,6 @@ describe('CanvasPage', () => {
       await pick(wrapper, 1, 1);
       expect(wrapper.getComponent(SelectionRing).props('label')).toBe('1, 1');
       expect(dock.props('canPlace')).toBe(false);
-      expect(dock.props('hint')).toBe(texts.waitHint('Juoda', 1, 1));
       await pick(wrapper, 1, 1);
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       dock.vm.$emit('place');
@@ -353,7 +332,6 @@ describe('CanvasPage', () => {
       await flushPromises();
       expect(dock.props('canPlace')).toBe(true);
       expect(dock.props('placeLabel')).toBe(texts.place(1, 1));
-      expect(dock.props('hint')).toBe(texts.confirmHint('Juoda', 1, 1));
       expect(dock.props('cooldown')).toBeNull();
       expect(dock.props('announcement')).toBe(texts.cooldownOver);
       await pick(wrapper, 1, 1);
@@ -403,7 +381,7 @@ describe('CanvasPage', () => {
       await pick(wrapper, 0, 0);
       await flushPromises();
       const dock = dockOf(wrapper);
-      expect(dock.props('error')).toBe('');
+      expect(noticeOf(wrapper).message).toBe('');
       expect(dock.props('placeLabel')).toBe(texts.nextPixelIn(29_500));
       // The bar starts where the whole cooldown of 60 s has got to
       expect(dock.props('cooldown')?.fromPercent).toBeCloseTo(50.83);
