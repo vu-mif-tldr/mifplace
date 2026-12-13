@@ -165,8 +165,13 @@ browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host �
   browsers to keep files for 4 hours whatever the app says.
 - **WebSocket.** Cloudflare closes a WebSocket after 100 seconds without traffic; the app pings
   an idle connection after 15 seconds, so `/api/ws` is not affected.
-- **Clerk.** The `clerk`, `accounts`, `clkmail`, `clk._domainkey` and `clk2._domainkey` records
-  stay **DNS only**, as Clerk requires.
+- **Clerk.** The `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,
+  `clk2._domainkey`, `pdk1._domainkey.clkmail2` and `pdk2._domainkey.clkmail2` records stay
+  **DNS only**, as Clerk requires.
+- **Mail.** Only Clerk sends mail for the domain, from the `clkmail*` subdomains with its own
+  DKIM keys. So `vu.place` itself has the SPF record `v=spf1 -all` (nothing sends from it) and
+  `_dmarc` has `v=DMARC1; p=none;`; there are no MX records. A new mail sender for `vu.place` needs
+  its SPF include in place of `-all`.
 
 **Checks.** `curl -sI https://vu.place | grep -iE '^(server|cf-ray)'` shows `server: cloudflare`
 and a `cf-ray`. The app logs refused requests (rate limits, bodies above the limit) with the
