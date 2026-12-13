@@ -195,6 +195,8 @@ sudo mkdir -p backups && sudo docker compose cp app:/data/pre-update-$TS.db back
 
 sudo docker compose pull
 sudo docker compose up -d
+
+curl -s http://127.0.0.1:3002/health
 ```
 
 The old container is stopped before the new one starts, so the site is down for a few seconds.
