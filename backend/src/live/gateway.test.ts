@@ -1,7 +1,8 @@
-import http from 'node:http';
+import http, { type IncomingMessage } from 'node:http';
+import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
-import { attachGateway, getClientIp, type GatewayOptions } from './gateway.js';
+import { attachGateway, clientIpOf, type GatewayOptions, type TrustProxy } from './gateway.js';
 import { rejections } from '../rejections.js';
 
 const defaultOptions: GatewayOptions = {
@@ -220,19 +221,31 @@ describe('attachGateway', () => {
     expect(onConnection).toHaveBeenCalledOnce();
   });
 
-  it('trusts X-Forwarded-For from a loopback peer', async () => {
+  it('ignores X-Forwarded-For when no proxy is trusted', async () => {
     const onConnection = vi.fn<ConnectionHandler>();
 
     const { address } = await createServer({}, () => 0, onConnection);
 
     const result = await connect(`${address}/api/ws`, {
-      headers: {
-        'X-Forwarded-For': '203.0.113.42, 192.0.2.10',
-      },
+      headers: { 'X-Forwarded-For': '203.0.113.42' },
     });
 
     expect(result.ws.readyState).toBe(WebSocket.OPEN);
-    expect(onConnection).toHaveBeenCalledOnce();
+    expect(onConnection.mock.calls[0][1].ip).toBe('127.0.0.1');
+  });
+
+  it('takes the address the trusted proxy appended, not a forged first entry', async () => {
+    const onConnection = vi.fn<ConnectionHandler>();
+
+    const { address } = await createServer(
+      { trustProxy: trustOf('loopback') },
+      () => 0,
+      onConnection
+    );
+
+    await connect(`${address}/api/ws`, {
+      headers: { 'X-Forwarded-For': '198.51.100.66, 203.0.113.42' },
+    });
 
     expect(onConnection.mock.calls[0][1].ip).toBe('203.0.113.42');
   });
@@ -270,11 +283,112 @@ describe('attachGateway', () => {
     // ws terminates the connection after rejecting the oversized frame.
     expect(await closeCode).toBe(1009);
   });
+});
 
-  it('ignores X-Forwarded-For from a non-loopback peer', () => {
-    const ip = getClientIp('198.51.100.25', '203.0.113.42, 192.0.2.10');
+// The "trust proxy fn" Express compiles from a TRUST_PROXY value, as boot.ts passes it
+function trustOf(value: boolean | number | string): TrustProxy {
+  return express().set('trust proxy', value).get('trust proxy fn') as TrustProxy;
+}
 
-    expect(ip).toBe('198.51.100.25');
+// An upgrade request as it reaches the gateway, from the given peer
+function upgradeFrom(peer: string, forwardedFor?: string): IncomingMessage {
+  return {
+    socket: { remoteAddress: peer },
+    headers: forwardedFor === undefined ? {} : { 'x-forwarded-for': forwardedFor },
+  } as unknown as IncomingMessage;
+}
+
+describe('clientIpOf', () => {
+  it('takes the peer and ignores the header with TRUST_PROXY unset', () => {
+    expect(clientIpOf(upgradeFrom('172.18.0.1', '203.0.113.42'), trustOf(false))).toBe(
+      '172.18.0.1'
+    );
+    expect(clientIpOf(upgradeFrom('172.18.0.1', '203.0.113.42'))).toBe('172.18.0.1');
+  });
+
+  it('takes the address from the header of a proxy on the Docker network (uniquelocal)', () => {
+    // Caddy on the host reaches the container through the Docker bridge: a private peer
+    const trust = trustOf('uniquelocal');
+
+    expect(clientIpOf(upgradeFrom('172.18.0.1', '203.0.113.42'), trust)).toBe('203.0.113.42');
+    expect(clientIpOf(upgradeFrom('::ffff:172.18.0.1', '203.0.113.42'), trust)).toBe(
+      '203.0.113.42'
+    );
+  });
+
+  it('ignores the header of a peer that is not trusted', () => {
+    const trust = trustOf('uniquelocal');
+
+    expect(clientIpOf(upgradeFrom('198.51.100.25', '203.0.113.42'), trust)).toBe('198.51.100.25');
+  });
+
+  it('skips only the trusted hops of the header, from the right', () => {
+    const forged = '198.51.100.66, 203.0.113.42';
+
+    expect(clientIpOf(upgradeFrom('172.18.0.1', forged), trustOf('uniquelocal'))).toBe(
+      '203.0.113.42'
+    );
+    // A number of hops trusts that many proxies, whatever their addresses
+    expect(clientIpOf(upgradeFrom('172.18.0.1', forged), trustOf(1))).toBe('203.0.113.42');
+    expect(clientIpOf(upgradeFrom('172.18.0.1', forged), trustOf(2))).toBe('198.51.100.66');
+  });
+
+  it('says unknown when the socket has already closed', () => {
+    const request = { socket: {}, headers: {} } as unknown as IncomingMessage;
+
+    expect(clientIpOf(request)).toBe('unknown');
+  });
+});
+
+describe('the gateway and Express', () => {
+  const servers: http.Server[] = [];
+
+  afterEach(async () => {
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.closeAllConnections();
+            server.close(() => resolve());
+          })
+      )
+    );
+  });
+
+  it('give a connection the same client address as req.ip of an HTTP request', async () => {
+    const app = express();
+    app.set('trust proxy', 'loopback');
+    app.get('/ip', (req, res) => {
+      res.send(req.ip);
+    });
+
+    const server = http.createServer(app);
+    servers.push(server);
+    const ips: string[] = [];
+    const gateway = attachGateway(
+      server,
+      { ...defaultOptions, trustProxy: app.get('trust proxy fn') as TrustProxy },
+      () => 0,
+      (ws, request) => {
+        ips.push(request.ip);
+        ws.close();
+      }
+    );
+    server.on('close', () => gateway.close());
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+
+    for (const header of ['203.0.113.42', '198.51.100.66, 203.0.113.42', undefined]) {
+      const headers: Record<string, string> = header ? { 'X-Forwarded-For': header } : {};
+      const httpIp = await (await fetch(`http://127.0.0.1:${port}/ip`, { headers })).text();
+
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, { headers });
+      await new Promise((resolve) => ws.once('close', resolve));
+
+      expect(ips[ips.length - 1]).toBe(httpIp);
+    }
+    expect(ips).toEqual(['203.0.113.42', '203.0.113.42', '127.0.0.1']);
   });
 });
 

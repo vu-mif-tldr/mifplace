@@ -15,6 +15,7 @@ import { forgetUsersDeletedInClerk, type ClerkUserDirectory } from './auth/clerk
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { liveOptionsFromEnv } from './live/config.js';
 import { rateLimitsFromEnv } from './rate-limits.js';
+import type { TrustProxy } from './live/gateway.js';
 import { startLiveServer } from './live/live-server.js';
 
 // The whole server: settings, database, canvas, HTTP and live updates. server.ts starts it with
@@ -182,6 +183,9 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     },
     {
       ...liveOptions,
+      // The proxies Express trusts (TRUST_PROXY), so a live connection gets the same client
+      // address as an HTTP request
+      trustProxy: app.get('trust proxy fn') as TrustProxy,
       // Only a signed-in Clerk visitor may connect; verified from the upgrade's __session cookie
       // or Authorization header.
       async authenticate(_cookieHeader, request) {
