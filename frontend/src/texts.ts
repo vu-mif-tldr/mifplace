@@ -42,6 +42,8 @@ export const texts = {
   live: 'Gyvai',
   connecting: 'Jungiamasi…',
   reconnecting: 'Ryšys nutrūko, jungiamasi iš naujo…',
+  // The live connection is refused, the page asks for new pixels every few seconds (MP-163)
+  polling: 'Atnaujinama kas kelias sekundes',
   place: (x: number, y: number) => `Dėti pikselį į (${x}, ${y})`,
   placeNothing: 'Pirma pasirink langelį',
   coordinates: (x: number, y: number) => `${x}, ${y}`,

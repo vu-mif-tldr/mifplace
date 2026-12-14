@@ -6,6 +6,7 @@ import {
   getCanvas,
   getCanvasSize,
   getCooldown,
+  getEvents,
   getPalette,
   placePixel,
 } from './api';
@@ -97,6 +98,34 @@ describe('api', () => {
       fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => body });
 
       await expect(getCanvasSize()).rejects.toThrow('The canvas size from the server is invalid');
+    });
+  });
+
+  describe('getEvents', () => {
+    const after = { eventId: 102, timestamp: 1760000000000 };
+
+    it('asks GET /api/events with the checkpoint and returns the message', async () => {
+      const message = { type: 'pixels', pixels: [[103, 4, 12]], eventId: 103, timestamp: 1 };
+      fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => message });
+
+      await expect(getEvents(after)).resolves.toEqual(message);
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/events?afterEventId=102&afterTimestamp=1760000000000'
+      );
+    });
+
+    it('returns a reset', async () => {
+      fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ type: 'reset' }) });
+      await expect(getEvents(after)).resolves.toEqual({ type: 'reset' });
+    });
+
+    it('throws SignedOutError for 401 and an Error for anything else wrong', async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 401 });
+      await expect(getEvents(after)).rejects.toBeInstanceOf(SignedOutError);
+      fetchMock.mockResolvedValue({ ok: false, status: 429 });
+      await expect(getEvents(after)).rejects.not.toBeInstanceOf(SignedOutError);
+      fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ type: 'what' }) });
+      await expect(getEvents(after)).rejects.toThrow('The live updates are invalid');
     });
   });
 

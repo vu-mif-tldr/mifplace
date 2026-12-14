@@ -31,6 +31,7 @@ describe('LiveStatus', () => {
     ['connected', texts.live],
     ['connecting', texts.connecting],
     ['reconnecting', texts.reconnecting],
+    ['polling', texts.polling],
   ] as const)('says %s in words', (state, label) => {
     const wrapper = mount(LiveStatus, { props: { state } });
     expect(wrapper.text()).toBe(label);

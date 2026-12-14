@@ -16,6 +16,7 @@ import {
   getCanvas,
   getCanvasSize,
   getCooldown,
+  getEvents,
   getPalette,
   placePixel,
 } from './api';
@@ -203,7 +204,9 @@ function showSnapshot(size: CanvasSize, state: CanvasState) {
       },
       onOnline: (count) => (online.value = count),
       onRefused: () => void checkSession(),
-    }
+    },
+    // When the socket is refused again and again (MP-163), the updates come by asking
+    { poll: getEvents }
   );
 }
 

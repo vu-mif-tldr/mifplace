@@ -202,6 +202,8 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     // live is started below; a pixel cannot arrive before the server listens
     appendEvent: pixelPlacer(mifDb, canvas, onApplied),
     restoreArea: areaRestorer(mifDb, canvas, onApplied),
+    // For the pages whose WebSocket is refused (MP-163)
+    getEventsAfter: (after) => live.eventsAfter(after),
     getLiveStats: () => live.stats(),
     rateLimits,
     trustProxy,

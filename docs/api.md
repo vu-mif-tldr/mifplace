@@ -14,6 +14,7 @@
 | `GET /api/canvas/size`                      | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE`      | user (IP without a session) | 120/min    |
 | `GET /api/canvas`                           | `RATE_LIMIT_CANVAS_PER_MINUTE`           | user (IP without a session) | 20/min     |
 | `GET /api/cooldown`                         | `RATE_LIMIT_COOLDOWN_PER_MINUTE`         | user                        | 120/min    |
+| `GET /api/events`                           | `RATE_LIMIT_EVENTS_PER_MINUTE`           | user (IP without a session) | 60/min     |
 | `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | user                        | 60/min     |
 | `POST /api/pixels` without a session        | `RATE_LIMIT_PIXELS_PER_MINUTE`           | IP                          | 300/min    |
 | `/api/admin/*` (all together)               | `RATE_LIMIT_ADMIN_PER_MINUTE`            | user                        | 120/min    |
@@ -552,11 +553,27 @@ The **backend starts a heartbeat timer for each WebSocket connection**. When no 
 
 **Connection recovery:** On disconnect, reconnect using the last **successfully applied** `eventId` and `timestamp`. If the client cannot safely reconcile events, it reloads the snapshot.
 
+### Polling instead of the WebSocket: `GET /api/events`
+
+Cloudflare, in front of production, holds only about 1400 WebSockets from one client address and answers further upgrades with `503` itself, without reaching the server ([load test](load-test.md), MP-163). Many students behind one campus address could meet that. So a page whose socket is refused **3 times in a row** (closed without ever opening) stops reconnecting in a loop and asks for the updates over HTTP instead:
+
+```text
+GET /api/events?afterEventId=102&afterTimestamp=1760000000000
+```
+
+Both parameters are required and mean what they mean for `/api/ws`. The answer is one live message, the same the socket would send first when connecting with that checkpoint, with `Cache-Control: no-store`:
+
+- **`pixels`** with the events after the checkpoint that went out to the sockets so far, in order. Events stored but not yet sent come with the next poll, as they come with the next batch on a socket. Nothing new: `pixels` is empty and `eventId`/`timestamp` are the checkpoint of the request.
+- **`reset`**: the checkpoint is unknown, mismatched or more than `WS_MAX_BACKLOG` events behind. The page loads `GET /api/canvas` again and goes on from its checkpoint.
+- **`400`** with the usual error body when a parameter is missing or not a non-negative integer.
+
+It needs a session like every `/api` route (a `401` makes the page ask `GET /api/auth/me`). No `online` count comes this way, and a polling page is not counted in it. The page polls every 2 to 4 seconds (4 s with a jitter of up to half, so a pixel waits under 4 s, within the 5 s of NFR-1), waits longer after each failed poll (doubling up to 30 s), and tries the socket again every 30 to 60 seconds; once a socket opens it is live again and stops polling. It shows "Atnaujinama kas kelias sekundes" instead of the live dot meanwhile.
+
 ## 3. Frontend/backend flow
 
 1. **Initial page load:** once Clerk has signed the visitor in and `GET /api/auth/me` answers `200`, frontend requests `GET /api/palette`, `GET /api/canvas/size` and `GET /api/canvas` once, stores the palette, dimensions, full flat color array, `eventId`, and `timestamp`.
 2. **Subscribe:** frontend opens `/api/ws?afterEventId=<eventId>&afterTimestamp=<timestamp>`; backend sends any events missed since the snapshot, then streams live updates.
 3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos`, `colorIndex` and a new `requestId` (the same one again on a retry); backend validates, answers a repeat with the first pixel, checks the cooldown, saves, and broadcasts the event to all connected clients. The answer carries the cooldown that starts; after a reload the page asks `GET /api/cooldown`.
 4. **Apply updates:** frontend changes only the positions specified by incoming `pixels` events; it does not fetch the full canvas again after each update.
-5. **Recover:** after a disconnect, frontend reconnects using its last applied checkpoint. If it receives `reset`, it fetches a new full canvas snapshot and subscribes again. It keeps the existing palette and canvas size unless it needs a full reinitialization.
+5. **Recover:** after a disconnect, frontend reconnects using its last applied checkpoint. If it receives `reset`, it fetches a new full canvas snapshot and subscribes again. It keeps the existing palette and canvas size unless it needs a full reinitialization. If the socket is refused 3 times in a row, it polls `GET /api/events` from its checkpoint instead and tries the socket now and then.
 6. **Connection health:** backend sends WebSocket ping frames after 15 seconds of inactivity; clients respond with pong; dead connections are closed to free server resources.

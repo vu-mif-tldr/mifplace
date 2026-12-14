@@ -8,6 +8,7 @@ import {
   getCanvas,
   getCanvasSize,
   getCooldown,
+  getEvents,
   getPalette,
   placePixel,
 } from './api';
@@ -107,7 +108,10 @@ describe('CanvasPage', () => {
   it('loads the canvas and follows it from the snapshot checkpoint', async () => {
     const wrapper = await page();
     expect(wrapper.findComponent(LoadState).exists()).toBe(false);
-    expect(connectLive).toHaveBeenCalledWith({ eventId: 5, timestamp: 1000 }, expect.any(Object));
+    // Polling GET /api/events when the socket is refused again and again (MP-163)
+    expect(connectLive).toHaveBeenCalledWith({ eventId: 5, timestamp: 1000 }, expect.any(Object), {
+      poll: getEvents,
+    });
     expect(wrapper.getComponent(PaletteDock).props('selectedId')).toBe(0);
     wrapper.unmount();
     expect(close).toHaveBeenCalled();

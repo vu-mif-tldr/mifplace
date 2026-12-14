@@ -20,6 +20,9 @@
 //   --cold               spike: every user also opens its TCP connection in the spike
 //   --ws                 stress: with every user's WebSocket open, as in live
 //   --sockets <n>        live, stress --ws: only the first n users hold one (at most 2000 fit)
+//   --poll               live: a user whose socket is refused polls GET /api/events (MP-163)
+//   --ws-limit <n>       the server's WS_MAX_CONNECTIONS (2000): a lower one refuses sockets
+//                        with 503 as Cloudflare does above about 1400, to try --poll locally
 //   --steps 50,100,…     pixels a second of the stress steps, --step-s 30 seconds each
 //   --events 1000000     events in the seeded log, --size 128x128 the canvas
 //   --docker             the server in Docker, --cpus 1 --memory 1g
@@ -69,6 +72,8 @@ const { values: opts, positionals } = parseArgs({
     cold: { type: 'boolean', default: false },
     ws: { type: 'boolean', default: false },
     sockets: { type: 'string' },
+    poll: { type: 'boolean', default: false },
+    'ws-limit': { type: 'string' },
     docker: { type: 'boolean', default: false },
     cpus: { type: 'string', default: '1' },
     memory: { type: 'string', default: '1g' },
@@ -98,6 +103,10 @@ if (![users, events, width, height, port].every((n) => Number.isInteger(n) && n 
 }
 if (target && !/^https?:\/\/[^/]+$/.test(target)) {
   console.error('--target is an origin such as https://load.vu.place');
+  process.exit(1);
+}
+if (target && opts['ws-limit']) {
+  console.error("--ws-limit sets the local server; with --target the limit is Cloudflare's");
   process.exit(1);
 }
 if (target && (opts.docker || scenario === 'stress')) {
@@ -184,6 +193,7 @@ function startLocal(): LoadServer {
     // stress places without a cooldown; everything else runs with the one of production
     PIXEL_COOLDOWN_SECONDS: scenario === 'stress' ? '0' : '60',
     ALLOWED_EMAIL_DOMAINS: 'vu.lt',
+    ...(opts['ws-limit'] ? { WS_MAX_CONNECTIONS: opts['ws-limit'] } : {}),
   };
 
   const runDb = path.join(LOAD_DIR, 'run.db');
@@ -388,6 +398,7 @@ function runK6(
     SPIKE_COLD: opts.cold ? '1' : '0',
     WS: opts.ws ? '1' : '0',
     SOCKETS: opts.sockets ?? String(users),
+    POLL: opts.poll ? '1' : '0',
   };
   const child = spawn(
     'k6',
@@ -487,6 +498,8 @@ try {
         ? { share: Number(opts.share), duration: opts.duration }
         : {}),
       ...(scenario === 'live' && opts.sockets ? { sockets: Number(opts.sockets) } : {}),
+      ...(scenario === 'live' && opts.poll ? { poll: 'GET /api/events when refused' } : {}),
+      ...(opts['ws-limit'] ? { wsLimit: Number(opts['ws-limit']) } : {}),
       ...(scenario === 'spike'
         ? { connections: opts.cold ? 'opened in the spike' : 'opened before' }
         : {}),

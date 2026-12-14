@@ -31,6 +31,10 @@ export type RateLimits = {
   pixelsPerUserPerMinute: number;
   // GET /api/cooldown, per client: a page asks it when it opens
   cooldownPerMinute: number;
+  // GET /api/events, per client: a page whose WebSocket is refused (Cloudflare holds only
+  // about 1400 from one address, MP-163) asks it every 2 to 4 seconds instead; a second
+  // tab doubles that
+  eventsPerMinute: number;
   // GET /api/auth/config, and GET /api/auth/me without a session, per IP, each counted on its
   // own. Every page asks /config before it signs in, so a hall behind one address shares it.
   authPerMinute: number;
@@ -63,6 +67,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   pixelsPerMinute: 300,
   pixelsPerUserPerMinute: 60,
   cooldownPerMinute: 120,
+  eventsPerMinute: 60,
   authPerMinute: 2_400,
   authPerUserPerMinute: 120,
   adminPerMinute: 120,
@@ -90,6 +95,7 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
       d.pixelsPerUserPerMinute
     ),
     cooldownPerMinute: positiveInt(env, 'RATE_LIMIT_COOLDOWN_PER_MINUTE', d.cooldownPerMinute),
+    eventsPerMinute: positiveInt(env, 'RATE_LIMIT_EVENTS_PER_MINUTE', d.eventsPerMinute),
     authPerMinute: positiveInt(env, 'RATE_LIMIT_AUTH_PER_MINUTE', d.authPerMinute),
     authPerUserPerMinute: positiveInt(
       env,
