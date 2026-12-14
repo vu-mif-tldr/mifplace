@@ -4,8 +4,7 @@ VU/place is a shared pixel canvas for the Vilnius University community: every si
 
 It is for students and staff of the university with a `vu.lt` e-mail address. Nobody can paint much alone at one pixel a minute, so a picture needs people who agree on it and keep it. The idea comes from Reddit's r/place; VU/place keeps it inside the university.
 
-> [!TODO]
-> The hero screenshot of the canvas on https://vu.place: `![The canvas on vu.place](../assets/guides/<file>.png)`, from the screenshots of the user guide.
+![VU/place with a test picture: the canvas, the palette and the place button](../assets/guides/phone-landscape.png)
 
 ## How it works
 

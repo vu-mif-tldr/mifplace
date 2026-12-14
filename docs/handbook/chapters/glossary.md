@@ -4,6 +4,7 @@
 
 | Term          | Meaning                                                                                                                       |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Admin log     | The table `admin_log`: which administrator did what, to whom and when                                                         |
 | Administrator | A user named in the server's `ADMIN_EMAILS`; can block users, lock and restore areas and change the cooldown                  |
 | Area lock     | A rectangle of the canvas where nobody but an administrator can place pixels                                                  |
 | Block         | An administrator's ban of one account; the server refuses all its requests and closes its live connections                    |
@@ -11,9 +12,13 @@
 | Cell          | One square of the canvas, addressed by its column and row (x, y)                                                              |
 | Cooldown      | The wait between two pixels of one user; 60 s by default                                                                      |
 | Dry run       | A restore that only shows what it would change, and which accounts changed the area since then                                |
+| Invitation    | The email Clerk sends when an administrator approves a person on the waitlist; it opens the sign-up                           |
+| Loupe         | The magnifying glass that shows the cells under the finger or the pointer, so the right one can be picked                     |
+| Online count  | The number in the top bar: how many pages have the canvas open right now                                                      |
 | Palette       | The 16 colours a pixel can have                                                                                               |
 | Pixel         | One placement: a user gives one cell one colour                                                                               |
 | Restore       | An administrator's action that returns an area to how it looked at an earlier moment, by adding new events                    |
+| Selected cell | The cell a pixel will go to, shown with its coordinates until the button is pressed                                           |
 | Ticker        | The line at the top of the page that counts new pixels by colour, without naming anyone                                       |
 | Timelapse     | A video of the canvas growing, made from the event log (FR-20)                                                                |
 | Waitlist      | The list of people who asked to join; an administrator approves them in Clerk, so the launch can let people in group by group |
