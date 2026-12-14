@@ -1,232 +1,232 @@
 # Naudotojo vadovas
 
-This chapter is for the people who paint: students and staff of Vilnius University. It shows how to get an account, how the canvas works, and what to do when something is refused. The interface is in Lithuanian; this guide quotes its labels with an English gloss.
+Šis skyrius skirtas tiems, kurie piešia: Vilniaus universiteto studentams ir darbuotojams. Jame aprašyta, kaip gauti paskyrą, kaip veikia drobė ir ką daryti, kai kas nors atmetama. Sąsaja yra lietuviška, todėl vadove jos užrašai cituojami tiesiogiai.
 
 ## Kas gali prisijungti
 
-VU/place is open to the VU community. To use the canvas you need:
+VU/place atvira VU bendruomenei. Kad galėtumėte naudotis drobe, reikia:
 
-- **A VU e-mail address.** It must be in the domain `vu.lt` or one of its subdomains, for example `vardas.pavarde@mif.stud.vu.lt` or `vardas.pavarde@vu.lt`.
-- **No `+` in the address.** `vardas+test@vu.lt` is refused, because it reaches the same mailbox as `vardas@vu.lt` and one person could open many accounts with it.
-- **A place from the waitlist.** On https://vu.place new accounts are made by invitation only. You join the waitlist, and the team approves you.
+- **VU el. pašto adreso.** Jis turi būti domene `vu.lt` arba viename iš jo subdomenų, pavyzdžiui, `vardas.pavarde@mif.stud.vu.lt` arba `vardas.pavarde@vu.lt`.
+- **Adreso be `+`.** Adresas `vardas+test@vu.lt` atmetamas, nes laiškai juo pasiekia tą pačią pašto dėžutę kaip ir `vardas@vu.lt`, o vienas žmogus taip galėtų susikurti daug paskyrų.
+- **Vietos iš laukiančiųjų sąrašo.** Svetainėje https://vu.place naujos paskyros kuriamos tik gavus kvietimą. Jūs įsirašote į laukiančiųjų sąrašą, o komanda Jus patvirtina.
 
-Signing in and the accounts are handled by Clerk, an external sign-in service. Clerk keeps your address, your password and your sessions, and it sends every e-mail. VU/place itself sends no mail.
+Prisijungimą ir paskyras tvarko Clerk – išorinė prisijungimo paslauga. Clerk saugo Jūsų adresą, slaptažodį ir sesijas bei siunčia visus laiškus. Pati VU/place laiškų nesiunčia.
 
 ## Įsirašymas į laukiančiųjų sąrašą
 
-1. Open https://vu.place. You see the sign-in screen.
-2. Press **Užsirašyti į laukimo sąrašą** ("Join the waitlist").
-3. Enter your VU e-mail address and press **Užsirašyti** ("Join").
-4. The window says **Ačiū, kad užsirašei į laukimo sąrašą!** ("Thank you for joining the waitlist!"). Clerk also sends you the e-mail "Tu jau VU Place laukimo sąraše" ("You are on the VU Place waitlist").
+1. Atidarykite https://vu.place. Matysite prisijungimo ekraną.
+2. Paspauskite **Užsirašyti į laukimo sąrašą**.
+3. Įveskite savo VU el. pašto adresą ir paspauskite **Užsirašyti**.
+4. Lange pasirodys užrašas **Ačiū, kad užsirašei į laukimo sąrašą!**. Clerk taip pat atsiųs laišką „Tu jau VU Place laukimo sąraše“.
 
-![The sign-in screen of https://vu.place](../assets/guides/sign-in.png)
+![Svetainės https://vu.place prisijungimo ekranas](../assets/guides/sign-in.png)
 
-![Clerk's sign-in window (left) and the waitlist window (right), opened from the sign-in screen](../assets/guides/clerk-windows.png)
+![Clerk prisijungimo langas (kairėje) ir laukiančiųjų sąrašo langas (dešinėje), atidaryti iš prisijungimo ekrano](../assets/guides/clerk-windows.png)
 
-The pictures in this chapter come from the development copy of the site. On https://vu.place the line under the sign-in form reads **Dar neturi prieigos? Užsirašyti į laukimo sąrašą** ("No access yet? Join the waitlist") instead of a link to register.
+Šio skyriaus paveikslėliai padaryti kuriamoje svetainės kopijoje. Svetainėje https://vu.place po prisijungimo forma vietoj registracijos nuorodos parašyta **Dar neturi prieigos? Užsirašyti į laukimo sąrašą**.
 
-You can put any address on the waitlist, but the canvas opens only for a verified VU address. If you joined with another address, see [Adding a VU address](#vu-adreso-pridėjimas).
+Į laukiančiųjų sąrašą galima įrašyti bet kokį adresą, tačiau drobė atsidaro tik su patvirtintu VU adresu. Jei įsirašėte su kitu adresu, žr. [VU adreso pridėjimas](#vu-adreso-pridėjimas).
 
 ## Kvietimo priėmimas
 
-When the team approves you, Clerk sends the e-mail **Tavo vieta VU Place drobėje jau laukia** ("Your place on the VU Place canvas is waiting"). The e-mail says for how many days the invitation is valid.
+Kai komanda Jus patvirtina, Clerk atsiunčia laišką **Tavo vieta VU Place drobėje jau laukia**. Laiške nurodyta, kiek dienų kvietimas galioja.
 
-1. Press **Priimti kvietimą** ("Accept the invitation") in the e-mail. The link opens `https://vu.place/sign-up`.
-2. The form **Užpildyk trūkstamus laukus** ("Fill in the missing fields") asks only for a password: your address is already verified by the invitation.
-3. Choose a password of at least 8 characters, with a capital letter, a small letter, a digit and a special character. Press **Tęsti** ("Continue").
-4. Clerk signs you in, and the canvas opens.
+1. Laiške paspauskite **Priimti kvietimą**. Nuoroda atidaro `https://vu.place/sign-up`.
+2. Forma **Užpildyk trūkstamus laukus** prašo tik slaptažodžio: Jūsų adresą jau patvirtino kvietimas.
+3. Sugalvokite bent 8 simbolių slaptažodį su didžiąja raide, mažąja raide, skaitmeniu ir specialiuoju simboliu. Paspauskite **Tęsti**.
+4. Clerk Jus prijungia, ir atsidaro drobė.
 
-![The sign-up form of an invitation](../assets/guides/sign-up.png)
+![Registracijos pagal kvietimą forma](../assets/guides/sign-up.png)
 
-If the form says **Ši nuoroda nebegalioja arba jau panaudota** ("This link has expired or was already used"), the invitation was used or expired. If you already have an account, sign in. Otherwise join the waitlist again.
+Jei formoje parašyta **Ši nuoroda nebegalioja arba jau panaudota**, kvietimas jau panaudotas arba nebegalioja. Jei paskyrą jau turite, prisijunkite. Jei ne, įsirašykite į laukiančiųjų sąrašą iš naujo.
 
 ## Prisijungimas
 
-1. On https://vu.place press **Prisijungti** ("Sign in").
-2. Enter your e-mail address and press **Tęsti** ("Continue").
-3. Enter your password, or choose another way that Clerk offers, such as a code sent to your e-mail or a passkey you added before.
+1. Svetainėje https://vu.place paspauskite **Prisijungti**.
+2. Įveskite savo el. pašto adresą ir paspauskite **Tęsti**.
+3. Įveskite slaptažodį arba pasirinkite kitą Clerk siūlomą būdą, pavyzdžiui, kodą, atsiųstą el. paštu, arba anksčiau pridėtą prieigos raktą.
 
-You stay signed in on this device for up to 7 days. After that you sign in again.
+Šiame įrenginyje liekate prisijungę iki 7 dienų. Po to reikia prisijungti iš naujo.
 
 ### VU adreso pridėjimas
 
-If your Clerk account has no verified VU address, the page shows **Patvirtink VU el. paštą** ("Verify your VU e-mail") instead of the canvas.
+Jei Jūsų Clerk paskyroje nėra patvirtinto VU adreso, vietoj drobės puslapyje rodoma **Patvirtink VU el. paštą**.
 
-![The page asks for a VU address](../assets/guides/vu-email.png)
+![Puslapis prašo VU adreso](../assets/guides/vu-email.png)
 
-1. Enter your VU address in **VU el. paštas** and press **Siųsti patvirtinimo kodą** ("Send a verification code").
-2. Clerk e-mails a 6-digit code to that address. Enter it in **Patvirtinimo kodas** ("Verification code") and press **Patvirtinti el. paštą** ("Verify the e-mail").
-3. The canvas opens.
+1. Įveskite savo VU adresą lauke **VU el. paštas** ir paspauskite **Siųsti patvirtinimo kodą**.
+2. Clerk tuo adresu atsiunčia 6 skaitmenų kodą. Įveskite jį lauke **Patvirtinimo kodas** ir paspauskite **Patvirtinti el. paštą**.
+3. Atsidaro drobė.
 
-**Siųsti kodą dar kartą** sends the code again; **Keisti el. pašto adresą** lets you type another address. The round account button under the form opens the account menu, for example to sign out.
+**Siųsti kodą dar kartą** kodą atsiunčia dar kartą; **Keisti el. pašto adresą** leidžia įvesti kitą adresą. Apvalus paskyros mygtukas po forma atidaro paskyros meniu, pavyzdžiui, norint atsijungti.
 
 ## Ekranas
 
-![The canvas page. The numbers are explained below](../assets/guides/canvas-overview.png)
+![Drobės puslapis. Skaičiai paaiškinti toliau](../assets/guides/canvas-overview.png)
 
-1. **The sign of VU/place.** The strip of coloured pixels along the top is decoration.
-2. **The live state and the number of open pages.** A green dot means that new pixels arrive live. The number counts open pages, not people: one person with two tabs counts twice. When the live connection is down, a text takes its place (see [Connection problems](#ryšio-problemos)).
-3. **The account button.** It opens the account menu: managing the account and signing out.
-4. **The canvas.** A square grid of cells. Every cell has one colour of the palette; a cell nobody painted is white.
-5. **The selected cell**, the cell your next pixel goes to. While cells are small, a round loupe magnifies the cells around it and shows its coordinates.
-6. **The cell under the mouse**, with a thin ring and its coordinates. On a touch screen there is no hover, so this does not appear.
-7. **The palette.** The selected colour has a tick. Hold the mouse over a colour to see its name.
-8. **The place button.** Its text says what it does: **Pirma pasirink langelį** ("Pick a cell first"), **Dėti pikselį į (92, 46)** ("Place a pixel at (92, 46)"), or the wait until your next pixel.
-9. **The activity ticker.** New pixels of everybody run across it from right to left.
+1. **VU/place ženklas.** Spalvotų pikselių juosta viršuje – tik puošmena.
+2. **Ryšio būsena ir atvirų puslapių skaičius.** Žalias taškas reiškia, kad nauji pikseliai atkeliauja gyvai. Skaičiuojami atviri puslapiai, ne žmonės: vienas žmogus su dviem kortelėmis skaičiuojamas du kartus. Kai gyvo ryšio nėra, jo vietoje rodomas tekstas (žr. [Ryšio problemos](#ryšio-problemos)).
+3. **Paskyros mygtukas.** Atidaro paskyros meniu: paskyros tvarkymą ir atsijungimą.
+4. **Drobė.** Kvadratinis langelių tinklelis. Kiekvienas langelis yra vienos paletės spalvos; langelis, kurio niekas nenudažė, yra baltas.
+5. **Pasirinktas langelis** – langelis, į kurį bus padėtas kitas Jūsų pikselis. Kol langeliai maži, apvali lupa padidina aplink jį esančius langelius ir rodo jo koordinates.
+6. **Langelis po pele** su plonu žiedu ir koordinatėmis. Jutikliniame ekrane užvedimo pele nėra, todėl jis nerodomas.
+7. **Paletė.** Pasirinkta spalva pažymėta varnele. Užlaikykite pelę ant spalvos, kad pamatytumėte jos pavadinimą.
+8. **Pikselio dėjimo mygtukas.** Jo tekstas nurodo, ką jis daro: **Pirma pasirink langelį**, **Dėti pikselį į (92, 46)** arba kiek liko laukti iki kito pikselio.
+9. **Veiklos juosta.** Joje iš dešinės į kairę slenka visų naujai padėti pikseliai.
 
-The coordinates are `x, y`, counted from 0 at the top left cell: `x` grows to the right, `y` grows downwards.
+Koordinatės yra `x, y` ir skaičiuojamos nuo 0 viršutiniame kairiajame langelyje: `x` didėja į dešinę, `y` – žemyn.
 
 ## Slinkimas ir mastelis
 
-The canvas first shows whole. You can zoom from 1× (the whole canvas) to 20×.
+Iš pradžių drobė rodoma visa. Mastelį galima keisti nuo 1× (visa drobė) iki 20×.
 
-| Action      | Mouse                                                       | Touch screen           |
-| ----------- | ----------------------------------------------------------- | ---------------------- |
-| Zoom in/out | Scroll the wheel; the spot under the pointer stays in place | Pinch with two fingers |
-| Move        | Press and drag                                              | Drag with one finger   |
-| Pick a cell | Click it                                                    | Tap it                 |
-| Let go      | Click beside the canvas, or press Escape                    | Tap beside the canvas  |
+| Veiksmas               | Pelė                                                | Jutiklinis ekranas                   |
+| ---------------------- | --------------------------------------------------- | ------------------------------------ |
+| Didinti / mažinti      | Sukite ratuką; vieta po žymekliu lieka savo vietoje | Suglauskite ar išskėskite du pirštus |
+| Pastumti               | Paspauskite ir tempkite                             | Tempkite vienu pirštu                |
+| Pasirinkti langelį     | Spustelėkite jį                                     | Bakstelėkite jį                      |
+| Atsisakyti pasirinkimo | Spustelėkite šalia drobės arba paspauskite Escape   | Bakstelėkite šalia drobės            |
 
-A drag or a pinch never picks a cell: only a click or tap that does not move does.
+Tempimas ar pirštų suglaudimas langelio niekada nepasirenka: tai daro tik spustelėjimas ar bakstelėjimas be judesio.
 
-![Zoomed in: the selected cell has a frame and its coordinates, the cell under the mouse a ring](../assets/guides/zoomed.png)
+![Padidinta: pasirinktas langelis turi rėmelį ir koordinates, langelis po pele – žiedą](../assets/guides/zoomed.png)
 
-While the cells on the screen are small (under 12 screen pixels), the selected cell is shown in the loupe (number 5 in the picture of the screen). The loupe works like the canvas: click a cell in it to select that cell instead; click the middle cell to place the pixel. Once you zoom in far enough, the loupe closes and the selected cell gets a frame.
+Kol ekrane langeliai maži (mažiau nei 12 ekrano pikselių), pasirinktas langelis rodomas lupoje (ekrano paveikslėlyje – numeris 5). Lupa veikia kaip drobė: spustelėkite joje langelį, kad pasirinktumėte jį; spustelėkite vidurinį langelį, kad padėtumėte pikselį. Pakankamai padidinus mastelį, lupa užsidaro, o pasirinktas langelis gauna rėmelį.
 
 ## Pikselio padėjimas
 
-1. Pick a colour in the palette.
-2. Pick a cell on the canvas. The button now says **Dėti pikselį į (x, y)**.
-3. Place the pixel in any of these ways:
-   - press the button;
-   - click or tap the selected cell a second time;
-   - press Enter.
+1. Paletėje pasirinkite spalvą.
+2. Drobėje pasirinkite langelį. Mygtuke dabar parašyta **Dėti pikselį į (x, y)**.
+3. Padėkite pikselį bet kuriuo iš šių būdų:
+   - paspauskite mygtuką;
+   - antrą kartą spustelėkite ar bakstelėkite pasirinktą langelį;
+   - paspauskite Enter.
 
-The pixel appears when the server has stored it. Then the cell is let go and the cooldown starts. You can change the colour or the cell at any time before you place.
+Pikselis pasirodo, kai serveris jį išsaugo. Tada langelio pasirinkimas atšaukiamas ir prasideda pauzė. Kol pikselio nepadėjote, spalvą ar langelį galite keisti bet kada.
 
-Every pixel you place stays in the history of the canvas, also after others paint over it. Nobody else sees who placed a pixel: the page shows colours and places, never names.
+Kiekvienas Jūsų padėtas pikselis lieka drobės istorijoje, net kai kiti jį uždažo. Niekas kitas nemato, kas padėjo pikselį: puslapis rodo spalvas ir vietas, bet ne vardus.
 
 ## Pauzė
 
-After a pixel you wait before the next one. The wait is one minute by default; the administrators can change it while the site runs. During the wait:
+Padėję pikselį, prieš kitą turite palaukti. Numatytoji pauzė – viena minutė; administratoriai gali ją keisti svetainei veikiant. Pauzės metu:
 
-- The button says **Kitas pikselis po 0:40** ("Next pixel in 0:40") and fills from left to right.
-- You can still move, zoom, pick cells and colours. Only placing waits.
-- When the time is up, the button offers the selected cell again. A screen reader hears **Jau gali dėti kitą pikselį** ("You can place another pixel now").
+- Mygtuke parašyta **Kitas pikselis po 0:40**, ir jis pildosi iš kairės į dešinę.
+- Galite toliau stumdyti drobę, keisti mastelį, rinktis langelius ir spalvas. Laukti reikia tik pikselio dėjimo.
+- Kai laikas baigiasi, mygtukas vėl siūlo pasirinktą langelį. Ekrano skaitytuvas praneša **Jau gali dėti kitą pikselį**.
 
-![The cooldown: the button counts down and fills up](../assets/guides/cooldown.png)
+![Pauzė: mygtukas skaičiuoja laiką atgal ir pildosi](../assets/guides/cooldown.png)
 
-The server keeps the cooldown, not the page. Reloading the page, opening a second tab or another device does not shorten it: every page shows the same wait.
+Pauzę skaičiuoja serveris, ne puslapis. Perkrovus puslapį, atidarius antrą kortelę ar kitą įrenginį, ji netrumpėja: visi puslapiai rodo tą patį laukimo laiką.
 
 ## Kitų žmonių pikseliai
 
-Pixels placed by others appear on your canvas as they are placed, without reloading. Each new pixel flashes with rings where it lands, and a light in its colour comes from the top of the page.
+Kitų padėti pikseliai Jūsų drobėje atsiranda iš karto, puslapio perkrauti nereikia. Kiekvienas naujas pikselis nusileidimo vietoje sumirga žiedais, o iš puslapio viršaus atsklinda jo spalvos šviesa.
 
-![Other people's pixels arrive: rings mark where](../assets/guides/live.png)
+![Atkeliauja kitų žmonių pikseliai: žiedai rodo, kur](../assets/guides/live.png)
 
-The activity ticker at the bottom shows them too: **+3** with a dot of the colour means three new pixels of that colour. When nothing has happened for 10 seconds, it says **Dabar ramu...** ("It is quiet now").
+Juos rodo ir veiklos juosta apačioje: **+3** su tos spalvos tašku reiškia tris naujus tos spalvos pikselius. Kai 10 sekundžių nieko nevyksta, joje parašyta **Dabar ramu...**.
 
-![The activity ticker](../assets/guides/ticker.png)
+![Veiklos juosta](../assets/guides/ticker.png)
 
-Your own pixels come back through the same stream, so the other open pages and devices see them at once.
+Jūsų pačių pikseliai grįžta tuo pačiu srautu, todėl kiti atviri puslapiai ir įrenginiai juos mato iš karto.
 
 ## Istorijos peržiūra
 
-The canvas keeps every pixel ever placed, so it can be played back like a film: the History mode (**Istorija**).
+Drobė saugo kiekvieną kada nors padėtą pikselį, todėl ją galima peržiūrėti kaip filmą: tam skirtas režimas **Istorija**.
 
-1. Press the clock button beside the place button (**Žiūrėti drobės istoriją**, "Watch the history of the canvas"). The page loads the history; the bar shows **Kraunama istorija… 40 %** while it does.
-2. The bar under the canvas becomes a player. Press **Groti** ("Play") or the space bar. The canvas starts empty, or as it was at the start of the period, and fills up pixel by pixel.
-3. Drag the slider to jump to any moment; the date and time of the frame are shown beside it.
-4. **Greitis** ("Speed") is how much of the history one second of playback shows, from a minute to a day. The page picks the slowest speed that plays the whole period in a minute. A quiet stretch, such as a night, plays for at most a second.
-5. **Nuo** and **Iki** ("From" and "To") choose the period to play.
-6. **Grįžti į gyvą drobę** ("Back to the live canvas") or Escape ends the mode.
+1. Paspauskite laikrodžio mygtuką šalia pikselio dėjimo mygtuko (**Žiūrėti drobės istoriją**). Puslapis įkelia istoriją; kol ji kraunasi, juostoje rodoma **Kraunama istorija… 40 %**.
+2. Juosta po drobe virsta grotuvu. Paspauskite **Groti** arba tarpo klavišą. Drobė prasideda tuščia arba tokia, kokia buvo laikotarpio pradžioje, ir pildosi pikselis po pikselio.
+3. Tempkite slankiklį, kad peršoktumėte į bet kurią akimirką; šalia rodoma kadro data ir laikas.
+4. **Greitis** nurodo, kokią istorijos dalį parodo viena peržiūros sekundė – nuo minutės iki paros. Puslapis parenka lėčiausią greitį, kuriuo visas laikotarpis parodomas per minutę. Ramus laikotarpis, pavyzdžiui, naktis, rodomas ne ilgiau kaip sekundę.
+5. **Nuo** ir **Iki** nustato peržiūrimą laikotarpį.
+6. **Grįžti į gyvą drobę** arba Escape išjungia režimą.
 
-You can zoom and move the canvas while it plays. You cannot place a pixel in the History mode; new pixels of others keep arriving in the background and are there when you go back. The history shows colours and places only, never who placed a pixel.
+Peržiūros metu drobę galite stumdyti ir keisti jos mastelį. Režime „Istorija“ pikselio padėti negalima; nauji kitų pikseliai fone toliau atkeliauja ir bus drobėje, kai grįšite. Istorija rodo tik spalvas ir vietas, bet niekada – kas padėjo pikselį.
 
-The page keeps the history it loaded in the browser, so the next time it loads only what is new.
+Puslapis įkeltą istoriją laiko naršyklėje, todėl kitą kartą įkelia tik tai, kas nauja.
 
 ## Užrakintos sritys
 
-An administrator can lock an area of the canvas, for example to repair it after vandalism. The canvas does not mark locked areas. You find one when you try to place a pixel in it:
+Administratorius gali užrakinti drobės sritį, pavyzdžiui, kad ją sutaisytų po vandalizmo. Drobėje užrakintos sritys nepažymėtos. Apie jas sužinosite, kai bandysite joje padėti pikselį:
 
-![A pixel in a locked area is refused](../assets/guides/locked.png)
+![Pikselis užrakintoje srityje atmetamas](../assets/guides/locked.png)
 
-The message **Sritis (100, 86)–(120, 104) užrakinta. Pasirink kitą langelį.** ("The area (100, 86)–(120, 104) is locked. Pick another cell.") names the corners of the area. Nothing is stored and no cooldown starts, so you can place the pixel elsewhere at once. While the page stays open, picking another cell in that area brings a reminder: **Sritis … buvo užrakinta. Gali bandyti dar kartą.** ("The area … was locked. You can try again.") The lock may have been lifted since.
+Pranešime **Sritis (100, 86)–(120, 104) užrakinta. Pasirink kitą langelį.** nurodyti srities kampai. Niekas neišsaugoma ir pauzė neprasideda, todėl pikselį iš karto galite padėti kitur. Kol puslapis atviras, pasirinkus kitą tos srities langelį, rodomas priminimas **Sritis … buvo užrakinta. Gali bandyti dar kartą.** Gali būti, kad užraktas jau nuimtas.
 
 ## Naudojimas telefone
 
-The site works in the browser of a phone; there is no app to install.
+Svetainė veikia telefono naršyklėje; jokios programėlės diegti nereikia.
 
-- **Held upright**, the palette wraps into two rows of eight colours, with the place button under it.
-- **Held sideways**, the palette and the button stand to the right of the canvas, so the canvas keeps its height.
-- Pinch to zoom, drag with one finger to move, tap to pick. Held sideways there is no loupe: zoom in to pick a single cell exactly.
+- **Laikant telefoną stačiai**, paletė išsidėsto dviem eilėmis po aštuonias spalvas, o po ja yra pikselio dėjimo mygtukas.
+- **Laikant telefoną gulsčiai**, paletė ir mygtukas yra drobės dešinėje, todėl drobė išlaiko savo aukštį.
+- Mastelį keiskite suglausdami ar išskėsdami pirštus, stumdykite vienu pirštu, rinkitės bakstelėdami. Laikant gulsčiai lupos nėra: norėdami tiksliai pasirinkti vieną langelį, padidinkite mastelį.
 
-![Upright: the loupe over the selected cell](../assets/guides/phone.png)
+![Stačiai: lupa virš pasirinkto langelio](../assets/guides/phone.png)
 
-![Held sideways: the palette right of the canvas](../assets/guides/phone-landscape.png)
+![Gulsčiai: paletė drobės dešinėje](../assets/guides/phone-landscape.png)
 
 ## Ryšio problemos
 
-The page keeps a live connection to the server. When it is not up, the place of the green dot shows its state:
+Puslapis palaiko gyvą ryšį su serveriu. Kai ryšio nėra, žalio taško vietoje rodoma jo būsena:
 
-| Text                                                                       | Meaning                                                                                                                                                                                     |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Jungiamasi…** ("Connecting…")                                            | The page is opening the connection.                                                                                                                                                         |
-| **Ryšys nutrūko, jungiamasi iš naujo…** ("Connection lost, reconnecting…") | The connection dropped. The colours of the canvas fade until it is back. The page reconnects by itself and then paints everything it missed.                                                |
-| **Atnaujinama kas kelias sekundes** ("Updating every few seconds")         | The live connection is refused, for example when very many people use one network. The page asks for new pixels every few seconds instead and tries the live connection again now and then. |
+| Tekstas                                 | Reikšmė                                                                                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Jungiamasi…**                         | Puslapis jungiasi prie serverio.                                                                                                                                                            |
+| **Ryšys nutrūko, jungiamasi iš naujo…** | Ryšys nutrūko. Kol jis neatsikuria, drobės spalvos blyškios. Puslapis prisijungia iš naujo pats ir tada nupiešia viską, ką praleido.                                                        |
+| **Atnaujinama kas kelias sekundes**     | Gyvas ryšys atmetamas, pavyzdžiui, kai vienu tinklu naudojasi labai daug žmonių. Tada puslapis kas kelias sekundes pats klausia naujų pikselių ir retkarčiais vėl bando užmegzti gyvą ryšį. |
 
-![The connection dropped: the canvas fades while the page reconnects](../assets/guides/reconnecting.png)
+![Ryšys nutrūko: drobė blyški, kol puslapis jungiasi iš naujo](../assets/guides/reconnecting.png)
 
-![Updating every few seconds instead of live](../assets/guides/polling.png)
+![Atnaujinama kas kelias sekundes, o ne gyvai](../assets/guides/polling.png)
 
-You do not need to reload. A pixel is sent apart from the live connection: when it cannot reach the server, the page tries twice more and then says **Pikselio padėti nepavyko. Bandyk dar kartą.** ("The pixel could not be placed. Try again."). The cell stays selected for the next try.
+Perkrauti puslapio nereikia. Pikselis siunčiamas atskirai nuo gyvo ryšio: jei jis nepasiekia serverio, puslapis bando dar du kartus, o tada praneša **Pikselio padėti nepavyko. Bandyk dar kartą.** Langelis lieka pasirinktas kitam bandymui.
 
-If the canvas cannot load at all, the page says **Nepavyko užkrauti drobės** ("The canvas could not be loaded") with **Bandyti dar kartą** ("Try again").
+Jei drobės visai nepavyksta įkelti, puslapyje rodoma **Nepavyko užkrauti drobės** ir mygtukas **Bandyti dar kartą**.
 
 ## Jūsų paskyra
 
-The account button at the top right opens the menu with your address, **Tvarkyti paskyrą** ("Manage account") and **Atsijungti** ("Sign out").
+Paskyros mygtukas viršuje dešinėje atidaro meniu su Jūsų adresu, punktais **Tvarkyti paskyrą** ir **Atsijungti**.
 
-![The account menu](../assets/guides/user-menu.png)
+![Paskyros meniu](../assets/guides/user-menu.png)
 
-**Tvarkyti paskyrą** opens Clerk's account window in Lithuanian. **Profilis** ("Profile") holds the picture and the e-mail addresses; **Saugumas** ("Security") holds the password, passkeys, the devices that are signed in, and deleting the account.
+**Tvarkyti paskyrą** atidaro lietuvišką Clerk paskyros langą. Skiltyje **Profilis** yra nuotrauka ir el. pašto adresai; skiltyje **Saugumas** – slaptažodis, prieigos raktai, prisijungę įrenginiai ir paskyros ištrynimas.
 
-![The account window](../assets/guides/profile.png)
+![Paskyros langas](../assets/guides/profile.png)
 
 ### Atsijungimas
 
-Open the account menu and press **Atsijungti**. The sign-in screen appears. To sign out another device, open **Tvarkyti paskyrą** → **Saugumas** → **Aktyvūs įrenginiai** ("Active devices") and choose **Atsijungti įrenginyje** ("Sign out of the device") at that device.
+Atidarykite paskyros meniu ir paspauskite **Atsijungti**. Pasirodys prisijungimo ekranas. Norėdami atsijungti kitame įrenginyje, atidarykite **Tvarkyti paskyrą** → **Saugumas** → **Aktyvūs įrenginiai** ir prie to įrenginio pasirinkite **Atsijungti įrenginyje**.
 
 ### Paskyros ištrynimas
 
-1. Open **Tvarkyti paskyrą** → **Saugumas**.
-2. Under **Ištrinti paskyrą** ("Delete account") press **Ištrinti paskyrą**.
-3. Type `Ištrinti paskyrą` into the field, as the window asks, and confirm.
+1. Atidarykite **Tvarkyti paskyrą** → **Saugumas**.
+2. Skiltyje **Ištrinti paskyrą** paspauskite **Ištrinti paskyrą**.
+3. Kaip prašo langas, įveskite į lauką `Ištrinti paskyrą` ir patvirtinkite.
 
-![Deleting the account](../assets/guides/delete-account.png)
+![Paskyros ištrynimas](../assets/guides/delete-account.png)
 
-Clerk deletes the account at once, and you are signed out. The pixels you placed stay on the canvas and in its history. VU/place marks its own record of you as deleted but does not erase it: if you sign up again later with the same address, you get your old account back, with its history.
+Clerk paskyrą ištrina iš karto, ir Jūs atjungiami. Jūsų padėti pikseliai lieka drobėje ir jos istorijoje. VU/place savo įrašą apie Jus pažymi kaip ištrintą, bet jo nesunaikina: jei vėliau vėl užsiregistruosite tuo pačiu adresu, atgausite savo seną paskyrą su jos istorija.
 
-What is stored about you and for how long is in [Operations and security](operations.md).
+Kas apie Jus saugoma ir kiek laiko, aprašyta skyriuje [Eksploatavimas ir saugumas](operations.md).
 
 ## Problemų sprendimas
 
-What the page shows when something is refused or fails, the answer of the server behind it, and what to do.
+Ką puslapis rodo, kai kas nors atmetama ar nepavyksta, koks už to slypi serverio atsakymas ir ką daryti.
 
-| What you see                                                                                                   | Why                                                                                                                                                   | What to do                                                    |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| The sign-in screen, although you were signed in                                                                | The server answered `401 unauthenticated`: the session expired (after 7 days), you signed out on another tab, or an administrator ended your sessions | Sign in again                                                 |
-| **Patvirtink VU el. paštą** ("Verify your VU e-mail")                                                          | `403 email_not_allowed` or `email_not_verified`: the account has no verified VU address                                                               | [Add and verify a VU address](#vu-adreso-pridėjimas)          |
-| **Tinka tik @vu.lt arba @\*.vu.lt adresai … be „+“ ženklo** ("Only @vu.lt or @*.vu.lt addresses, without „+“") | The address you typed is not a VU address, or it has a `+`                                                                                            | Type your VU address without the `+` part                     |
-| **Ši paskyra užblokuota.** ("This account is blocked.")                                                        | `403 banned`: an administrator blocked the account                                                                                                    | Contact the VU/place team                                     |
-| The button counts down **Kitas pikselis po …**                                                                 | `429` with code `cooldown`: your cooldown still runs, also when the last pixel came from another tab or device                                        | Wait; the button offers the cell again by itself              |
-| **Sritis (…)–(…) užrakinta. Pasirink kitą langelį.**                                                           | `423 locked`: an administrator locked that area                                                                                                       | Pick a cell outside the area                                  |
-| **Pikselio padėti nepavyko. Bandyk dar kartą.**                                                                | The server could not be reached, failed, or refused the pixel for another reason, such as too many requests                                           | Try again in a moment                                         |
-| **Nepavyko užkrauti drobės**                                                                                   | The canvas could not be loaded                                                                                                                        | Check the internet connection and press **Bandyti dar kartą** |
-| **Ryšys nutrūko, jungiamasi iš naujo…**                                                                        | The live connection dropped                                                                                                                           | Nothing: the page reconnects by itself                        |
-| **Ši nuoroda nebegalioja arba jau panaudota** on the sign-up form                                              | The invitation expired or was already used                                                                                                            | Sign in, or join the waitlist again                           |
+| Ką matote                                                           | Kodėl                                                                                                                                       | Ką daryti                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Prisijungimo ekranas, nors buvote prisijungę                        | Serveris atsakė `401 unauthenticated`: sesija baigėsi (po 7 dienų), atsijungėte kitoje kortelėje arba administratorius užbaigė Jūsų sesijas | Prisijunkite iš naujo                                            |
+| **Patvirtink VU el. paštą**                                         | `403 email_not_allowed` arba `email_not_verified`: paskyroje nėra patvirtinto VU adreso                                                     | [Pridėkite ir patvirtinkite VU adresą](#vu-adreso-pridėjimas)    |
+| **Tinka tik @vu.lt arba @\*.vu.lt adresai … be „+“ ženklo**         | Įvestas adresas nėra VU adresas arba jame yra `+`                                                                                           | Įveskite savo VU adresą be `+` dalies                            |
+| **Ši paskyra užblokuota.**                                          | `403 banned`: administratorius užblokavo paskyrą                                                                                            | Susisiekite su VU/place komanda                                  |
+| Mygtukas skaičiuoja laiką atgal: **Kitas pikselis po …**            | `429` su kodu `cooldown`: Jūsų pauzė dar nesibaigė, taip pat ir tada, kai paskutinis pikselis padėtas iš kitos kortelės ar įrenginio        | Palaukite; mygtukas vėl pasiūlys langelį pats                    |
+| **Sritis (…)–(…) užrakinta. Pasirink kitą langelį.**                | `423 locked`: administratorius užrakino tą sritį                                                                                            | Pasirinkite langelį už srities ribų                              |
+| **Pikselio padėti nepavyko. Bandyk dar kartą.**                     | Serveris nepasiekiamas, įvyko klaida arba jis atmetė pikselį dėl kitos priežasties, pavyzdžiui, per daug užklausų                           | Netrukus bandykite dar kartą                                     |
+| **Nepavyko užkrauti drobės**                                        | Drobės nepavyko įkelti                                                                                                                      | Patikrinkite interneto ryšį ir paspauskite **Bandyti dar kartą** |
+| **Ryšys nutrūko, jungiamasi iš naujo…**                             | Nutrūko gyvas ryšys                                                                                                                         | Nieko: puslapis prisijungs iš naujo pats                         |
+| **Ši nuoroda nebegalioja arba jau panaudota** registracijos formoje | Kvietimas nebegalioja arba jau panaudotas                                                                                                   | Prisijunkite arba įsirašykite į laukiančiųjų sąrašą iš naujo     |
 
-![A blocked account: the page shows the refusal instead of the canvas](../assets/guides/banned.png)
+![Užblokuota paskyra: vietoj drobės puslapis rodo atsisakymą](../assets/guides/banned.png)
 
 > [!TODO]
-> Where should a blocked user, or anyone with a question, write to? The site names no contact address yet: add it here and to the blocked screen.
+> Kur turėtų kreiptis užblokuotas naudotojas ar bet kas, turintis klausimų? Svetainėje kontaktinis adresas dar nenurodytas: jį reikia įrašyti čia ir užblokuotos paskyros ekrane.

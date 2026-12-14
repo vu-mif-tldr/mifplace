@@ -85,7 +85,7 @@ config:
 flowchart TB
     open(["Atidaro vu.place"]) --> s1
     s1["1.0 Prisijungimo langas"]
-    s2["2.0 Clerk: prisijungimas<br/>el. pašto kodu, slaptažodžiu ar passkey"]
+    s2["2.0 Clerk: prisijungimas<br/>el. pašto kodu, slaptažodžiu ar prieigos raktu"]
     s3["3.0 Clerk: laukiančiųjų sąrašas"]
     mail[/"El. paštas: kvietimas"/]
     s4["4.0 Clerk: registracija pagal kvietimą"]
