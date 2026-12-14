@@ -51,8 +51,9 @@ try {
   db.close();
 }
 
+const { liveStats, ...started } = await startServer({ clerk: loadClerk() });
 const startup = {
-  ...(await startServer({ clerk: loadClerk() })),
+  ...started,
   node: `${process.version} ${process.platform}-${process.arch}`,
 };
 report('startup', startup);
@@ -60,11 +61,16 @@ report('startup', startup);
 // An hour of samples is more than any scenario takes
 const KEEP = 3600;
 const samples: Sample[] = [];
-startProbe(dbPath, (sample) => {
-  samples.push(sample);
-  if (samples.length > KEEP) samples.shift();
-  report('sample', sample);
-});
+startProbe(
+  dbPath,
+  (sample) => {
+    samples.push(sample);
+    if (samples.length > KEEP) samples.shift();
+    report('sample', sample);
+  },
+  1000,
+  () => liveStats().buffered
+);
 
 const probePort = Number(process.env.LOAD_PROBE_PORT);
 if (probePort) {

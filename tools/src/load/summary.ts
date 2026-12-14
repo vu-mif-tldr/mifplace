@@ -39,6 +39,11 @@ export interface ServerStats {
   cpuMax: number;
   rssMax: number;
   heapMax: number;
+  // The most memory outside the V8 heap (external), in Buffers alone, and queued for the
+  // WebSocket clients, summed over them (each client counts the batch it shares with the others)
+  externalMax: number;
+  arrayBuffersMax: number;
+  wsBufferedMax: number;
   // The database with its WAL at the first and the last sample
   dbFirst: number;
   dbLast: number;
@@ -212,6 +217,9 @@ export function serverStats(samples: readonly Sample[]): ServerStats {
     cpuMax: max((s) => s.cpu),
     rssMax: max((s) => s.rss),
     heapMax: max((s) => s.heapUsed),
+    externalMax: max((s) => s.external),
+    arrayBuffersMax: max((s) => s.arrayBuffers),
+    wsBufferedMax: max((s) => s.wsBuffered),
     dbFirst: samples[0]?.dbBytes ?? 0,
     dbLast: samples[samples.length - 1]?.dbBytes ?? 0,
   };
@@ -244,6 +252,8 @@ export function stressOf(
 
 const mb = (bytes: number) => `${round(bytes / 1024 / 1024)} MiB`;
 const kb = (bytes: number) => `${round(bytes / 1024)} KiB`;
+// A number of MiB for a table cell
+const mib = (bytes: number) => Math.round(bytes / 1024 / 1024);
 const pct = (share: number) => `${round(share * 100, 2)} %`;
 
 function table(head: string[], rows: (string | number)[][]): string {
@@ -372,6 +382,9 @@ export function renderMarkdown(result: Result): string {
           'Dropped',
           'CPU avg %',
           'Loop lag p99 ms',
+          'RSS MiB',
+          'Buffers MiB',
+          'WS queued MiB',
         ],
         result.stress.map((s) => [
           s.rate,
@@ -383,6 +396,9 @@ export function renderMarkdown(result: Result): string {
           s.dropped,
           s.server.cpuAvg,
           s.server.lagP99,
+          mib(s.server.rssMax),
+          mib(s.server.arrayBuffersMax),
+          mib(s.server.wsBufferedMax),
         ])
       ),
       ''
@@ -405,7 +421,7 @@ export function renderMarkdown(result: Result): string {
   facts.push(
     `server CPU ${s.cpuAvg} % avg, ${s.cpuMax} % max of one core`,
     `event loop lag p99 ≤ ${s.lagP99} ms, max ${s.lagMax} ms`,
-    `memory RSS ≤ ${mb(s.rssMax)}, heap ≤ ${mb(s.heapMax)}`,
+    `memory RSS ≤ ${mb(s.rssMax)}, heap ≤ ${mb(s.heapMax)}, external ≤ ${mb(s.externalMax)} (Buffers ${mb(s.arrayBuffersMax)}), queued for WebSockets ≤ ${mb(s.wsBufferedMax)} summed over the clients`,
     `database ${mb(s.dbFirst)} → ${mb(s.dbLast)} (with WAL)`
   );
   out.push(...facts.map((f) => `- ${f}`), '');

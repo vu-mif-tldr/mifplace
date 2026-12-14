@@ -16,6 +16,12 @@ export interface Sample {
   // Resident memory and the V8 heap in use, bytes
   rss: number;
   heapUsed: number;
+  // Memory of C++ objects tied to JS ones, Buffers included, and of the Buffers alone, bytes
+  external: number;
+  arrayBuffers: number;
+  // The bytes queued for the WebSocket clients and not yet written to their sockets, summed
+  // over the clients (registry.ts), when the probe is given the live server's stats
+  wsBuffered: number;
   // The database file with its WAL, bytes
   dbBytes: number;
 }
@@ -41,7 +47,8 @@ const RESOLUTION_MS = 10;
 export function startProbe(
   dbPath: string,
   emit: (sample: Sample) => void,
-  intervalMs = 1000
+  intervalMs = 1000,
+  wsBuffered: () => number = () => 0
 ): () => void {
   const delay = monitorEventLoopDelay({ resolution: RESOLUTION_MS });
   delay.enable();
@@ -62,6 +69,9 @@ export function startProbe(
       cpu: Math.round(((used.user + used.system) / 1000 / (now - at)) * 1000) / 10,
       rss: memory.rss,
       heapUsed: memory.heapUsed,
+      external: memory.external,
+      arrayBuffers: memory.arrayBuffers,
+      wsBuffered: wsBuffered(),
       dbBytes: dbBytes(dbPath),
     });
     delay.reset();

@@ -39,8 +39,13 @@ export interface LiveLog {
 // applications, 4401 echoes HTTP 401
 export const SIGNED_OUT_CODE = 4401;
 
-// What GET /health reports under WS
-export type LiveStats = { open: number; slowDropped: number; terminated: number };
+// What GET /health reports under WS; buffered is the bytes queued for the clients (registry.ts)
+export type LiveStats = {
+  open: number;
+  buffered: number;
+  slowDropped: number;
+  terminated: number;
+};
 
 export interface LiveServer {
   // Called right after a pixel is stored and applied to memory

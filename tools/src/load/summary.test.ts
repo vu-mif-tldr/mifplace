@@ -55,6 +55,9 @@ const sample = (t: number, extra: Partial<Sample> = {}): Sample => ({
   cpu: 10,
   rss: 100,
   heapUsed: 50,
+  external: 20,
+  arrayBuffers: 10,
+  wsBuffered: 0,
   dbBytes: 1000,
   ...extra,
 });
@@ -126,7 +129,7 @@ describe('serverStats', () => {
   test('the worst second and the average CPU', () => {
     const stats = serverStats([
       sample(1, { cpu: 20, lagP99: 5, dbBytes: 1000 }),
-      sample(2, { cpu: 40, lagMax: 30, rss: 300, dbBytes: 2000 }),
+      sample(2, { cpu: 40, lagMax: 30, rss: 300, wsBuffered: 4096, dbBytes: 2000 }),
     ]);
     expect(stats).toEqual({
       samples: 2,
@@ -136,6 +139,9 @@ describe('serverStats', () => {
       cpuMax: 40,
       rssMax: 300,
       heapMax: 50,
+      externalMax: 20,
+      arrayBuffersMax: 10,
+      wsBufferedMax: 4096,
       dbFirst: 1000,
       dbLast: 2000,
     });
@@ -181,7 +187,7 @@ describe('renderMarkdown', () => {
       spike: spikeOf(SUMMARY),
       live: liveOf(SUMMARY),
       stress: stressOf(SUMMARY, [], [50], 30, 0),
-      server: serverStats([sample(1, { rss: 200 * 1024 * 1024 })]),
+      server: serverStats([sample(1, { rss: 200 * 1024 * 1024, wsBuffered: 3 * 1024 * 1024 })]),
     };
     const markdown = renderMarkdown(result);
     expect(markdown).toContain('### live, 2026-12-13 21:00 UTC');
@@ -195,6 +201,8 @@ describe('renderMarkdown', () => {
     expect(markdown).not.toContain('restart:');
     expect(markdown).toContain('snapshot 38.1 KiB (11.2 KiB gzip, 11.7 KiB zstd)');
     expect(markdown).toContain('memory RSS ≤ 200 MiB');
+    expect(markdown).toContain('queued for WebSockets ≤ 3 MiB summed over the clients');
+    expect(markdown).toContain('| RSS MiB | Buffers MiB | WS queued MiB |');
   });
 
   test('startup: the start on the whole log and the restart from the saved canvas', () => {

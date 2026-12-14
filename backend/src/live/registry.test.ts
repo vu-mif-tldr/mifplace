@@ -78,11 +78,11 @@ describe('ConnectionRegistry', () => {
 
     registry.send(first.connection, 'hello');
 
-    expect(first.socket.send).toHaveBeenCalledWith('hello');
+    expect(first.socket.send).toHaveBeenCalledWith('hello', { binary: false });
     expect(second.socket.send).not.toHaveBeenCalled();
   });
 
-  it('broadcasts the same text to every open connection', () => {
+  it('broadcasts one Buffer of the text to every open connection, as a text frame', () => {
     const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
 
     const first = addFakeSocket(registry);
@@ -90,8 +90,12 @@ describe('ConnectionRegistry', () => {
 
     registry.broadcast('pixels');
 
-    expect(first.socket.send).toHaveBeenCalledWith('pixels');
-    expect(second.socket.send).toHaveBeenCalledWith('pixels');
+    const [[frame, options]] = first.socket.send.mock.calls;
+    expect(frame).toEqual(Buffer.from('pixels'));
+    expect(options).toEqual({ binary: false });
+    // The same bytes for both, not a copy each (MP-164)
+    expect(second.socket.send).toHaveBeenCalledWith(frame, { binary: false });
+    expect(second.socket.send.mock.calls[0][0]).toBe(frame);
   });
 
   it('does not send to a socket that is not open', () => {
@@ -119,9 +123,25 @@ describe('ConnectionRegistry', () => {
     expect(socket.terminate).toHaveBeenCalledOnce();
     expect(registry.stats()).toEqual({
       open: 0,
+      buffered: 0,
       slowDropped: 1,
       terminated: 1,
     });
+  });
+
+  it('sums the bytes queued for the open connections', () => {
+    const registry = new ConnectionRegistry({ maxBufferedBytes: 100 });
+    const first = addFakeSocket(registry);
+    const second = addFakeSocket(registry);
+    const closing = addFakeSocket(registry);
+    closing.socket.autoClose = false;
+
+    first.socket.bufferedAmount = 30;
+    second.socket.bufferedAmount = 40;
+    closing.socket.bufferedAmount = 50;
+    registry.close(closing.connection, 1000, 'bye');
+
+    expect(registry.stats()).toMatchObject({ open: 2, buffered: 70 });
   });
 
   it('allows sending at the buffer limit', () => {
@@ -132,7 +152,7 @@ describe('ConnectionRegistry', () => {
 
     registry.send(connection, 'hello');
 
-    expect(socket.send).toHaveBeenCalledWith('hello');
+    expect(socket.send).toHaveBeenCalledWith('hello', { binary: false });
     expect(socket.terminate).not.toHaveBeenCalled();
   });
 

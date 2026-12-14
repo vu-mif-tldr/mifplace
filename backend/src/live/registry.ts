@@ -20,6 +20,9 @@ export interface RegistryHooks {
   onClose?(connection: Connection, code: number): void;
 }
 
+// Without it ws sends a Buffer as a binary frame
+const TEXT = { binary: false };
+
 type RegisteredConnection = {
   connection: Connection;
   ws: WebSocket;
@@ -96,7 +99,8 @@ export class ConnectionRegistry {
     );
   }
 
-  send(connection: Connection, data: string): void {
+  // A Buffer goes out as a text frame too: the clients get JSON either way
+  send(connection: Connection, data: string | Buffer): void {
     const entry = this.connections.get(connection.id);
 
     if (!entry || !this.isActive(entry)) {
@@ -109,12 +113,16 @@ export class ConnectionRegistry {
       return;
     }
 
-    entry.ws.send(data);
+    entry.ws.send(data, TEXT);
   }
 
+  // Encoded once for all clients (MP-164). ws queues a Buffer without copying it, and Node hands
+  // it to the socket by reference, so every client that has not sent it yet holds the same bytes.
+  // A string would be turned into bytes on the way to each socket, a copy per client.
   broadcast(data: string): void {
+    const frame = Buffer.from(data);
     for (const { connection } of this.connections.values()) {
-      this.send(connection, data);
+      this.send(connection, frame);
     }
   }
 
@@ -180,17 +188,23 @@ export class ConnectionRegistry {
     return this.connections.size;
   }
 
-  stats(): { open: number; slowDropped: number; terminated: number } {
+  // buffered: the bytes queued for the open connections and not yet written to their sockets,
+  // summed. A message that went to every client counts once per client, though all of them
+  // queue the same bytes.
+  stats(): { open: number; buffered: number; slowDropped: number; terminated: number } {
     let open = 0;
+    let buffered = 0;
 
     for (const entry of this.connections.values()) {
       if (this.isActive(entry)) {
         open++;
+        buffered += entry.ws.bufferedAmount;
       }
     }
 
     return {
       open,
+      buffered,
       slowDropped: this.slowDropped,
       terminated: this.terminated,
     };
