@@ -177,8 +177,9 @@ function startLocal(): LoadServer {
     MIFPLACE_LOAD_TEST: '1',
     NODE_ENV: 'production',
     PORT: String(port),
-    // k6 sends every user from an address of its own in X-Forwarded-For (mifplace.js), as
-    // Caddy does in production; from Docker the requests come through its private network
+    // k6 sends every user from one address in X-Forwarded-For (mifplace.js), a lecture hall
+    // behind one campus NAT, as Caddy passes it in production; from Docker the requests come
+    // through its private network
     TRUST_PROXY: 'loopback, uniquelocal',
     // stress places without a cooldown; everything else runs with the one of production
     PIXEL_COOLDOWN_SECONDS: scenario === 'stress' ? '0' : '60',

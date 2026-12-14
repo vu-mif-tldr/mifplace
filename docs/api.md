@@ -4,35 +4,33 @@
 
 ## 1. HTTP endpoints
 
-**Rate limits.** Every endpoint counts requests per client IP on its own; above the limit the answer is `429` with the usual body `{"success":false,"error":"..."}`, without a `code` (the [cooldown](#cooldown) `429` of `POST /api/pixels` has one). The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../.env.example)):
+**Rate limits.** Every endpoint has its own limit, counted on its own; above it the answer is `429` with the usual body `{"success":false,"error":"..."}`, without a `code` (the [cooldown](#cooldown) `429` of `POST /api/pixels` has one). The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../.env.example)).
 
-| Endpoint                                                        | Setting                             | Default |
-| --------------------------------------------------------------- | ----------------------------------- | ------- |
-| `GET /api/palette`                                              | `RATE_LIMIT_PALETTE_PER_MINUTE`     | 120/min |
-| `GET /api/canvas/size`                                          | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE` | 120/min |
-| `GET /api/canvas`                                               | `RATE_LIMIT_CANVAS_PER_MINUTE`      | 20/min  |
-| `POST /api/pixels`                                              | `RATE_LIMIT_PIXELS_PER_MINUTE`      | 300/min |
-| `GET /api/cooldown`                                             | `RATE_LIMIT_COOLDOWN_PER_MINUTE`    | 120/min |
-| `GET /api/auth/me`, `GET /api/auth/config` (each its own count) | `RATE_LIMIT_AUTH_PER_MINUTE`        | 120/min |
-| `/api/admin/*` (all together)                                   | `RATE_LIMIT_ADMIN_PER_MINUTE`       | 120/min |
-| Every `/api` route with a session                               | `RATE_LIMIT_SESSION_PER_MINUTE`     | 600/min |
-| `POST /api/webhooks/clerk`                                      | `RATE_LIMIT_WEBHOOK_PER_MINUTE`     | 60/min  |
-| The page, its files, the 404 page                               | `RATE_LIMIT_OTHER_PER_MINUTE`       | 120/min |
+**Who is counted.** A request with a verified Clerk session counts for its user, one without counts for its client IP (MP-167). Campus Wi-Fi puts a whole lecture hall behind one address, so the signed-in requests are never limited per IP: 1000 students behind one address can open the page and place a pixel a minute each. The limits per IP are left where nobody is known: requests without a session (one bot or script), and the page with its files and `GET /api/auth/config`, which a browser fetches before it signs in; those are sized for a hall. A user who changes addresses keeps their count.
 
-The routes that need a session (see "Sessions" below) also count together, before the session is checked, so a request without one is limited too: `RATE_LIMIT_SESSION_PER_MINUTE`. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
+| Endpoint                                    | Setting                                  | Counted per                 | Default    |
+| ------------------------------------------- | ---------------------------------------- | --------------------------- | ---------- |
+| `GET /api/palette`                          | `RATE_LIMIT_PALETTE_PER_MINUTE`          | user (IP without a session) | 120/min    |
+| `GET /api/canvas/size`                      | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE`      | user (IP without a session) | 120/min    |
+| `GET /api/canvas`                           | `RATE_LIMIT_CANVAS_PER_MINUTE`           | user (IP without a session) | 20/min     |
+| `GET /api/cooldown`                         | `RATE_LIMIT_COOLDOWN_PER_MINUTE`         | user                        | 120/min    |
+| `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | user                        | 60/min     |
+| `POST /api/pixels` without a session        | `RATE_LIMIT_PIXELS_PER_MINUTE`           | IP                          | 300/min    |
+| `/api/admin/*` (all together)               | `RATE_LIMIT_ADMIN_PER_MINUTE`            | user                        | 120/min    |
+| Every `/api` route with a session, together | `RATE_LIMIT_SESSION_PER_USER_PER_MINUTE` | user                        | 600/min    |
+| The same without a verified session         | `RATE_LIMIT_SESSION_PER_MINUTE`          | IP                          | 600/min    |
+| `GET /api/auth/me`                          | `RATE_LIMIT_AUTH_PER_USER_PER_MINUTE`    | user                        | 120/min    |
+| `GET /api/auth/config`, `/me` without one   | `RATE_LIMIT_AUTH_PER_MINUTE`             | IP, each its own count      | 2400/min   |
+| `POST /api/webhooks/clerk`                  | `RATE_LIMIT_WEBHOOK_PER_MINUTE`          | IP                          | 60/min     |
+| The page, its files, the 404 page           | `RATE_LIMIT_OTHER_PER_MINUTE`            | IP                          | 20 000/min |
 
-**Limits per user.** Many students share one address on campus Wi-Fi, and one person can change addresses, so the routes with a session are counted per signed-in user as well, on top of the per-IP limits above. The answer is the same `429`.
+The routes that need a session (see "Sessions" below) are counted together before the session is checked, so every request is counted before the check answers it: per user when the request has a verified Clerk session (also one the check then refuses, such as a blocked account), per IP when it has none. Without a session they are answered `401` until `RATE_LIMIT_SESSION_PER_MINUTE`, then `429`. "IP without a session" in the table matters only on a server without accounts (tests). A first visit of the page fetches up to about 18 files, so `RATE_LIMIT_OTHER_PER_MINUTE` lets about a thousand browsers behind one address open it in the same minute. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
 
-| Endpoint                                    | Setting                                  | Default |
-| ------------------------------------------- | ---------------------------------------- | ------- |
-| `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | 60/min  |
-| Every `/api` route with a session, together | `RATE_LIMIT_SESSION_PER_USER_PER_MINUTE` | 600/min |
-
-These only stop a script that floods the API. They are not the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
+These only stop a script that floods the API. None of them is the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
 
 **Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/admin/*`, 64 KiB for `POST /api/webhooks/clerk`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
 
-**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `webhook signature`) and the client: the user id when signed in, otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
+**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `webhook signature`) and the client: the user id after the session check (`user 42`), the Clerk user id before it (`clerk user_2abc`, the limits counted before the check), otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
 
 **Sessions.** Every `/api` route needs a Clerk session of a person who may use the canvas ([Accounts](#accounts-apiauth)): Clerk's token as `Authorization: Bearer <token>`, which the page sends, or Clerk's `__session` cookie, which the browser sends by itself. The exceptions are `GET /api/auth/me`, `GET /api/auth/config` and [`POST /api/webhooks/clerk`](#clerk-webhook-post-apiwebhooksclerk), which Clerk signs instead; `GET /health` is public too. A route added later is closed without saying so.
 

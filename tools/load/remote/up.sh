@@ -44,12 +44,9 @@ gunzip -c "$DIR/mifplace-load.tar.gz" | docker load
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 
 echo "== 2/4 Container (seeds 2000 users and 1 000 000 events first, a few seconds)"
-# Every virtual user comes through Cloudflare from the one address of the test machine, so the
-# limits per IP are lifted; the limits per user and the cooldown stay those of production.
-LIMITS=()
-for name in PALETTE CANVAS_SIZE CANVAS PIXELS COOLDOWN AUTH ADMIN SESSION OTHER WEBHOOK; do
-  LIMITS+=(-e "RATE_LIMIT_${name}_PER_MINUTE=10000000")
-done
+# Every virtual user comes through Cloudflare from the one address of the test machine, as a
+# lecture hall behind one campus NAT: the limits are those of production, the signed-in
+# requests count per user (MP-167).
 docker run -d --name "$NAME" --restart no \
   --memory 1024m \
   -p 127.0.0.1:3100:3100 -p 127.0.0.1:3101:3101 \
@@ -57,7 +54,6 @@ docker run -d --name "$NAME" --restart no \
   -e HOST=0.0.0.0 -e PORT=3100 -e LOAD_PROBE_PORT=3101 \
   -e DB_PATH=/tmp/run.db -e LOAD_SEED=2000,1000000,128x128 \
   -e TRUST_PROXY=uniquelocal -e PIXEL_COOLDOWN_SECONDS=60 -e ALLOWED_EMAIL_DOMAINS=vu.lt \
-  "${LIMITS[@]}" \
   --log-opt max-size=10m --log-opt max-file=2 \
   "$IMAGE" >/dev/null
 for _ in $(seq 1 60); do

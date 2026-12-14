@@ -57,7 +57,7 @@ The pieces are in `tools/`: `load/mifplace.js` (the k6 scenarios), `src/load/run
 - **The server is the production build** (`backend/dist`), started through the same `startServer()` (`backend/src/boot.ts`) as `npm start`, with the production defaults: cooldown 60 s, the rate limits of `rate-limits.ts`, `WS_BATCH_MS` 100, `WS_MAX_CONNECTIONS` 2000. `stress` alone turns the cooldown off.
 - **k6 asks for compression** (`Accept-Encoding: gzip, deflate, br, zstd`) as a browser does. It matters only through Caddy: without it the first spike on the VM moved 96 MB and took 27 s instead of 7.8 s.
 - **The users are not Clerk's.** Clerk cannot sign in 2000 people for a test, so the load server gets another account provider (`tools/src/load/accounts.ts`): `Authorization: Bearer load-17` is the Clerk user `load_17` with the verified address `load-17@vu.lt`. From there on it is the real code: the local user row is looked up for every request, the ban and the domain are checked, the cooldown and the limits are counted per user. The load server refuses to start without `MIFPLACE_LOAD_TEST=1`, which only the runner sets.
-- **Every user has an address of its own:** k6 sends it in `X-Forwarded-For` and the server trusts it (`TRUST_PROXY=loopback, uniquelocal`), as it trusts Caddy in production, so the limits per IP count every user on their own.
+- **Every user had an address of its own** in the runs below: k6 sent it in `X-Forwarded-For` and the server trusted it (`TRUST_PROXY=loopback, uniquelocal`), as it trusts Caddy in production, so the limits per IP counted every user on their own. That hid the limits per IP from the test: in production a lecture hall behind one campus NAT shared them, and `GET /api/canvas` refused the 21st page load of the address in a minute. Since MP-167 the signed-in requests count per user, and k6 sends every user from one address (`10.0.0.1`), as a hall behind one NAT; see [Since MP-167](#since-mp-167-one-address-for-everyone).
 - **The database** (`tools/src/load/seed.ts`) has the schema of the migrations, the 2000 users and a log of a million events: every cell painted once, then random cells, colors and users, one event every 150 ms up to ten minutes ago. That is about 42 hours of 400 pixels a minute (a fifth of the 2000 users active). Every run starts from a copy of it.
 - **The pixels** of `steady` and `live`: each active user places one every 61 s, a second above the cooldown, so that k6's scheduling never brings one too early and turns it into a `429`. 2000 users make 32.8 pixels a second. Every pixel has its own `requestId`, as the page sends.
 - **The server measures itself** once a second (`tools/src/load/probe.ts`): event loop delay (`monitorEventLoopDelay`, p50/p99/max of the second, the 10 ms sampling interval subtracted), CPU of the process in % of one core, RSS and V8 heap, the size of the database with its WAL. The start logs how it built the canvas in memory and how long it took (`Canvas loaded up to event … from the whole log, N events …` or `… from the canvas saved at event … and N events after it …`, also in the production log).
@@ -86,7 +86,7 @@ What changes, and what undoes it:
 
 Caddy also gets a certificate for `load.vu.place`, so the name appears in the public Certificate Transparency logs; the certificate stays in Caddy's storage, unused.
 
-In the container the limits per IP are lifted (every virtual user arrives from the test machine's one address through Cloudflare), while the limits per user and the cooldown of 60 s stay those of production. The load server keeps its database between runs, so a run that places pixels must start at least 61 s after the previous one that placed pixels ended, or its first pixels meet the cooldown of the users that run left (a rehearsal that skipped it lost 23 pixels of 3935 to `429`); `spike` and `startup` place none. `runs.sh` keeps those pauses.
+In the container of these runs the limits per IP were lifted (every virtual user arrives from the test machine's one address through Cloudflare), while the limits per user and the cooldown of 60 s stayed those of production. Since MP-167 `up.sh` lifts nothing: the signed-in requests count per user, and the limits are those of production. The load server keeps its database between runs, so a run that places pixels must start at least 61 s after the previous one that placed pixels ended, or its first pixels meet the cooldown of the users that run left (a rehearsal that skipped it lost 23 pixels of 3935 to `429`); `spike` and `startup` place none. `runs.sh` keeps those pauses.
 
 Cloudflare sees all the virtual users come from one address. It passed the HTTP load and the spike, but it holds only about 1300 to 1480 WebSockets from one address and answers further upgrades with `503` itself ([Results on the VM](#results-on-the-vm)), so `live` on the VM with 2000 sockets cannot pass its threshold; `--sockets 1400` stays near the limit.
 
@@ -236,6 +236,17 @@ The snapshot (`GET /api/canvas`, 128×128) is 38.1 KiB of JSON, 11.2 KiB with gz
 | compressed, as a browser         | 3285 / 4454 / 7843       |                     2353 |         0 |            104 |              49 |
 
 Node was busy for about a second, as in Docker, but the rest of the time went before it: Caddy took up to 210 % CPU (TLS for the connections Cloudflare opens to the VM, and compressing 2000 snapshots), and for a second the VM's four vCPUs were 97 % busy. vu.place and kosmakov.dk, checked every 15 s, answered within 2 s all through the runs.
+
+### Since MP-167: one address for everyone
+
+The runs above gave every user an address of their own, so they never met the limits per IP. In production a lecture hall behind one campus NAT shared them: with `RATE_LIMIT_CANVAS_PER_MINUTE` at 20 per IP, the 21st page load of the address in a minute got `429`. Since MP-167 a signed-in request counts for its user, and only the requests without a session, the page with its files and `GET /api/auth/config` count per IP (sized for a hall, [api.md](api.md)). k6 now sends all users from one address, and the same scenarios with the limits of production, nothing lifted, pass (local process, 2026-12-14):
+
+| Run                              | Requests                                                 | Failed | `429` |
+| -------------------------------- | -------------------------------------------------------- | -----: | ----: |
+| `spike`, connections open before | 2000 pages (me, palette, size, canvas, cooldown) at once |    0 % |     0 |
+| `steady`, 100 %, 3 min           | 2000 pages, then 5902 pixels                             |    0 % |     0 |
+
+Latencies are those of the earlier runs (spike page p95 748 ms; steady `POST /api/pixels` p95 1.5 ms). The backend test `rate-limit.test.ts` holds the acceptance of MP-167 with the default limits: 1000 signed-in users behind one address open the page (the page and 17 files, `GET /api/auth/config`, `/me`, palette, size, canvas, cooldown) and place a pixel each without a `429`, while one user, or one script without a session, is still refused.
 
 ### Conclusions
 

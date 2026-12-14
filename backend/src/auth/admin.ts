@@ -31,7 +31,7 @@ import {
 } from '@mifplace/shared';
 import type { PixelCooldown } from '../cooldown.js';
 import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
-import { limiter, type RateLimits } from '../rate-limits.js';
+import { perClient, type RateLimits } from '../rate-limits.js';
 import { sessionUser } from './guard.js';
 import type { ClerkAuthProvider, SessionsEnded } from './clerk.js';
 
@@ -174,7 +174,7 @@ export function createAdminRouter(
 ): Router {
   const router = Router();
   router.use(
-    limiter('RATE_LIMIT_ADMIN_PER_MINUTE', limits.adminPerMinute),
+    perClient({ name: 'RATE_LIMIT_ADMIN_PER_MINUTE', limit: limits.adminPerMinute }),
     jsonBody(FORM_BODY_LIMIT)
   );
   router.use((_req, res, next) => {
