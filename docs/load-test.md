@@ -1,0 +1,231 @@
+# Load test
+
+How many people the single-process design (Node, SQLite in WAL mode, the canvas in memory, ADR-0005) can serve, measured instead of estimated (MP-66). The load model: 2000 users, each placing one pixel a minute (the cooldown), every one of them loading the page once, all 2000 reloading at the same moment after a deploy, and 2000 pages holding the WebSocket open.
+
+## In short
+
+Measured on 2026-12-13 on an Apple M5 Pro, the server as a local process and in Docker limited to one CPU and 1 GiB (the size of the production VM); the details are in [Results](#results). On 2026-12-14 the main scenarios ran again on the production VM through Cloudflare and Caddy ([Results on the VM](#results-on-the-vm)).
+
+- **The target is met many times over.** 2000 users placing a pixel a minute (32.8 a second) after all of them loaded the page: `POST /api/pixels` p95 2.5 ms and p99 5.4 ms in one CPU (target: p95 under 100 ms), no failed request, 8 % of the core on average. With the 2000 WebSockets open as well: p95 28.6 ms, 22 % of the core, every event delivered, p95 61 ms after it was written.
+- **The first bottleneck is the spike, not the pixels.** 2000 pages loading at the same moment keep the one event loop busy for 0.8 to 1.2 s, much of it in `GET /api/canvas`, which builds and serializes the 16 384 cells again for every request. In one CPU the last of the 2000 pages was complete after 1.3 s over open connections, after 5.1 s when the 2000 also opened their TCP connections at that moment. Nothing failed; pixels and WebSocket batches wait while it lasts.
+- **Headroom of the pixel path: about 100 times** in one CPU: without the cooldown it placed 3200 pixels a second with all 2000 WebSockets open (p95 51 ms, nothing failed, no event missed) and 6400 a second without them. Above that pixels queue up rather than fail; with the sockets the memory then grows towards the 1 GiB limit (outgoing WebSocket buffers, see the follow-ups).
+- **The database grows by about 51 bytes an event** with its indexes: 137 MiB a day if all 2000 users placed a pixel every minute around the clock, 27 MiB a day at a fifth of them.
+- **The start reads the log at 0.24 µs an event** in one CPU: 0.26 s for a million events, 2.4 s for ten million. A day of all 2000 users (2.8 million events) adds 0.7 s.
+- **The snapshot** of the 128×128 canvas is 38.1 KiB of JSON, 11.2 KiB after gzip (Caddy compresses it), served in 3 to 11 ms when the server is idle.
+- **MP-88:** 50 WebSockets got every event, delivery p95 105 ms (the 100 ms batch), about 126 ms on the VM through Cloudflare; with 2000 sockets p95 61 ms.
+- **On the VM** the target holds end to end (`POST /api/pixels` p95 48 ms from the test machine, about 40 ms of it the network) and the spike takes 7.8 s, bound by the whole VM (Caddy's TLS and compression, then Node). **Cloudflare lets one client address hold only about 1300 to 1480 WebSockets** and answers the rest with `503` itself: a risk for many students behind one campus NAT (MP-163).
+
+## Run it
+
+[k6](https://grafana.com/docs/k6/latest/) runs the scenarios: `brew install k6` on macOS (other systems: the [k6 install page](https://grafana.com/docs/k6/latest/set-up/install-k6/)). Docker is needed only for `--docker`. From the repository root:
+
+```bash
+npm run load -- steady                 # the 2000 users for 3 minutes
+npm run load -- steady --docker        # the same with the server in 1 CPU and 1 GB
+```
+
+`npm run load` builds the backend (`shared`, `db`, `backend`), seeds the database the first time, starts the server, runs k6, stops the server and prints the result as the tables below. Everything stays in `data/load/` (ignored by git): the seeded databases and `results/<date>-<scenario>/` with `result.md`, `result.json`, k6's summary `k6.json`, the server's samples `samples.json` and its log `server.log`. A run takes the duration of its scenario plus a few seconds; the first one also seeds (2 s for a million events).
+
+| Scenario  | What happens                                                                                                                                                                 | Pass criteria (k6 thresholds)                                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `steady`  | Every active user loads the page once (`GET /api/auth/me`, then `/api/palette`, `/api/canvas/size`, `/api/canvas`, `/api/cooldown` together), then places a pixel every 61 s | `POST /api/pixels` p95 under 100 ms, no failed request                                   |
+| `spike`   | All users load the page at the same moment                                                                                                                                   | none: the time until the last page is complete is the result                             |
+| `live`    | Every user holds the WebSocket open (`/api/ws`), the active ones place pixels as in `steady`                                                                                 | as `steady`, plus every socket opens, no event is missed, delivery p95 under 5 s (NFR-1) |
+| `stress`  | Pixels without a cooldown, in steps of a growing rate (`--steps`, `--step-s` seconds each); with `--ws` while every user holds the WebSocket open                            | none: where latency grows or k6 cannot place the asked rate is the result                |
+| `startup` | Only the start of the server (reading the log into memory) and the size of the snapshot, no k6                                                                               |                                                                                          |
+
+| Option                | Default                       | Meaning                                                                                                     |
+| --------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `--users`             | 2000                          | Users in the database and in the scenario                                                                   |
+| `--share`             | 1                             | Share of the users placing pixels in `steady` and `live` (1: everybody, all the time: 32.8 pixels a second) |
+| `--duration`          | `3m`                          | Length of `steady` and `live` (`90s`, `5m`)                                                                 |
+| `--cold`              | off                           | `spike`: every user also opens its TCP connection in the spike (see below)                                  |
+| `--steps`, `--step-s` | `50,100,200,400,800,1600`, 30 | `stress`: pixels a second of each step, seconds per step                                                    |
+| `--ws`                | off                           | `stress`: every user holds the WebSocket open meanwhile                                                     |
+| `--events`, `--size`  | 1000000, `128x128`            | Events in the seeded log, canvas size; another combination seeds another database                           |
+| `--sockets`           | all users                     | `live`, `stress --ws`: only the first n users hold the WebSocket (the server takes 2000)                    |
+| `--delivery-p95`      | 5000                          | `live`: the delivery threshold in ms (MP-88 asks 1000)                                                      |
+| `--docker`            | off                           | The server in Docker with `--cpus` (1) and `--memory` (`1g`): the size of the production VM                 |
+| `--target`            | none                          | Run against a load server already running at this URL instead of starting one (see [On the VM](#on-the-vm)) |
+| `--machine`           | none                          | With `--target`: the server's hardware, for the results                                                     |
+| `--port`              | 3100                          | Port of the load server                                                                                     |
+
+The pieces are in `tools/`: `load/mifplace.js` (the k6 scenarios), `src/load/run.ts` (the runner), `src/load/server.ts` (the load server), `src/load/accounts.ts` (its users), `src/load/seed.ts` (the database), `src/load/probe.ts` and `src/load/summary.ts` (the measurements), `load/Dockerfile`, `load/remote/` (the run on the VM).
+
+## What is measured, and how
+
+- **The server is the production build** (`backend/dist`), started through the same `startServer()` (`backend/src/boot.ts`) as `npm start`, with the production defaults: cooldown 60 s, the rate limits of `rate-limits.ts`, `WS_BATCH_MS` 100, `WS_MAX_CONNECTIONS` 2000. `stress` alone turns the cooldown off.
+- **k6 asks for compression** (`Accept-Encoding: gzip, deflate, br, zstd`) as a browser does. It matters only through Caddy: without it the first spike on the VM moved 96 MB and took 27 s instead of 7.8 s.
+- **The users are not Clerk's.** Clerk cannot sign in 2000 people for a test, so the load server gets another account provider (`tools/src/load/accounts.ts`): `Authorization: Bearer load-17` is the Clerk user `load_17` with the verified address `load-17@vu.lt`. From there on it is the real code: the local user row is looked up for every request, the ban and the domain are checked, the cooldown and the limits are counted per user. The load server refuses to start without `MIFPLACE_LOAD_TEST=1`, which only the runner sets.
+- **Every user has an address of its own:** k6 sends it in `X-Forwarded-For` and the server trusts it (`TRUST_PROXY=loopback, uniquelocal`), as it trusts Caddy in production, so the limits per IP count every user on their own.
+- **The database** (`tools/src/load/seed.ts`) has the schema of the migrations, the 2000 users and a log of a million events: every cell painted once, then random cells, colors and users, one event every 150 ms up to ten minutes ago. That is about 42 hours of 400 pixels a minute (a fifth of the 2000 users active). Every run starts from a copy of it.
+- **The pixels** of `steady` and `live`: each active user places one every 61 s, a second above the cooldown, so that k6's scheduling never brings one too early and turns it into a `429`. 2000 users make 32.8 pixels a second. Every pixel has its own `requestId`, as the page sends.
+- **The server measures itself** once a second (`tools/src/load/probe.ts`): event loop delay (`monitorEventLoopDelay`, p50/p99/max of the second, the 10 ms sampling interval subtracted), CPU of the process in % of one core, RSS and V8 heap, the size of the database with its WAL. The start logs how long reading the log into memory took (`Canvas loaded … in N ms`, also in the production log).
+- **Delivery over WebSocket** is the time from the timestamp of an event in the log to the moment a k6 page receives it, measured on the last event of every message (earlier events of the same batch waited up to `WS_BATCH_MS` longer). Locally server and k6 share the clock; with `--target` the runner measures the server's clock against its own (the best of five round trips, so within half a round trip) and k6 corrects for it. A page also counts the events it missed (a hole between two messages).
+- **The snapshot** is fetched once before the scenario: its size as JSON and after gzip and zstd, which Caddy applies in production (`encode zstd gzip` in `deploy/Caddyfile`).
+
+### What is not in the path
+
+- **Clerk's middleware.** In production every request carries a session token that `@clerk/express` verifies: a signature check with a cached key, no network call. It costs a fraction of a millisecond per request and is not measured here.
+- **Cloudflare and Caddy.** TLS, compression and the proxy are not in front of the load server, except in the run on the VM. Compressing the 38 KiB snapshot is Caddy's CPU, not the backend's.
+- **The browsers' TCP connections.** In production Caddy accepts them (listen backlog 4096 on Linux) and reaches the backend over its own connections. In `spike` the 2000 users therefore open their connections first, spread over 3 seconds, and all load the page at the same instant over them; `--cold` lets them connect in the spike too. On macOS the cold spike loses connections in the listen queue of the test machine (`kern.ipc.somaxconn` 128): k6 reports `dial: i/o timeout` while the server logs nothing, which says more about the laptop than about the backend.
+- **The real VM.** The Docker runs limit the server to one CPU and 1 GB, but that CPU is a core of the machine below, which is faster than a typical shared vCPU of a VPS. Treat the Docker numbers as the VM's at its best; the headroom below is large enough for that not to matter. k6 runs on the same machine, on other cores.
+
+## On the VM
+
+The same scenarios can run against the production VM through the whole chain a browser uses: Cloudflare, Caddy with TLS, the VM's CPU. They do not touch the production app: a temporary load server runs next to it in a container of its own, with its own database, behind a temporary hostname `load.vu.place` that only the test machine may reach (the load server believes anyone who says `Bearer load-<n>`). Clerk is not involved and not changed. The scripts are in `tools/load/remote/`; `up.sh` and `down.sh` run on the server with sudo, the rest on the test machine.
+
+What changes, and what undoes it:
+
+| Where      | Change                                                                                                                                                                                                           | Undone by                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Cloudflare | DNS record `load.vu.place`, A, proxied, to the VM (159.195.39.88), comment "MP-66 load test, temporary"                                                                                                          | deleting that record                                                                            |
+| VM, Docker | image `mifplace-load:remote`, container `mifplace-load` on `127.0.0.1:3100` (the app) and `:3101` (its measurements), memory 1 GB as the app's                                                                   | `down.sh`                                                                                       |
+| VM, Caddy  | a `load.vu.place` block at the end of `/etc/caddy/Caddyfile` between two marker lines, 403 for every address but the test machine's; a copy of the file before it in `/etc/caddy/Caddyfile.before-mifplace-load` | `down.sh` (puts the copy back if the file is unchanged since, otherwise removes only the block) |
+| VM, files  | `~/mifplace-load/` of dk: the image as a tarball, `up.sh`, `down.sh`                                                                                                                                             | `cleanup.sh`                                                                                    |
+
+Caddy also gets a certificate for `load.vu.place`, so the name appears in the public Certificate Transparency logs; the certificate stays in Caddy's storage, unused.
+
+In the container the limits per IP are lifted (every virtual user arrives from the test machine's one address through Cloudflare), while the limits per user and the cooldown of 60 s stay those of production. The load server keeps its database between runs, so a run that places pixels must start at least 61 s after the previous one that placed pixels ended, or its first pixels meet the cooldown of the users that run left (a rehearsal that skipped it lost 23 pixels of 3935 to `429`); `spike` and `startup` place none. `runs.sh` keeps those pauses.
+
+Cloudflare sees all the virtual users come from one address. It passed the HTTP load and the spike, but it holds only about 1300 to 1480 WebSockets from one address and answers further upgrades with `503` itself ([Results on the VM](#results-on-the-vm)), so `live` on the VM with 2000 sockets cannot pass its threshold; `--sockets 1400` stays near the limit.
+
+The whole sequence was rehearsed on the test machine first: the same container and environment as `up.sh`, behind a Caddy container with the same site block (`403` for any other address), driven by `runs.sh` with `--target`.
+
+### Runbook
+
+1. Test machine: `bash tools/load/remote/prepare.sh` builds the image for linux/amd64, copies it with `up.sh` and `down.sh` to `~/mifplace-load` on the server (ssh, no sudo) and prints the command of step 3 with the test machine's address as Cloudflare sees it.
+2. Cloudflare: create the DNS record of the table above.
+3. Owner, on the server: `sudo bash ~/mifplace-load/up.sh <address>`. It loads the image, starts the container (it seeds 2000 users and a million events first), adds the Caddy block, validates the file and reloads Caddy; if the file does not validate it puts the copy back and stops.
+4. Test machine: `curl https://load.vu.place/health` answers `200`, and from the VM itself (another address) `403`; `https://vu.place/health` is unchanged.
+5. Test machine: `bash tools/load/remote/runs.sh "<the VM>"` runs `startup`, `live --users 50 --delivery-p95 1000` (MP-88), `spike`, `steady`, `steady --share 0.2` and `live` against `https://load.vu.place`, with the pauses above: about 17 minutes. Any single run is `npm run load -- <scenario> --target https://load.vu.place --machine "<the VM>"`.
+6. Owner, on the server: `sudo bash ~/mifplace-load/down.sh`.
+7. Cloudflare: delete the record. Test machine: `bash tools/load/remote/cleanup.sh` deletes `~/mifplace-load` and checks that `load.vu.place` is gone from the Caddyfile, no copy is left and `vu.place` answers.
+
+**Stop at any time** with Ctrl-C in k6, then steps 6 and 7. `down.sh` also cleans up after a failed or half-done `up.sh`, and does nothing where there is nothing to undo. If the server is not reachable over ssh for it, the Caddy part alone is `sudo cp /etc/caddy/Caddyfile.before-mifplace-load /etc/caddy/Caddyfile && sudo systemctl reload caddy`, the Docker part `sudo docker rm -f mifplace-load`.
+
+**Watch** `https://vu.place/health` and `https://kosmakov.dk` during the runs: they share the VM. A scenario with 2000 users keeps the load server on one of its four cores for minutes, the spike a second or two.
+
+## Results
+
+All on 2026-12-13, k6 v2.4.0 on the same machine as the server. The full output of every run is `result.md` in `data/load/results/`.
+
+| Where        | Hardware                                                                       | Node                  |
+| ------------ | ------------------------------------------------------------------------------ | --------------------- |
+| Local        | Apple M5 Pro, 18 cores, 48 GiB, macOS (Darwin 25.6.0), the server as a process | v26.13.1 darwin-arm64 |
+| Docker 1 CPU | the same machine, OrbStack, the container limited to `--cpus 1 --memory 1g`    | v24.24.0 linux-arm64  |
+
+The database of every run: 2000 users, a million events, the canvas 128×128 (46.3 MiB).
+
+### Steady load and live updates
+
+2000 users, 3 minutes: everybody loads the page once, then the active ones place a pixel every 61 s. In `live` all 2000 also hold the WebSocket open.
+
+| Run             | Where  | Pixels | `POST /api/pixels` p50 / p95 / p99 / max ms | `GET /api/canvas` p95 ms | Failed | CPU avg / max % | Loop lag p99 ms | RSS MiB |
+| --------------- | ------ | -----: | ------------------------------------------- | -----------------------: | -----: | --------------- | --------------: | ------: |
+| `steady`, 100 % | local  |   5902 | 1 / 1.8 / 4 / 22                            |                        2 |      0 | 6.2 / 16.5      |              31 |     167 |
+| `steady`, 100 % | Docker |   5902 | 1.5 / 2.5 / 5.4 / 44.5                      |                      3.4 |      0 | 8.4 / 29.6      |               5 |     164 |
+| `steady`, 20 %  | local  |   1181 | 1.4 / 1.8 / 2.2 / 19                        |                      2.5 |      0 | 2.2 / 10.2      |               3 |     162 |
+| `steady`, 20 %  | Docker |   1181 | 2.8 / 3.9 / 5.5 / 40.4                      |                      4.7 |      0 | 3.3 / 9.7       |               5 |     160 |
+| `live`, 100 %   | local  |   5902 | 0.9 / 13.5 / 21.3 / 36.9                    |                      1.9 |      0 | 17.9 / 46.3     |              28 |     212 |
+| `live`, 100 %   | Docker |   5902 | 1.4 / 28.6 / 202 / 207                      |                      3.2 |      0 | 21.9 / 38.3     |              44 |     180 |
+
+WebSockets in `live`: all 2000 opened, none closed early, 11 804 000 events received, none missed. Delivery p50 / p95 / p99 / max: 28 / 46 / 53 / 72 ms locally, 39 / 61 / 68 / 644 ms in Docker. Every 100 ms the server sends one message to 2000 sockets; that is what lifts the pixel p95 from 2.5 to 28.6 ms. The p99 of about 200 ms in Docker is the CPU quota of `--cpus 1` (the container is stopped until the next 100 ms period once it used its share), not the code: locally the same run has a p99 of 21 ms.
+
+### The spike
+
+2000 users load the page (`/api/auth/me`, then palette, size, canvas and cooldown together) at the same moment.
+
+| Run                      | Where  | Page p50 / p95 / last ms | `GET /api/canvas` p95 ms | No answer | Loop blocked ms | CPU max % | RSS MiB |
+| ------------------------ | ------ | ------------------------ | -----------------------: | --------: | --------------: | --------: | ------: |
+| connections open before  | local  | 753 / 816 / 821          |                      405 |         0 |             777 |        84 |     229 |
+| connections open before  | Docker | 1033 / 1248 / 1280       |                      552 |         0 |            1192 |        81 |     189 |
+| connections opened in it | local  | 1189 / 8427 / 15 650     |                       47 |       684 |              38 |        53 |     307 |
+| connections opened in it | Docker | 2224 / 3218 / 5078       |                     2548 |         0 |              46 |        53 |     279 |
+
+The cold spike on macOS loses a third of the connections in the test machine's own listen queue (`kern.ipc.somaxconn` 128, see above): k6 gives up on them after its dial timeout while the server never sees them. In Docker (Linux, backlog 511) every connection arrives, some after a SYN retry of 1 or 3 s, which is where the 5 s of the last page come from. Behind Caddy in production the backend sees the warm case: Caddy holds the browsers' connections and reaches the backend over its own.
+
+### Without the cooldown
+
+`stress --ws`: pixels as fast as asked, 30 s per step, while 2000 users hold the WebSocket open. The steps above 1600 ran with `--users 20000 --sockets 2000`: 2000 users cannot place more than 2000 pixels a second under the limit of 60 a minute per user.
+
+| Asked px/s | Where  | Placed px/s | p50 / p95 / p99 ms | Failed | Dropped | CPU avg % | Loop lag p99 ms |
+| ---------: | ------ | ----------: | ------------------ | -----: | ------: | --------: | --------------: |
+|         50 | local  |          50 | 1.1 / 19 / 26.6    |      0 |       0 |        22 |              27 |
+|        400 | local  |         400 | 0.3 / 13.3 / 21.7  |      0 |       0 |        24 |              26 |
+|       1600 | local  |        1600 | 0.2 / 23.8 / 32.9  |      0 |       0 |        30 |              16 |
+|       3200 | local  |        3200 | 1.1 / 30.1 / 55    |      0 |       0 |        48 |              23 |
+|       6400 | local  |        4808 | 22.4 / 218 / 469   |      0 |  47 768 |        59 |              45 |
+|         50 | Docker |          50 | 1.8 / 34.8 / 202   |      0 |       0 |        25 |              45 |
+|        400 | Docker |         400 | 0.4 / 22.1 / 36    |      0 |       0 |        20 |              30 |
+|       1600 | Docker |        1600 | 0.4 / 25.3 / 38.7  |      0 |       0 |        33 |              43 |
+|       3200 | Docker |        3192 | 10.9 / 51.4 / 83.4 |      0 |     247 |        61 |              74 |
+|       6400 | Docker |        4176 | 160 / 533 / 4557   |      0 |  66 740 |        65 |            2890 |
+
+Up to 1600 pixels a second nothing failed and every event reached every socket (p95 37 ms locally, 47 ms in Docker). The CPU hardly depends on the rate there: the cost is in the one message every 100 ms to each of the 2000 sockets, which carries 5 or 160 events alike.
+
+Without the WebSockets (`stress --users 20000`):
+
+| Asked px/s | Where  | Placed px/s | p50 / p95 / p99 ms | Failed | CPU avg % | Loop lag p99 ms |
+| ---------: | ------ | ----------: | ------------------ | -----: | --------: | --------------: |
+|       6400 | local  |        6400 | 0.1 / 5 / 5.9      |      0 |        52 |               6 |
+|      12800 | local  |      10 732 | 52.7 / 77.8 / 123  |  1.2 % |        81 |              76 |
+|       6400 | Docker |        6363 | 6.7 / 40.8 / 110   |      0 |        65 |             108 |
+|      12800 | Docker |        6301 | 67.8 / 109 / 8424  | 0.19 % |        70 |             144 |
+
+The failures of the last steps are connections k6 could not open on the test machine (`network_errors`, status 0); the server refused no pixel. "Dropped" counts the pixels k6 could not even start because all its virtual users were waiting for answers: that is where the server stops keeping up. In one CPU that is about 6400 pixels a second alone and between 3200 and 6400 with 2000 sockets.
+
+In the last step with sockets the server's memory reached 899 MiB of the container's 1 GiB: every socket's outgoing buffer filled up towards the 256 KiB at which the server would drop it as slow (`WS_MAX_BUFFERED_BYTES`), and 2000 of them make 512 MiB. Part of that limit is k6's, which parses every event of 2000 sockets on the same machine (538 million in that run), but clients on a slow network would fill the buffers the same way.
+
+### Start and snapshot
+
+| Events in the log | Database | Restore, local | Restore, Docker |
+| ----------------: | -------: | -------------: | --------------: |
+|         1 000 000 | 46.3 MiB |         198 ms |          264 ms |
+|        10 000 000 |  480 MiB |        2000 ms |         2432 ms |
+
+The snapshot (`GET /api/canvas`, 128×128) is 38.1 KiB of JSON, 11.2 KiB with gzip and 11.9 KiB with zstd, whatever the length of the log.
+
+### MP-88: 50 WebSockets
+
+`live --users 50 --delivery-p95 1000`, locally, 2 minutes: all 50 sockets opened, none closed early, 4950 events received, none missed; delivery p50 / p95 / max 102 / 105 / 109 ms, the 100 ms the server waits after the first event of a batch before it sends it. On the VM through Cloudflare and Caddy (2 minutes): the same 50 of 50 and 4950 events, none missed; delivery p50 / p95 / max about 122 / 126 / 368 ms (the VM's clock was 56 ms ahead; this run predates the correction in the runner, so the 66 / 70 / 312 ms it printed are corrected here by hand).
+
+### Results on the VM
+
+2026-12-14, the production VM (kosmakov.dk: 4 vCPU AMD EPYC-Genoa under KVM, 8 GB) with the load server in a container limited to 1 GB like the app, reached from the test machine (the Apple M5 Pro above, one home connection of 340 Mbit/s) through Cloudflare (`load.vu.place`, proxied) and Caddy with TLS. The times are end to end: about 40 ms of each is the way to the VM and back. The database: 2000 users, a million events, seeded in the container (restored at start in 479 ms).
+
+| Run                  | `POST /api/pixels` p50 / p95 / p99 / max ms | `GET /api/canvas` p95 ms | Failed     | CPU avg / max % | RSS MiB |
+| -------------------- | ------------------------------------------- | -----------------------: | ---------- | --------------- | ------: |
+| `steady`, 100 %      | 41.9 / 48.2 / 82.8 / 208                    |                       54 | 0          | 9.7 / 25.7      |     151 |
+| `steady`, 20 %       | 42.5 / 48.9 / 82.2 / 193                    |                       81 | 0          | 2.8 / 5.3       |     153 |
+| `live`, 2000 sockets | 47.3 / 96 / 275 / 794                       |                      113 | 16 of 5902 | 26.3 / 48       |     172 |
+| `live`, 1400 sockets | 47.7 / 87.1 / 121 / 761                     |                      101 | 2 of 5902  | 23.7 / 41.1     |     188 |
+
+**The WebSockets meet Cloudflare's limit.** In `live` only 1471 of 2000 sockets opened (1295 of 1400 in the second run); the others got `503` with `Server: cloudflare` and an empty body. None of them reached the VM: the server counted at most 1481 open sockets, below its own limit of 2000, and logged no rejection at all, and Caddy logged nothing. A separate check opening sockets alone found the same ceiling at 100 new sockets a second (1481) and at 25 a second (1462), so it is a limit of concurrent WebSockets from one client address, not of their rate. The 18 failed pixels did not reach the server either. The sockets that opened got every event: none missed, delivery p50 / p95 / p99 72 / 356 / 553 ms with 2000 and 66 / 288 / 475 ms with 1400 (a few seconds at the moments the sockets were still being opened).
+
+**The spike** (all 2000 pages at once, connections to Cloudflare open before):
+
+| Run                              | Page p50 / p95 / last ms | `GET /api/canvas` p95 ms | No answer | Node CPU max % | Loop lag max ms |
+| -------------------------------- | ------------------------ | -----------------------: | --------: | -------------: | --------------: |
+| without compression (k6 default) | 6425 / 9385 / 26 927     |                     7361 |         0 |            103 |              82 |
+| compressed, as a browser         | 3285 / 4454 / 7843       |                     2353 |         0 |            104 |              49 |
+
+Node was busy for about a second, as in Docker, but the rest of the time went before it: Caddy took up to 210 % CPU (TLS for the connections Cloudflare opens to the VM, and compressing 2000 snapshots), and for a second the VM's four vCPUs were 97 % busy. vu.place and kosmakov.dk, checked every 15 s, answered within 2 s all through the runs.
+
+### Conclusions
+
+- **33 pixels a second need a few per cent of one core.** At 2000 users placing a pixel a minute the server stays under a tenth of its CPU without WebSockets and under a quarter with all 2000 open; `POST /api/pixels` p95 is 2.5 ms (28.6 ms with the sockets), a fortieth or less of the 100 ms allowed. The VM's vCPU is likely slower than a core of the M5 Pro, by a factor of two or three; that still leaves a wide margin. On the VM the server needed 10 % of a core for it, the same as in Docker.
+- **The pixel path tops out at about 100 times the target.** In one CPU, 3200 pixels a second with 2000 sockets open stay under 100 ms p95. The risk above that is memory, not latency.
+- **The first limit is the spike.** All 2000 pages at once block the event loop for about a second in one CPU, and during it nobody's pixel or batch moves; the pages are complete after 1.3 s. That is acceptable after a deploy, but it is the part that grows with users: the 16 384 cells copied and turned into 38 KiB of JSON for every one of the 2000 canvas requests. Serializing the snapshot once per change instead of per request is the cheap fix (follow-up below).
+- **Memory is not a concern:** at most 307 MiB RSS (cold spike), 180 MiB with 2000 sockets, in a 1 GiB container.
+- **The log, not the snapshot, is what grows:** 137 MiB and 0.7 s of start a day at the very most, 27 MiB and 0.14 s at a fifth of the users. A month of a fifth: 0.8 GiB and about 4 s to start, since the start replays the whole log. Saving the canvas now and then and replaying only the events after it would keep the start short.
+
+### Follow-ups
+
+No target of MP-66 was missed. In Jira:
+
+- **MP-163** (High): **Cloudflare's limit of WebSockets per client address.** Find out the limit and how many addresses the campus networks use; if a lecture hall can pass it, a hostname for WebSockets that is not proxied, or polling when the upgrade is refused.
+
+- **MP-165** (Medium): **Serialize the snapshot once per change, not per request.** `GET /api/canvas` copies the 16 384 cells and runs `JSON.stringify` for every request; the result could be kept until the next pixel, or until the next WebSocket batch. It would shorten the spike, the one place where the event loop stops for a second. It belongs with MP-63 (the payload of large canvases), where a 2000×2000 canvas would make the same cost 244 times larger.
+- **MP-164** (High): **Bound the memory of the WebSocket buffers.** `WS_MAX_BUFFERED_BYTES` (256 KiB) times `WS_MAX_CONNECTIONS` (2000) is 512 MiB, half of the VM. A lower limit per socket (a batch of 160 events is a few KiB) or dropping the slowest sockets once the total passes a budget would keep an overloaded or badly connected server far from the 1 GiB limit.
+- **MP-166** (Low): **Start from a saved canvas.** The start replays the whole log, 0.24 µs an event. Saving the canvas with the id of its last event every so often and replaying only what came after keeps the start under a second however long the log is. Only needed after weeks of heavy use.

@@ -23,6 +23,7 @@
     "dev:backend": "npm run dev -w backend",
     "dev:frontend": "npm run dev -w frontend",
     "build": "npm run build -w shared -w db -w backend -w frontend",
+    "load": "npm run build -w shared -w db -w backend && npm run load -w tools --",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "npm run lint --workspaces",
     "format": "prettier --write .",

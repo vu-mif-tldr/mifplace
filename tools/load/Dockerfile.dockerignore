@@ -1,0 +1,16 @@
+# The build context of tools/load/Dockerfile (the repository root): the production one and
+# the tools workspace, nothing local.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!shared
+!db
+!backend
+!frontend/package.json
+!tools
+**/node_modules
+**/dist
+**/data
+**/.env
+**/coverage
