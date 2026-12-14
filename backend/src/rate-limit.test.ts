@@ -371,6 +371,7 @@ describe('rateLimitsFromEnv', () => {
         RATE_LIMIT_COOLDOWN_PER_MINUTE: '17',
         RATE_LIMIT_WEBHOOK_PER_MINUTE: '18',
         RATE_LIMIT_EVENTS_PER_MINUTE: '21',
+        RATE_LIMIT_HISTORY_PER_MINUTE: '22',
       })
     ).toEqual({
       palettePerMinute: 1,
@@ -387,6 +388,7 @@ describe('rateLimitsFromEnv', () => {
       cooldownPerMinute: 17,
       webhookPerMinute: 18,
       eventsPerMinute: 21,
+      historyPerMinute: 22,
     });
   });
 

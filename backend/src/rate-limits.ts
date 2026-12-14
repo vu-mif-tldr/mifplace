@@ -35,6 +35,10 @@ export type RateLimits = {
   // about 1400 from one address, MP-163) asks it every 2 to 4 seconds instead; a second
   // tab doubles that
   eventsPerMinute: number;
+  // GET /api/history, per client: the History mode reads the log in pages of 50 000 events,
+  // one after another, so a million events are 20 requests; the limit lets a page load that
+  // three times a minute, and stops a script reading the whole log over and over
+  historyPerMinute: number;
   // GET /api/auth/config, and GET /api/auth/me without a session, per IP, each counted on its
   // own. Every page asks /config before it signs in, so a hall behind one address shares it.
   authPerMinute: number;
@@ -68,6 +72,7 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   pixelsPerUserPerMinute: 60,
   cooldownPerMinute: 120,
   eventsPerMinute: 60,
+  historyPerMinute: 60,
   authPerMinute: 2_400,
   authPerUserPerMinute: 120,
   adminPerMinute: 120,
@@ -96,6 +101,7 @@ export function rateLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): RateLim
     ),
     cooldownPerMinute: positiveInt(env, 'RATE_LIMIT_COOLDOWN_PER_MINUTE', d.cooldownPerMinute),
     eventsPerMinute: positiveInt(env, 'RATE_LIMIT_EVENTS_PER_MINUTE', d.eventsPerMinute),
+    historyPerMinute: positiveInt(env, 'RATE_LIMIT_HISTORY_PER_MINUTE', d.historyPerMinute),
     authPerMinute: positiveInt(env, 'RATE_LIMIT_AUTH_PER_MINUTE', d.authPerMinute),
     authPerUserPerMinute: positiveInt(
       env,

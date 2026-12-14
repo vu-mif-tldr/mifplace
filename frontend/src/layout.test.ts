@@ -17,7 +17,12 @@ import {
 
 // The files that lay out the side layout, each with its own @media rule for it (CSS cannot
 // import SIDE_LAYOUT_QUERY)
-const FILES = ['CanvasPage.vue', 'components/PaletteDock.vue', 'components/TopBar.vue'];
+const FILES = [
+  'CanvasPage.vue',
+  'components/PaletteDock.vue',
+  'components/HistoryDock.vue',
+  'components/TopBar.vue',
+];
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
 // The body of the @media rule with this query: from its "{" to the matching "}"
@@ -86,7 +91,7 @@ describe('the side layout query', () => {
       'grid-column': '1 / -1',
       'grid-row': '2 / 4',
     });
-    expect(read('CanvasPage.vue')).toMatch(/class="page"\s+:class="\{ loaded: ready \}"/);
+    expect(read('CanvasPage.vue')).toMatch(/class="page"\s+:class="\{ loaded: ready[,\s}]/);
   });
 
   it('lets the side column scroll rather than cut off the button', () => {
@@ -95,16 +100,21 @@ describe('the side layout query', () => {
       'overflow-y': 'auto',
     });
     // The card is placed with auto margins and does not shrink: justify-content: center (the
-    // stacked bar's) or flex-end would push its top out of the column, out of scroll's reach
-    const dock = side('components/PaletteDock.vue');
-    expect(dock['.card']).toMatchObject({ 'flex-shrink': '0', 'margin-block': 'auto' });
-    expect(dock['.dock']).toMatchObject({
-      'flex-direction': 'column',
-      'justify-content': 'normal',
-    });
-    for (const declarations of Object.values(dock)) {
-      expect(declarations['align-items'] ?? 'stretch').not.toMatch(/center|end/);
+    // stacked bar's) or flex-end would push its top out of the column, out of scroll's reach.
+    // The same for the player of the History mode, which stands there instead.
+    for (const file of ['components/PaletteDock.vue', 'components/HistoryDock.vue']) {
+      const dock = side(file);
+      expect(dock['.card']).toMatchObject({ 'flex-shrink': '0', 'margin-block': 'auto' });
+      expect(dock['.dock']).toMatchObject({
+        'flex-direction': 'column',
+        'justify-content': 'normal',
+      });
+      for (const declarations of Object.values(dock)) {
+        expect(declarations['align-items'] ?? 'stretch').not.toMatch(/center|end/);
+      }
     }
+    // Without the ticker under it, the player has the whole column
+    expect(side('CanvasPage.vue')['.page.history .dock']).toMatchObject({ 'grid-row': '2 / 4' });
   });
 
   it('keeps the palette in two rows of 8 in the side column, whatever the width', () => {

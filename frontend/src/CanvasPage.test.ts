@@ -9,6 +9,7 @@ import {
   getCanvasSize,
   getCooldown,
   getEvents,
+  getHistory,
   getPalette,
   placePixel,
 } from './api';
@@ -19,6 +20,7 @@ import { texts } from './texts';
 import ActivityTicker from './components/ActivityTicker.vue';
 import CanvasNotice from './components/CanvasNotice.vue';
 import CanvasView from './components/CanvasView.vue';
+import HistoryDock from './components/HistoryDock.vue';
 import LoadState from './components/LoadState.vue';
 import PaletteDock from './components/PaletteDock.vue';
 import SelectionRing from './components/SelectionRing.vue';
@@ -39,6 +41,7 @@ vi.mock('./api', async (original) => ({
   getCanvas: vi.fn(),
   getCooldown: vi.fn(),
   placePixel: vi.fn(),
+  getHistory: vi.fn(),
 }));
 vi.mock('./auth', () => ({ getSession: vi.fn() }));
 
@@ -65,6 +68,16 @@ const cooldown = (cooldownMs: number, retryAfterMs: number) => ({
   nextPlacementAt: retryAfterMs > 0 ? 1_760_000_000_000 : null,
 });
 
+// The whole history of GET /api/history in one page: two pixels a second apart
+const history = {
+  positions: [1, 2],
+  colorIds: [9, 0],
+  timeDeltas: [1_000, 1_000],
+  eventId: 2,
+  timestamp: 2_000,
+  lastEventId: 2,
+};
+
 let handlers: LiveHandlers;
 const close = vi.fn();
 
@@ -80,6 +93,7 @@ beforeEach(() => {
   vi.mocked(getCanvas).mockResolvedValue(snapshot);
   vi.mocked(placePixel).mockResolvedValue(placed);
   vi.mocked(getCooldown).mockResolvedValue(cooldown(60_000, 0));
+  vi.mocked(getHistory).mockResolvedValue(history);
   vi.mocked(connectLive).mockImplementation((_checkpoint, given) => {
     handlers = given;
     given.onState?.('connecting');
@@ -499,5 +513,93 @@ describe('CanvasPage', () => {
     // Black stays black here; only its bloom on the canvas is the neutral light
     expect(items[1].get('.dot').attributes('style')).toContain('background: #000000');
     wrapper.unmount();
+  });
+
+  describe('the History mode', () => {
+    const openHistory = (wrapper: Awaited<ReturnType<typeof page>>) =>
+      wrapper.getComponent(PaletteDock).get('button.history').trigger('click');
+
+    it('opens from the button by the palette: the player instead of the palette', async () => {
+      const wrapper = await page();
+      await pick(wrapper, 1, 1);
+      await openHistory(wrapper);
+      await flushPromises();
+
+      expect(getHistory).toHaveBeenCalledWith({ eventId: 0, timestamp: 0 });
+      expect(wrapper.getComponent(HistoryDock).isVisible()).toBe(true);
+      expect(wrapper.getComponent(PaletteDock).isVisible()).toBe(false);
+      expect(wrapper.getComponent(ActivityTicker).isVisible()).toBe(false);
+      expect(wrapper.findComponent(CanvasNotice).exists()).toBe(false);
+      expect(wrapper.getComponent(CanvasView).props('history')).toBe(true);
+      // The picked cell is let go: nothing is placed from the History mode
+      expect(wrapper.findComponent(SelectionRing).exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('places nothing, and live pixels neither bloom nor show in the ticker', async () => {
+      const wrapper = await page();
+      await openHistory(wrapper);
+      await flushPromises();
+
+      await pick(wrapper, 1, 1);
+      await pick(wrapper, 1, 1);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      handlers.onPixels([{ pos: 1, colorId: 9 }]);
+      handlers.onState?.('reconnecting');
+      await flushPromises();
+
+      expect(placePixel).not.toHaveBeenCalled();
+      const view = wrapper.getComponent(CanvasView);
+      expect(view.props('blooms')).toEqual([]);
+      // The past is shown: it does not dim while the live updates are away
+      expect(view.props('paused')).toBe(false);
+      expect(wrapper.getComponent(TopLights).props('lights')).toEqual([]);
+      expect(wrapper.getComponent(ActivityTicker).findAll('li')).toHaveLength(0);
+      wrapper.unmount();
+    });
+
+    it('goes back to the live canvas with its button or Escape', async () => {
+      const wrapper = await page();
+      await openHistory(wrapper);
+      await flushPromises();
+      await wrapper.getComponent(HistoryDock).get('button.back').trigger('click');
+      expect(wrapper.findComponent(HistoryDock).exists()).toBe(false);
+      expect(wrapper.getComponent(PaletteDock).isVisible()).toBe(true);
+      expect(wrapper.getComponent(CanvasView).props('history')).toBe(false);
+
+      await openHistory(wrapper);
+      await flushPromises();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await flushPromises();
+      expect(wrapper.findComponent(HistoryDock).exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('reads only what is new when it is opened again', async () => {
+      const wrapper = await page();
+      await openHistory(wrapper);
+      await flushPromises();
+      await wrapper.getComponent(HistoryDock).get('button.back').trigger('click');
+
+      vi.mocked(getHistory).mockResolvedValue({
+        ...history,
+        positions: [],
+        colorIds: [],
+        timeDeltas: [],
+      });
+      await openHistory(wrapper);
+      await flushPromises();
+      expect(getHistory).toHaveBeenLastCalledWith({ eventId: 2, timestamp: 2_000 });
+      wrapper.unmount();
+    });
+
+    it('says the session is gone when the history answers 401', async () => {
+      vi.mocked(getHistory).mockRejectedValue(new SignedOutError());
+      const wrapper = await page();
+      await openHistory(wrapper);
+      await flushPromises();
+      expect(wrapper.emitted('signedOut')).toHaveLength(1);
+      wrapper.unmount();
+    });
   });
 });

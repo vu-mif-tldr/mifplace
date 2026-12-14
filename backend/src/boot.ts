@@ -19,6 +19,7 @@ import {
 import { forgetUsersDeletedInClerk, type ClerkUserDirectory } from './auth/clerk-deleted.js';
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { liveOptionsFromEnv } from './live/config.js';
+import { readHistoryPage } from './history.js';
 import { rateLimitsFromEnv } from './rate-limits.js';
 import type { TrustProxy } from './live/gateway.js';
 import { startLiveServer, type LiveStats } from './live/live-server.js';
@@ -206,6 +207,8 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     restoreArea: areaRestorer(mifDb, canvas, onApplied),
     // For the pages whose WebSocket is refused (MP-163)
     getEventsAfter: (after) => live.eventsAfter(after),
+    // The history for the History mode of the page (MP-111)
+    getHistory: (after) => readHistoryPage(mifDb, after),
     getLiveStats: () => live.stats(),
     rateLimits,
     trustProxy,

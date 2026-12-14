@@ -9,6 +9,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "db:seed:dev": "tsx --conditions=@mifplace/source src/seed-png.ts",
+    "db:seed:demo": "tsx --conditions=@mifplace/source src/seed-demo.ts",
     "db:palette:export": "tsx --conditions=@mifplace/source src/export-palette.ts",
     "icons": "tsx src/make-app-icons.ts",
     "load": "tsx src/load/run.ts"

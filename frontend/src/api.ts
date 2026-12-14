@@ -3,6 +3,7 @@ import {
   CanvasStateSchema,
   CooldownErrorResponseSchema,
   CooldownResponseSchema,
+  HistoryPageSchema,
   LiveMessageSchema,
   LockedErrorResponseSchema,
   PaletteSchema,
@@ -12,6 +13,7 @@ import {
   type CanvasSize,
   type CanvasState,
   type CooldownState,
+  type HistoryPage,
   type LiveMessage,
   type PaletteColor,
   type PlacePixelRequest,
@@ -55,6 +57,14 @@ export class CooldownError extends Error {
 export class LockedError extends Error {
   constructor(readonly area: CanvasArea) {
     super('The area is locked');
+  }
+}
+
+// GET /api/history answered 409: the log has no event with the checkpoint asked from, so the
+// pages read so far are not this log (a backup was restored). Read it again from the start.
+export class HistoryChangedError extends Error {
+  constructor() {
+    super('The history changed');
   }
 }
 
@@ -114,6 +124,26 @@ export async function getEvents(after: {
     throw new Error(`The live updates are invalid: ${zodErrorMessage(message.error)}`);
   }
   return message.data;
+}
+
+// One page of the canvas history after a checkpoint (0/0: the start), for the History mode
+// (MP-49): at most 50 000 events as columns (docs/api.md, "History: GET /api/history")
+export async function getHistory(after: {
+  eventId: number;
+  timestamp: number;
+}): Promise<HistoryPage> {
+  const query = new URLSearchParams({
+    afterEventId: String(after.eventId),
+    afterTimestamp: String(after.timestamp),
+  });
+  const response = await authFetch(`/api/history?${query}`);
+  if (response.status === 409) throw new HistoryChangedError();
+  check(response, 'Could not load the history');
+  const page = HistoryPageSchema.safeParse(await response.json());
+  if (!page.success) {
+    throw new Error(`The history from the server is invalid: ${zodErrorMessage(page.error)}`);
+  }
+  return page.data;
 }
 
 // The cooldown of the signed-in user now (FR-10): read when the page opens or comes back, so

@@ -86,6 +86,32 @@ export const PlacePixelResponseSchema = CooldownStateSchema.extend({
 });
 export type PlacePixelResponse = z.infer<typeof PlacePixelResponseSchema>;
 
+// One page of GET /api/history (MP-111): the events after a checkpoint, in log order, as three
+// columns of the same length rather than one entry per event, which would repeat the keys or
+// brackets a hundred thousand times. Event i is positions[i] painted colorIds[i] at the time of
+// event i - 1 plus timeDeltas[i]; event -1 is the checkpoint of the request. A delta can be
+// negative: the log is ordered by id, and a server clock that went back gives an older time.
+// The history does not say who placed a pixel (NFR-11).
+// eventId and timestamp: the last event of the page, the checkpoint of the next request (the
+// request's own when the page is empty). lastEventId: the newest event in the log when the
+// page was read; the history has more while eventId is below it.
+export const HistoryPageSchema = z
+  .object({
+    positions: z.array(z.int().nonnegative()),
+    colorIds: z.array(z.int().nonnegative()),
+    timeDeltas: z.array(z.int()),
+    eventId: z.int().nonnegative(),
+    timestamp: z.int().nonnegative(),
+    lastEventId: z.int().nonnegative(),
+  })
+  .refine(
+    (page) =>
+      page.colorIds.length === page.positions.length &&
+      page.timeDeltas.length === page.positions.length,
+    { message: 'positions, colorIds and timeDeltas must have the same length' }
+  );
+export type HistoryPage = z.infer<typeof HistoryPageSchema>;
+
 // The messages of the WebSocket /api/ws (docs/api.md, section 2), server to client only.
 // The backend encodes them in backend/src/live/protocol.ts, the frontend checks what it
 // receives with these schemas, like the HTTP responses.
@@ -144,6 +170,13 @@ export const RequestIdReusedResponseSchema = ErrorResponseSchema.extend({
   code: z.literal('request_id_reused'),
 });
 export type RequestIdReusedResponse = z.infer<typeof RequestIdReusedResponseSchema>;
+
+// 409 of GET /api/history: the log has no event with the checkpoint's id and time, so the pages
+// read so far may not belong to this log (a backup was restored, ADR-0003). Start again at 0.
+export const HistoryChangedResponseSchema = ErrorResponseSchema.extend({
+  code: z.literal('history_changed'),
+});
+export type HistoryChangedResponse = z.infer<typeof HistoryChangedResponseSchema>;
 
 // A rectangle of cells: x0..x1 and y0..y1, both ends included, so one cell is x0 = x1, y0 = y1.
 // The corners must be in order; whether they are on the canvas is checked against its size

@@ -1,5 +1,6 @@
 import {
   CooldownError,
+  HistoryChangedError,
   LockedError,
   PLACE_PIXEL_RETRY_DELAYS_MS,
   SignedOutError,
@@ -7,6 +8,7 @@ import {
   getCanvasSize,
   getCooldown,
   getEvents,
+  getHistory,
   getPalette,
   placePixel,
 } from './api';
@@ -126,6 +128,40 @@ describe('api', () => {
       await expect(getEvents(after)).rejects.not.toBeInstanceOf(SignedOutError);
       fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ type: 'what' }) });
       await expect(getEvents(after)).rejects.toThrow('The live updates are invalid');
+    });
+  });
+
+  describe('getHistory', () => {
+    const after = { eventId: 2, timestamp: 1500 };
+    const historyPage = {
+      positions: [7],
+      colorIds: [5],
+      timeDeltas: [-100],
+      eventId: 3,
+      timestamp: 1400,
+      lastEventId: 3,
+    };
+
+    it('asks GET /api/history with the checkpoint and returns the page', async () => {
+      fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => historyPage });
+      await expect(getHistory(after)).resolves.toEqual(historyPage);
+      expect(fetchMock).toHaveBeenCalledWith('/api/history?afterEventId=2&afterTimestamp=1500');
+    });
+
+    it('throws HistoryChangedError for 409, SignedOutError for 401, an Error for the rest', async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 409, json: async () => ({}) });
+      await expect(getHistory(after)).rejects.toBeInstanceOf(HistoryChangedError);
+      fetchMock.mockResolvedValue({ ok: false, status: 401 });
+      await expect(getHistory(after)).rejects.toBeInstanceOf(SignedOutError);
+      fetchMock.mockResolvedValue({ ok: false, status: 429 });
+      await expect(getHistory(after)).rejects.toThrow('Could not load the history');
+      // Columns of different lengths
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ ...historyPage, colorIds: [] }),
+      });
+      await expect(getHistory(after)).rejects.toThrow('The history from the server is invalid');
     });
   });
 

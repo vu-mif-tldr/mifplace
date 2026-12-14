@@ -9,6 +9,7 @@ import {
   type CooldownErrorResponse,
   type CooldownResponse,
   type ErrorResponse,
+  type HistoryChangedResponse,
   type LockedErrorResponse,
   type PaletteColor,
   type PlacePixelResponse,
@@ -31,6 +32,7 @@ import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
 import { parseResumeRequest, type Checkpoint } from './live/protocol.js';
+import type { HistoryAnswer } from './history.js';
 import { DEFAULT_RATE_LIMITS, limiter, perClient, type RateLimits } from './rate-limits.js';
 import { clientOf, rejections, requestPath } from './rejections.js';
 
@@ -63,6 +65,9 @@ export interface AppConfig {
   // The events after a checkpoint for GET /api/events, as the JSON of one live message (pixels
   // or reset): LiveServer.eventsAfter. Left out, that route does not exist.
   getEventsAfter?: (after: Checkpoint) => string;
+  // One page of the history after a checkpoint for GET /api/history (MP-111): readHistoryPage
+  // over the database. Left out, that route does not exist.
+  getHistory?: (after: Checkpoint) => HistoryAnswer;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
   // The limits of every endpoint (rate-limits.ts); left out ones keep their defaults. Signed-in
@@ -108,6 +113,7 @@ export function createApp({
   appendEvent,
   restoreArea,
   getEventsAfter,
+  getHistory,
   getLiveStats,
   rateLimits,
   trustProxy = false,
@@ -256,6 +262,39 @@ export function createApp({
           });
         }
         res.type('application/json').send(getEventsAfter(request.after));
+      }
+    );
+  }
+
+  // The history of the canvas, page by page, for its replay on the page (MP-111, FR-20; docs/api.md,
+  // "History: GET /api/history"). A full page is a closed part of the log, so the browser keeps it
+  // for an hour: opening the History mode again does not read the log again. The last page goes
+  // on growing and is never kept.
+  if (getHistory) {
+    app.get(
+      '/api/history',
+      perClient({ name: 'RATE_LIMIT_HISTORY_PER_MINUTE', limit: limits.historyPerMinute }),
+      (req, res: Response<string | ErrorResponse | HistoryChangedResponse>) => {
+        const query = new URL(req.originalUrl, 'http://localhost').searchParams;
+        const request = parseResumeRequest(query);
+        if (request.kind !== 'resume') {
+          res.set('Cache-Control', 'no-store');
+          return res.status(400).json({
+            success: false,
+            error: 'afterEventId and afterTimestamp must both be non-negative integers',
+          });
+        }
+        const answer = getHistory(request.after);
+        if (answer.kind === 'changed') {
+          res.set('Cache-Control', 'no-store');
+          return res.status(409).json({
+            success: false,
+            code: 'history_changed',
+            error: 'The log has no such event; read the history again from the start.',
+          });
+        }
+        res.set('Cache-Control', answer.full ? 'private, max-age=3600' : 'no-store');
+        res.type('application/json').send(answer.json);
       }
     );
   }
