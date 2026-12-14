@@ -2,8 +2,13 @@ import { MifDb, getDbVersion, openDb, resolveDbPath } from '@mifplace/db';
 import { createHttpServer } from './request-limits.js';
 import { createApp, listen } from './app.js';
 import { pixelCooldownFromEnv } from './cooldown.js';
-import type { CanvasStore } from './canvas-state.js';
-import { areaRestorer, loadCanvas, pixelPlacer } from './canvas-log.js';
+import type { CanvasEvent, CanvasStore } from './canvas-state.js';
+import { areaRestorer, pixelPlacer, restoreCanvas } from './canvas-log.js';
+import {
+  CanvasSaver,
+  canvasSnapshotOptionsFromEnv,
+  type CanvasSnapshotOptions,
+} from './canvas-snapshot.js';
 import type { CanvasSize, PaletteColor } from '@mifplace/shared';
 import {
   createClerkProvider,
@@ -30,10 +35,15 @@ export interface BootOptions {
 
 // What the start took, for the log and the load test
 export interface BootResult {
-  // Reading the whole event log into the canvas in memory (loadCanvas)
+  // Building the canvas in memory: the saved canvas plus the events after it, or the whole
+  // event log (restoreCanvas)
   canvasLoadMs: number;
   // The last event read: where the live stream starts
   lastEventId: number;
+  // The last event of the saved canvas the start used; null when it replayed the whole log
+  canvasSavedUpTo: number | null;
+  // Events read from the log on top of it (or all of them)
+  canvasReplayedEvents: number;
 }
 
 export async function startServer({ clerk: givenClerk }: BootOptions = {}): Promise<BootResult> {
@@ -59,6 +69,8 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
   const rateLimits = rateLimitsFromEnv();
   // The cooldown between two pixels until an administrator sets one; fails here if not valid
   const pixelCooldownMs = pixelCooldownFromEnv();
+  // How often the canvas is saved for the next start; fails here if not valid
+  const snapshotOptions = canvasSnapshotOptionsFromEnv();
 
   // Allowed email domains (defaults to vu.lt and all *.vu.lt subdomains; set ALLOWED_EMAIL_DOMAINS=* to allow any).
   const emailDomains = emailDomainsFromEnv();
@@ -81,6 +93,9 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
   let canvasSize: CanvasSize;
   let canvas: CanvasStore;
   let canvasLoadMs: number;
+  let canvasSavedUpTo: number | null;
+  let canvasReplayedEvents: number;
+  let saver: CanvasSaver;
 
   try {
     // Version 0 means a file without any applied migration, MifDb cannot work with it.
@@ -99,10 +114,23 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     canvasSize = mifDb.getCanvasSize();
     console.log(`Canvas size: ${canvasSize.width}x${canvasSize.height}`);
 
-    // Reads the whole event log once; after that GET /api/canvas is served from memory
+    // The saved canvas and the events after it, or the whole event log; after that
+    // GET /api/canvas is served from memory
     const loadStart = performance.now();
-    canvas = loadCanvas(mifDb, canvasSize);
+    const restored = restoreCanvas(mifDb, canvasSize);
     canvasLoadMs = performance.now() - loadStart;
+    canvas = restored.canvas;
+    canvasSavedUpTo = restored.saved?.eventId ?? null;
+    canvasReplayedEvents = restored.replayed;
+    // Saved at once if anything was replayed (save does nothing otherwise), so a crash before
+    // the first timer does not make the next start replay it all again
+    saver = new CanvasSaver(
+      mifDb,
+      canvas,
+      snapshotOptions,
+      restored.saved ?? { eventId: 0, timestamp: 0 }
+    );
+    saver.save();
 
     const synced = mifDb.syncAdmins(adminEmails);
     console.log(
@@ -121,8 +149,15 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
         : `Locked areas: ${locks.length} in force (${locks.map((l) => `${l.id}: (${l.x0}, ${l.y0})-(${l.x1}, ${l.y1})`).join(', ')})`
     );
     const { eventId, timestamp } = canvas.checkpoint;
+    const source =
+      restored.saved === null
+        ? `the whole log, ${restored.replayed} events (${restored.skipped})`
+        : `the canvas saved at event ${restored.saved.eventId} and ${restored.replayed} events after it`;
     console.log(
-      `Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()}) in ${Math.round(canvasLoadMs)} ms`
+      `Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()}) from ${source} in ${Math.round(canvasLoadMs)} ms`
+    );
+    console.log(
+      `Canvas saved for the next start: ${describeSnapshotOptions(snapshotOptions)}, and at shutdown`
     );
   } catch (e) {
     db.close();
@@ -151,6 +186,12 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
       : 'Clerk webhook: off, CLERK_WEBHOOK_SIGNING_SECRET is not set; accounts deleted in Clerk are only found at start'
   );
 
+  // Every event applied to the canvas goes out live and counts towards the next save
+  function onApplied(placed: CanvasEvent) {
+    live.publish(placed);
+    saver.noteEvent();
+  }
+
   const app = createApp({
     commit: process.env.APP_COMMIT,
     canvasSize,
@@ -158,8 +199,8 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     checkDbHealth: () => mifDb.checkHealth(),
     getCanvasSnapshot: () => canvas.serialized(),
     // live is started below; a pixel cannot arrive before the server listens
-    appendEvent: pixelPlacer(mifDb, canvas, (placed) => live.publish(placed)),
-    restoreArea: areaRestorer(mifDb, canvas, (placed) => live.publish(placed)),
+    appendEvent: pixelPlacer(mifDb, canvas, onApplied),
+    restoreArea: areaRestorer(mifDb, canvas, onApplied),
     getLiveStats: () => live.stats(),
     rateLimits,
     trustProxy,
@@ -200,9 +241,11 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     // Usually the port is taken by another backend (EADDRINUSE)
     console.error(`Cannot listen on http://${hostname}:${PORT}/: ${(error as Error).message}`);
     live.close();
+    saver.stop();
     db.close();
     process.exit(1);
   }
+  saver.start();
   console.log(`Server running at http://${hostname}:${PORT}/`);
   console.log(
     `Live updates at ws://${hostname}:${PORT}${liveOptions.path}: batches every ${liveOptions.batchMs} ms, up to ${liveOptions.maxConnections} connections`
@@ -219,6 +262,10 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
 
   let shuttingDown = false;
 
+  function saveAtShutdown() {
+    if (saver.save()) console.log(`Canvas saved at event ${saver.savedCheckpoint.eventId}`);
+  }
+
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -227,8 +274,14 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     // Without this server.close() would wait for the open WebSockets until Docker kills the process.
     live.close();
 
+    // Save the canvas now, in case the HTTP server does not finish before Docker kills the
+    // process, and again once the last request is done, if one still placed a pixel
+    saver.stop();
+    saveAtShutdown();
+
     // Stop HTTP server and then close the database.
     server.close(() => {
+      saveAtShutdown();
       mifDb.close();
     });
 
@@ -239,5 +292,20 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
-  return { canvasLoadMs, lastEventId: canvas.checkpoint.eventId };
+  return {
+    canvasLoadMs,
+    lastEventId: canvas.checkpoint.eventId,
+    canvasSavedUpTo,
+    canvasReplayedEvents,
+  };
+}
+
+function describeSnapshotOptions({ everyEvents, everyMs }: CanvasSnapshotOptions): string {
+  const triggers = [
+    everyEvents > 0 ? `every ${everyEvents} events` : undefined,
+    everyMs > 0 ? `every ${everyMs / 1000} s` : undefined,
+  ].filter((t) => t !== undefined);
+  return triggers.length > 0
+    ? `${triggers.join(' or ')} (CANVAS_SNAPSHOT_EVENTS, CANVAS_SNAPSHOT_SECONDS)`
+    : 'not while running (CANVAS_SNAPSHOT_EVENTS and CANVAS_SNAPSHOT_SECONDS are 0)';
 }

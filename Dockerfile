@@ -59,6 +59,10 @@ WORKDIR /app/backend
 ENV HOST=0.0.0.0 \
     PORT=3000 \
     DB_PATH=/data/mifplace.db
+# How often the canvas is saved for the next start (MP-166, see .env.example): the backend's own
+# defaults, spelled out so `docker inspect` shows them. app.env overrides them.
+ENV CANVAS_SNAPSHOT_EVENTS=10000 \
+    CANVAS_SNAPSHOT_SECONDS=300
 # The commit of the build (docker.yml), shown by GET /health. Last, as it changes with every build.
 ARG APP_COMMIT=dev
 ENV APP_COMMIT=${APP_COMMIT}

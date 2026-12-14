@@ -39,8 +39,23 @@ export class CanvasStore {
   // not 2000 times.
   private serializedCache: SerializedCanvas | undefined;
 
-  constructor({ width, height }: CanvasSize) {
-    this.pixels = new Int32Array(width * height).fill(UNPAINTED);
+  constructor(readonly size: CanvasSize) {
+    this.pixels = new Int32Array(size.width * size.height).fill(UNPAINTED);
+  }
+
+  // A canvas saved earlier (MP-166): its pixels as pixelBytes() gave them and its last event.
+  // The caller checks that the bytes belong to this size and the event to the log.
+  static fromSaved(size: CanvasSize, bytes: Uint8Array, checkpoint: Checkpoint): CanvasStore {
+    const canvas = new CanvasStore(size);
+    if (bytes.byteLength !== canvas.pixels.byteLength) {
+      throw new RangeError(
+        `Saved canvas has ${bytes.byteLength} bytes, ${size.width}x${size.height} needs ${canvas.pixels.byteLength}`
+      );
+    }
+    // Byte by byte, so the saved bytes need not be aligned to 4
+    new Uint8Array(canvas.pixels.buffer).set(bytes);
+    canvas.last = { ...checkpoint };
+    return canvas;
   }
 
   apply({ eventId, pos, colorId, timestamp }: CanvasEvent) {
@@ -54,6 +69,13 @@ export class CanvasStore {
   // The last applied event, what the live stream has to continue from
   get checkpoint(): Checkpoint {
     return this.last;
+  }
+
+  // The color ids as bytes, 4 per cell in the byte order of the machine (little-endian on
+  // every platform the server runs on), for saving the canvas (MP-166). A view, not a copy:
+  // it changes with the next apply, so it is written away before anything else runs.
+  pixelBytes(): Uint8Array {
+    return new Uint8Array(this.pixels.buffer, this.pixels.byteOffset, this.pixels.byteLength);
   }
 
   // The whole canvas with the checkpoint of its last event. Everything here is synchronous,

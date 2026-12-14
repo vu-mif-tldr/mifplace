@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Sample } from './probe.js';
 import {
+  describeStart,
   endpointsOf,
   latencyOf,
   liveOf,
@@ -144,7 +145,12 @@ describe('renderMarkdown', () => {
       date: '2026-12-13 21:00 UTC',
       settings: { users: 2000, share: 1 },
       machine: { cpu: 'Test CPU', cores: 1 },
-      startup: { canvasLoadMs: 192.4, lastEventId: 1_000_000 },
+      startup: {
+        canvasLoadMs: 192.4,
+        lastEventId: 1_000_000,
+        canvasSavedUpTo: null,
+        canvasReplayedEvents: 1_000_000,
+      },
       snapshot: { bytes: 39_000, gzipBytes: 11_500, zstdBytes: 12_000, ms: 2.5 },
       k6Exit: 99,
       endpoints: endpointsOf(SUMMARY),
@@ -161,9 +167,43 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('| 2000 | 730 | 760 | 763 | 763 | 3 |');
     expect(markdown).toContain('| 1998 | 2 | 1 | 5000 | 0 | 26 | 46 | 53 | 61 |');
     expect(markdown).toContain('| 50 | 50 | 0.5 | 1 | 2 | 0 % | 0 |');
-    expect(markdown).toContain('canvas restored at start from 1000000 events in 192 ms');
+    expect(markdown).toContain('start: canvas from the whole log, 1000000 events, in 192 ms');
+    expect(markdown).not.toContain('restart:');
     expect(markdown).toContain('snapshot 38.1 KiB (11.2 KiB gzip, 11.7 KiB zstd)');
     expect(markdown).toContain('memory RSS ≤ 200 MiB');
+  });
+
+  test('startup: the start on the whole log and the restart from the saved canvas', () => {
+    const markdown = renderMarkdown({
+      scenario: 'startup',
+      date: 'd',
+      settings: {},
+      machine: {},
+      endpoints: {},
+      server: serverStats([]),
+      startup: {
+        canvasLoadMs: 2412.6,
+        lastEventId: 10_000_000,
+        canvasSavedUpTo: null,
+        canvasReplayedEvents: 10_000_000,
+        restart: {
+          canvasLoadMs: 1.4,
+          lastEventId: 10_000_000,
+          canvasSavedUpTo: 10_000_000,
+          canvasReplayedEvents: 0,
+        },
+      },
+    });
+    expect(markdown).toContain('- start: canvas from the whole log, 10000000 events, in 2413 ms');
+    expect(markdown).toContain(
+      '- restart: canvas from the one saved at event 10000000 and 0 events after it in 1.4 ms'
+    );
+  });
+
+  test('describeStart of a server that reports only the old fields', () => {
+    expect(describeStart({ canvasLoadMs: 240, lastEventId: 1_000_000 })).toBe(
+      'canvas from the whole log, 1000000 events, in 240 ms'
+    );
   });
 
   test('thresholds that were met, and a run without k6', () => {

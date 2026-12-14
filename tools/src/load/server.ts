@@ -17,6 +17,7 @@
 // to start unless MIFPLACE_LOAD_TEST=1, which only run.ts and up.sh set.
 import * as fs from 'node:fs';
 import * as http from 'node:http';
+import { MIGRATIONS_DIR, loadMigrations, migrate, openDb } from '@mifplace/db';
 import { startServer } from 'backend/boot';
 import { loadClerk } from './accounts.js';
 import { startProbe, type Sample } from './probe.js';
@@ -39,6 +40,15 @@ if (process.env.LOAD_SEED && !fs.existsSync(dbPath)) {
   const options = parseSeed(process.env.LOAD_SEED);
   console.log(`Seeding ${dbPath}: ${options.users} users, ${options.events} events…`);
   seedLoadDb(dbPath, options);
+}
+
+// Pending migrations first, as the production image does before the server (Dockerfile CMD),
+// so a template seeded with an older schema still works
+const db = openDb(dbPath);
+try {
+  migrate(db, loadMigrations(MIGRATIONS_DIR));
+} finally {
+  db.close();
 }
 
 const startup = {
