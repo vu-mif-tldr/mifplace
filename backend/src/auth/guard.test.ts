@@ -8,6 +8,7 @@ import { createApp } from '../app.js';
 import type { RateLimits } from '../rate-limits.js';
 import type { AuthOptions, SessionsEnded } from './clerk.js';
 import { createFakeClerk } from './clerk.test.js';
+import { serializeCanvas } from '../canvas-state.js';
 
 // The whole app with Clerk accounts: what answers without a session, what needs one, and who
 // a placed pixel belongs to.
@@ -39,7 +40,7 @@ async function start(options: Partial<AuthOptions> = {}, rateLimits: Partial<Rat
     canvasSize: { width: 4, height: 4 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: (event) => placed.push(event),
     rateLimits,
     auth: {

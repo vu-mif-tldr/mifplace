@@ -120,7 +120,7 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
         ? 'Locked areas: none'
         : `Locked areas: ${locks.length} in force (${locks.map((l) => `${l.id}: (${l.x0}, ${l.y0})-(${l.x1}, ${l.y1})`).join(', ')})`
     );
-    const { eventId, timestamp } = canvas.snapshot();
+    const { eventId, timestamp } = canvas.checkpoint;
     console.log(
       `Canvas loaded up to event ${eventId} (${new Date(timestamp).toISOString()}) in ${Math.round(canvasLoadMs)} ms`
     );
@@ -156,7 +156,7 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     canvasSize,
     palette,
     checkDbHealth: () => mifDb.checkHealth(),
-    getCanvasState: () => canvas.snapshot(),
+    getCanvasSnapshot: () => canvas.serialized(),
     // live is started below; a pixel cannot arrive before the server listens
     appendEvent: pixelPlacer(mifDb, canvas, (placed) => live.publish(placed)),
     restoreArea: areaRestorer(mifDb, canvas, (placed) => live.publish(placed)),

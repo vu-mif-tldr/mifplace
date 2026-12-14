@@ -5,6 +5,7 @@ import http, { type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { createApp, listen } from './app.js';
+import { serializeCanvas } from './canvas-state.js';
 
 // The page and its files (frontend/dist): the page, the sign-up page of an invitation (the
 // same page) and the 404 page for everything else.
@@ -21,7 +22,7 @@ beforeAll(async () => {
     canvasSize: { width: 10, height: 10 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: () => 1,
     staticPath: dir,
   });

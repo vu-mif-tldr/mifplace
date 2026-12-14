@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { Server } from 'node:http';
 import type { PaletteColor } from '@mifplace/shared';
 import { createApp } from './app.js';
+import { serializeCanvas } from './canvas-state.js';
 
 const PALETTE: PaletteColor[] = [
   { id: 0, color: '#000000' },
@@ -17,7 +18,7 @@ const app = createApp({
   canvasSize: { width: 100, height: 100 },
   palette: PALETTE,
   checkDbHealth: () => {},
-  getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+  getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
   appendEvent: () => 42,
 });
 

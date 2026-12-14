@@ -8,6 +8,7 @@ import { createApp } from '../app.js';
 import { adminEmailsFromEnv } from './config.js';
 import type { AuthOptions, SessionsEnded } from './clerk.js';
 import { createFakeClerk } from './clerk.test.js';
+import { serializeCanvas } from '../canvas-state.js';
 
 // The admin routes on the whole app with a real SQLite database and Clerk auth.
 
@@ -55,7 +56,7 @@ async function start(options: Partial<AuthOptions> = {}) {
     canvasSize: { width: 4, height: 4 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: () => 1,
     auth: {
       store: db,

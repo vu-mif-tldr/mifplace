@@ -6,7 +6,6 @@ import {
   positionSchema,
   zodErrorMessage,
   type CanvasSize,
-  type CanvasState,
   type CooldownErrorResponse,
   type CooldownResponse,
   type ErrorResponse,
@@ -25,6 +24,7 @@ import {
 import { createAdminRouter, requireAdmin, type RestoreArea } from './auth/admin.js';
 import { createAuthRouter, createClerkProvider, type AuthOptions } from './auth/clerk.js';
 import { clerkWebhookHandlers } from './auth/clerk-deleted.js';
+import type { SerializedCanvas } from './canvas-state.js';
 import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { PixelCooldown, cooldownState } from './cooldown.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
@@ -38,8 +38,9 @@ export interface AppConfig {
   canvasSize: CanvasSize;
   // Read once at start: the palette does not change while the server runs.
   palette: PaletteColor[];
-  // The snapshot for GET /api/canvas, with the checkpoint of its last event
-  getCanvasState: () => CanvasState;
+  // The snapshot for GET /api/canvas, with the checkpoint of its last event, already serialized
+  // (CanvasStore.serialized: once per change, not per request, MP-165)
+  getCanvasSnapshot: () => SerializedCanvas;
 
   // The commit shown by GET /health: APP_COMMIT from the image build. Left out, "dev".
   commit?: string;
@@ -99,7 +100,7 @@ export function createApp({
   canvasSize,
   palette,
   checkDbHealth: checkHealth,
-  getCanvasState,
+  getCanvasSnapshot,
   appendEvent,
   restoreArea,
   getLiveStats,
@@ -206,10 +207,19 @@ export function createApp({
     limits.canvasPerMinute,
     'Too many requests for /api/canvas, please try again later.'
   );
-  app.get('/api/canvas', canvasLimiter, (_req, res: Response<CanvasState | ErrorResponse>) => {
+  app.get('/api/canvas', canvasLimiter, (req, res: Response<Buffer | ErrorResponse>) => {
     // A failure is a 500 with the error body of the API, never a partial snapshot
     try {
-      res.json(getCanvasState());
+      const snapshot = getCanvasSnapshot();
+      // The gzipped bytes are made once per change, so Caddy, which skips a response that is
+      // already encoded, does not compress the same 38 KiB for every page either. The rare
+      // client without gzip gets the JSON as it is (and Caddy may still compress it).
+      const gzip = req.acceptsEncodings('gzip') === 'gzip';
+      res.vary('Accept-Encoding');
+      if (gzip) res.set('Content-Encoding', 'gzip');
+      res
+        .set('Content-Type', 'application/json; charset=utf-8')
+        .send(gzip ? snapshot.gzip : snapshot.json);
     } catch (error) {
       console.error('Canvas snapshot failed:', error);
       res.status(500).json({ success: false, error: 'Internal server error' });

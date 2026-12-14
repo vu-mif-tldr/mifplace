@@ -10,6 +10,7 @@ import {
   createHttpServer,
 } from './request-limits.js';
 import { rejections } from './rejections.js';
+import { serializeCanvas } from './canvas-state.js';
 
 // The size limit of every JSON body: 413 with the API error above it, and a line in the log.
 // The limit of the headers.
@@ -36,7 +37,7 @@ async function start(config: Partial<AppConfig> = {}) {
     canvasSize: { width: 10, height: 10 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: () => 1,
     ...config,
   });

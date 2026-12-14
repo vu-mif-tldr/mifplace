@@ -8,7 +8,7 @@ import { createApp } from './app.js';
 import { createFakeClerk } from './auth/clerk.test.js';
 import { PixelCooldown, cooldownState, pixelCooldownFromEnv } from './cooldown.js';
 import { pixelPlacer } from './canvas-log.js';
-import { CanvasStore, type CanvasEvent } from './canvas-state.js';
+import { CanvasStore, type CanvasEvent, serializeCanvas } from './canvas-state.js';
 
 // The cooldown between two pixels (FR-8, FR-14, FR-16): the settings, then the whole app with
 // a real database, where the check runs in the transaction of the insert.
@@ -135,7 +135,7 @@ async function start({ pixelCooldownMs = MINUTE }: { pixelCooldownMs?: number } 
     canvasSize: { width: 4, height: 4 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     // The real check and the real placing, as server.ts wires them; the time comes from the
     // app, read on the clock of the test (auth.now)
     appendEvent: (event, rules, now) => {

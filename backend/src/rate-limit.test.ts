@@ -5,6 +5,7 @@ import { createApp, listen, type AppConfig } from './app.js';
 import type { SessionUser } from './auth/clerk.js';
 import { DEFAULT_RATE_LIMITS, rateLimitsFromEnv, type RateLimits } from './rate-limits.js';
 import { rejections } from './rejections.js';
+import { serializeCanvas } from './canvas-state.js';
 
 const servers: Server[] = [];
 
@@ -23,7 +24,7 @@ async function start(
     canvasSize: { width: 10, height: 10 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: () => 1,
     rateLimits,
     ...config,

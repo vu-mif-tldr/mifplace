@@ -57,7 +57,7 @@ async function start({ restoreArea }: { restoreArea?: RestoreArea } = {}) {
     canvasSize: SIZE,
     palette: [0, 1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, color: `#00000${id}` })),
     checkDbHealth: () => {},
-    getCanvasState: () => canvas.snapshot(),
+    getCanvasSnapshot: () => canvas.serialized(),
     appendEvent: pixelPlacer(db, canvas, publish),
     restoreArea: restoreArea ?? areaRestorer(db, canvas, publish),
     rateLimits: { pixelsPerMinute: 1000 },

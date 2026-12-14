@@ -12,6 +12,7 @@ import type { ClerkClient } from '@clerk/express';
 import { createClerkProvider, type AuthOptions, type SessionsEnded } from './clerk.js';
 import { createFakeClerk } from './clerk.test.js';
 import { forgetUsersDeletedInClerk, type ClerkUserDirectory } from './clerk-deleted.js';
+import { serializeCanvas } from '../canvas-state.js';
 
 // An account deleted in Clerk: the webhook with real Svix signatures (the bytes of the body,
 // checked by @clerk/express itself), and the check at start against a fake Clerk.
@@ -83,7 +84,7 @@ async function start(
     canvasSize: { width: 4, height: 4 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: () => 1,
     rateLimits,
     auth: {

@@ -4,6 +4,7 @@ import http, { type Server } from 'node:http';
 import { createApp, listen, type AppConfig } from './app.js';
 import type { AuthOptions, SessionUser } from './auth/clerk.js';
 import { clientError } from './errors.js';
+import { serializeCanvas } from './canvas-state.js';
 
 // Errors no route answers itself (errors.ts): the API error body, never the HTML page of
 // Express with its stack trace.
@@ -40,7 +41,7 @@ async function start(config: Partial<AppConfig> = {}) {
     canvasSize: { width: 10, height: 10 },
     palette: [{ id: 0, color: '#000000' }],
     checkDbHealth: () => {},
-    getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+    getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
     appendEvent: () => 1,
     ...config,
   });

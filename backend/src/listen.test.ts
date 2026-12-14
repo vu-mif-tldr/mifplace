@@ -2,12 +2,13 @@ import { afterEach, expect, test } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import http, { type Server } from 'node:http';
 import { createApp, listen } from './app.js';
+import { serializeCanvas } from './canvas-state.js';
 
 const app = createApp({
   canvasSize: { width: 10, height: 10 },
   palette: [{ id: 0, color: '#000000' }],
   checkDbHealth: () => {},
-  getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+  getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
   appendEvent: () => 1,
 });
 
