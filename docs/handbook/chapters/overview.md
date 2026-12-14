@@ -27,12 +27,9 @@ It is for students and staff of the university with a `vu.lt` e-mail address. No
 | Live updates    | WebSocket, new pixels sent in batches every 100 ms; polling every 2 to 4 s as a fallback |
 | Tested capacity | 2000 users placing a pixel a minute, measured on the production server (MP-66)           |
 | Devices         | A web browser on a computer or a phone; nothing to install                               |
-| Browsers        | Current Chrome, Firefox and Safari, desktop and mobile (target of NFR-13)                |
+| Browsers        | Chrome and Safari on a computer and a phone, Firefox on a computer (checked by hand)     |
 | Language        | Lithuanian; English is planned (NFR-14)                                                  |
 | Launched        | 2026-12-12                                                                               |
-
-> [!TODO]
-> Confirm the cooldown set on vu.place on the day of the hand-in. 60 s is the default of the code; administrators can change it, and the starting value is still an open question in Jira (MP-154).
 
 To open the canvas on a phone, scan the code.
 

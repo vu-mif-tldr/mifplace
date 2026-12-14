@@ -79,14 +79,13 @@ Deploying is not automatic yet (MP-45): someone with `sudo` on the server runs s
 
 ## Backups and restore
 
-The database is copied by hand before every update; a regular backup outside the server is not set up yet (MP-73). The copy is made while the app runs, with the online backup of SQLite through `better-sqlite3` inside the container, so it is consistent even while pixels are written. It goes to `/srv/mifplace-prod/backups/pre-update-<time>.db`, on the same VM.
+The database is copied by hand before every update; there is no regular backup. A daily backup (MP-73) is not planned for now, and if it comes it will stay on the same VM: it would help against a bad update or a mistake, not against losing the VM. The copy is made while the app runs, with the online backup of SQLite through `better-sqlite3` inside the container, so it is consistent even while pixels are written. It goes to `/srv/mifplace-prod/backups/pre-update-<time>.db`, on the same VM.
 
 **Restore**: stop the container, delete the `-wal` and `-shm` files next to the database in the volume, copy the backup over `mifplace.db` (into the existing file, which keeps its owner), start the container. The runbook has the commands. A restored copy is older than what the pages have seen; the event ids after it will be issued again. Every page keeps the id and the timestamp of its last event, so it notices the mismatch, gets `reset` and reloads the snapshot (ADR-0003).
 
 **What a backup must hold** is the one file: the event log (every pixel ever placed), the accounts, the admin log, the locks and the settings. The saved canvas inside it can be thrown away; the next start rebuilds it from the log.
 
-> [!TODO]
-> MP-73 (daily backup outside the server, NFR-5): is it set up before 2026-12-18? If yes: where do the copies go, how often, how long are they kept, and when was a restore last tested? If no: does netcup take snapshots of the VM, and how often?
+So the event log, and with it the whole history of the canvas, exists in one place. This is the main risk of the service and the reason NFR-5 is not met.
 
 ## Health checks, logs and monitoring
 
@@ -123,10 +122,7 @@ The database is copied by hand before every update; a regular backup outside the
 
 Caddy writes no access log for `vu.place` (the site block has no `log` directive); its own messages are in `sudo journalctl -u caddy`.
 
-**Monitoring.** Beyond the health check and the logs there is no alerting (MP-46). Cloudflare's dashboard shows traffic and the requests it blocked or challenged (Security → Events).
-
-> [!TODO]
-> Is an external uptime check watching `https://vu.place/health` (and who gets its alert)? If none, say so here.
+**Monitoring.** Beyond the health check and the logs there is no alerting: nobody is told when the site goes down. An outside check of `https://vu.place/health` every few minutes, with an alert to the team, is planned as MP-169. Until then, Cloudflare's dashboard shows traffic and the requests it blocked or challenged (Security → Events).
 
 ## Security
 
@@ -228,8 +224,7 @@ No names, no IP addresses, no device data are stored. Clerk keeps the account it
 
 **Deleting an account.** A person deletes their account in their Clerk profile (or an administrator does it in the Clerk Dashboard). Clerk then calls `POST /api/webhooks/clerk`, and the app sets `users.deleted_at` and closes that person's live connections. If the webhook was missed, the app finds such accounts at its next start by asking Clerk which of its users still exist. The local row is kept as it is, address and pixels included: the pixels are part of the shared picture and its history, and a block must still hold if the same address signs up again. Signing up again with the same address brings the person back to the same account.
 
-> [!TODO]
-> GDPR: is keeping the address of a deleted account (`users.email` with `deleted_at` set) for good the agreed policy, and on which legal basis (legitimate interest in keeping blocks)? Or should the address be erased after a set period, keeping only the user id on the pixels? Who is the data controller named for vu.place, and is there a privacy notice on the page?
+**Open: GDPR.** Keeping the address of a deleted account has to be checked against GDPR: on which legal basis, for how long, and who is named as the data controller. The team will consult a lawyer; the answer goes into the privacy policy (FR-26, MP-168), which is not on the site yet. A request to erase a person's data is handled by hand until then. Note that a person cannot simply start again under another address: a student has only one `@vu.lt` address, so signing up again always returns to the old account, block included.
 
 ## Incident checklist
 

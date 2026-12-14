@@ -91,10 +91,7 @@ The plan existed in three places: the requirements draft, the Confluence home pa
 | Sprint 3, "Realtime updates"                     | 23–30 Oct      | Goal merged 12 Nov, closed 29 Nov    | Goal 13 days late, sprint open 5 weeks |
 | Sprint 4, "Cooldown + rate limit"                | 29 Nov – 6 Dec | Goal merged 8 Dec, sprint still open | Goal 2 days late                       |
 
-Sprints lasted one week. Sprint 3 is the outlier: its goal, live updates, took a snapshot with a checkpoint, a gateway, broadcast, catch-up and reconnect (pull requests #56, #57, #61 and #67), merged over three weeks. Sprint 4 started on the day Sprint 3 closed, and no sprint was started after it.
-
-> [!TODO]
-> Add the team's explanation: why Sprint 3 stayed open until 2026-11-29, and why the work after 2026-12-06 ran without a new sprint.
+Sprints lasted one week. Sprint 3 is the outlier: its goal, live updates, took a snapshot with a checkpoint, a gateway, broadcast, catch-up and reconnect (pull requests #56, #57, #61 and #67), merged over three weeks. It stayed open five weeks because the team had to pause the project for other university work. Sprint 4 started on the day Sprint 3 closed, and no sprint was started after it.
 
 ## How we worked
 
@@ -132,7 +129,7 @@ The backlog lived in the Jira project MP. It started on 2026-10-07 with 8 epics 
 
 ### Confluence
 
-Confluence held what had to be decided and kept: the course task, the tech stack, the Git and Jira workflow with the Definition of Done (merged into `main`, checks green, acceptance criteria met), the requirements from v0.2 on, and seven architecture decision records (ADR-0001 to ADR-0007). The results of the load test have their own page with recommendations; the full report is the appendix [Load test report](../../load-test.md). Documents that change with the code (API, setup, runbook) live as Markdown in the repository instead.
+Confluence held what had to be decided and kept: the course task, the tech stack, the Git and Jira workflow with the Definition of Done (merged into `main`, checks green, acceptance criteria met), the requirements from v0.2 on, and eight architecture decision records (ADR-0001 to ADR-0008). The results of the load test have their own page with recommendations; the full report is the appendix [Load test report](../../load-test.md). Documents that change with the code (API, setup, runbook) live as Markdown in the repository instead.
 
 ### GitHub
 
@@ -145,8 +142,7 @@ Confluence held what had to be decided and kept: the course task, the tech stack
 
 ### Communication
 
-> [!TODO]
-> Describe how the team talked: the channel (Messenger, Discord, Teams?), how often the team met and where (lectures, online), and how the Product Owner collected feedback.
+The team met in person and talked in the university's Microsoft Teams. Tasks, their discussion and their state lived in Jira; decisions and requirements in Confluence; code discussions in the pull requests on GitHub.
 
 ### AI assistants
 
@@ -156,8 +152,7 @@ The README lists two more team members: Klaudija Antropikienė and Gėpėtė Ope
 - **The code review on GitHub** is Claude too (see above): it reads every pull request and comments on it.
 - **An MCP server** (`mcp/`, MP-102, 2026-10-28) lets an assistant look into the SQLite database of a developer's checkout. It opens the file read-only, so it can never change the event log, and offers the tools `canvas_size`, `palette` and `pixel_history` (the events of one cell) and the SQL schema as a resource. A question such as "who painted cell (12, 40) and when" is answered without writing SQL.
 
-> [!TODO]
-> Add what the team used ChatGPT for, in one or two sentences, and how the team checked what the assistants wrote.
+Beyond the code, the team used assistants for consultations, for learning and advice, and to automate routine tasks. The models came from OpenAI (ChatGPT), GitHub Copilot, Anthropic (Claude) and Hermes. Whatever an assistant wrote went through the same pull request, review and CI checks as any other change.
 
 ## In numbers
 
@@ -170,7 +165,7 @@ The numbers are for the whole team and were taken on 2026-12-14, on `main` at co
 | Commits                                   | 581 on all branches (464 without merge commits); 341 reachable from `main` |
 | Pull requests                             | 129 opened, 122 merged (109 into `main`, 13 into integration branches)     |
 | Jira issues                               | 158, of them 17 epics; 103 closed (22 as Won't fix), 55 open               |
-| Confluence pages                          | 22, of them 7 ADRs                                                         |
+| Confluence pages                          | 23, of them 8 ADRs                                                         |
 | Automated tests                           | 886 tests in 78 files, all passing (Vitest)                                |
 | Database migrations                       | 16                                                                         |
 | Tagged releases                           | 2 (v0.4.0 on 2026-11-15, v0.4.1 on 2026-11-16)                             |
@@ -193,27 +188,27 @@ The backend has more lines of tests than of code. The prototypes of the transpor
 
 Six Must and Should requirements of the draft are not in the product, nor are two non-functional ones. The requirement IDs are those of [Requirements](requirements.md).
 
-| Requirement                                  | Priority | State on 2026-12-14                                      | Why                                                                                               |
-| -------------------------------------------- | -------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| FR-1: sign in with the VU account (Entra ID) | Must     | Replaced: Clerk accounts with a verified `vu.lt` address | VU IT does not connect student projects to the university sign-in (request ITPC-174048, ADR-0002) |
-| FR-20: timelapse video from the log          | Must     | Not built (MP-49)                                        | Never planned into a sprint; the event log already keeps everything a timelapse needs             |
-| FR-26: rules and privacy policy on the site  | Must     | No page on vu.place                                      | No Jira task was ever opened for it                                                               |
-| FR-3: canvas visible without signing in      | Should   | Not built: every route needs a session                   | Routes were made "closed by default" with the sign-in (MP-147, ADR-0007)                          |
-| FR-17: an admin page                         | Should   | API only, no screens (MP-152)                            | The admin API was finished on 2026-12-10, two days before the launch                              |
-| FR-22: freeze the canvas on a set day        | Should   | Not built                                                | Not needed yet: an administrator can lock the whole canvas instead (`POST /api/admin/locks`)      |
-| NFR-5: daily backup off the server           | –        | Only a copy before each update (MP-73)                   | Not set up before the launch                                                                      |
-| NFR-14: Lithuanian and English               | –        | Lithuanian only                                          | All texts are in one file (`frontend/src/texts.ts`) so English can be added next to them          |
+| Requirement                                  | Priority | State on 2026-12-14                                      | Why                                                                                                    |
+| -------------------------------------------- | -------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| FR-1: sign in with the VU account (Entra ID) | Must     | Replaced: Clerk accounts with a verified `vu.lt` address | VU IT does not connect student projects to the university sign-in (request ITPC-174048, ADR-0002)      |
+| FR-20: timelapse video from the log          | Must     | Not built (MP-49)                                        | Never planned into a sprint; the event log already keeps everything a timelapse needs                  |
+| FR-26: rules and privacy policy on the site  | Must     | No page on vu.place                                      | Its Jira task (MP-168) was opened only on 2026-12-14; the privacy policy needs a lawyer's advice first |
+| FR-3: canvas visible without signing in      | Should   | Not built: every route needs a session                   | Routes were made "closed by default" with the sign-in (MP-147, ADR-0007)                               |
+| FR-17: an admin page                         | Should   | API only, no screens (MP-152)                            | The admin API was finished on 2026-12-10, two days before the launch                                   |
+| FR-22: freeze the canvas on a set day        | Should   | Not built                                                | Not needed yet: an administrator can lock the whole canvas instead (`POST /api/admin/locks`)           |
+| NFR-5: daily backup off the server           | –        | Only a copy before each update (MP-73)                   | Not planned: an automatic backup would stay on the same VM                                             |
+| NFR-14: Lithuanian and English               | –        | Lithuanian only                                          | All texts are in one file (`frontend/src/texts.ts`) so English can be added next to them               |
 
 > [!TODO]
-> Decide before the hand-in whether FR-26 (rules and privacy policy) is written now: it is a Must, and the site collects e-mail addresses.
+> FR-20 (timelapse) and FR-26 (MP-168) are being finished before the hand-in: update their rows when they are merged.
 
 ### What comes next
 
-1. Daily backups off the server (MP-73), then automatic deploys on merge to `main` (MP-45).
+1. An outside uptime check with alerts to the team (MP-169), then automatic deploys on merge to `main` (MP-45).
 2. An admin page on top of the existing admin API (MP-152).
 3. The timelapse (MP-49), then the post-launch epics: time machine (MP-134), heat map (MP-135), faculty display (MP-138).
 4. Accessibility found in testing: keyboard access to the canvas (MP-159) and 44 px tap targets on phones (MP-160); a test on real phones (MP-144).
-5. English texts (NFR-14) and the rules and privacy page (FR-26).
+5. English texts (NFR-14) and the rules and privacy pages (FR-26, MP-168), after a consultation on GDPR.
 6. The open part of MP-163: how many addresses eduroam uses, and the polling fallback measured through Cloudflare.
 
 ## Lessons learned
