@@ -536,8 +536,10 @@ pre.mermaid {
   background: none;
 }
 
+/* A tall diagram must still fit on one page */
 figure.diagram svg {
   max-width: 100% !important;
+  max-height: 215mm;
   height: auto;
 }
 
