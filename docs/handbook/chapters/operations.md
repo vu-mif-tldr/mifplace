@@ -19,15 +19,15 @@ flowchart LR
     GH["Container<br/>Registry"] -.->|"atsisiuntimas"| APP
 ```
 
-| Dalis                 | Kas tai ir ką daro                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Domenas ir DNS        | `vu.place`, užregistruotas Spaceship; DNS – Cloudflare (nemokamas planas). `vu.place` ir `www` eina per Cloudflare tarpinį serverį; Clerk įrašai (`clerk`, `accounts`, `clkmail*`, DKIM) – tik DNS, kaip reikalauja Clerk                              |
-| Cloudflare            | Užbaigia naršyklių TLS ryšį, filtruoja atakas, perduoda naudotojo adresą antraštėje `CF-Connecting-IP`. SSL režimas **Full (strict)**, mažiausia TLS versija 1.2, Browser Cache TTL „Respect Existing Headers“                                          |
-| VM                    | netcup VPS, 4 vCPU (AMD EPYC-Genoa, KVM), 8 GB atminties, x86_64. Ugniasienė `ufw`: tik SSH, 80/tcp, 443/tcp ir 443/udp (HTTP/3)                                                                                                                       |
+| Dalis                 | Kas tai ir ką daro                                                                                                                                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domenas ir DNS        | `vu.place`, užregistruotas Spaceship; DNS – Cloudflare (nemokamas planas). `vu.place` ir `www` eina per Cloudflare tarpinį serverį; Clerk įrašai (`clerk`, `accounts`, `clkmail*`, DKIM) – tik DNS, kaip reikalauja Clerk                                                  |
+| Cloudflare            | Užbaigia naršyklių TLS ryšį, filtruoja atakas, perduoda naudotojo adresą antraštėje `CF-Connecting-IP`. SSL režimas **Full (strict)**, mažiausia TLS versija 1.2, Browser Cache TTL „Respect Existing Headers“                                                             |
+| VM                    | netcup VPS, 4 vCPU (AMD EPYC-Genoa, KVM), 8 GB atminties, x86_64. Ugniasienė `ufw`: tik SSH, 80/tcp, 443/tcp ir 443/udp (HTTP/3)                                                                                                                                           |
 | Caddy                 | Veikia serveryje kaip sisteminė paslauga ir aptarnauja ir kitas svetaines, todėl į `/etc/caddy/Caddyfile` tik pridedama. Pats gauna Let's Encrypt sertifikatus, pasitiki tik Cloudflare adresų intervalais, glaudina atsakymus (`zstd`, `gzip`), nustato saugumo antraštes |
-| Programos konteineris | Atvaizdas `ghcr.io/vu-mif-tldr/mifplace`, vienas procesas: HTTP API, WebSocket `/api/ws` ir sukompiliuotas Vue puslapis. Publikuojamas tik adresu `127.0.0.1:3002`, todėl jo negalima pasiekti apeinant Caddy                                           |
-| Duomenys              | SQLite failas `/data/mifplace.db` vardiniame tome `data` (WAL režimas). Jis išlieka iš naujo sukūrus konteinerį ir atnaujinus atvaizdą                                                                                                                  |
-| Clerk                 | Registracija (laukiančiųjų sąrašas), prisijungimas, sesijos, visi el. laiškai. Programa per Clerk Backend API gauna patvirtintus adresus ir atšaukia sesijas; ištrynus paskyrą, Clerk iškviečia programos webhook                                       |
+| Programos konteineris | Atvaizdas `ghcr.io/vu-mif-tldr/mifplace`, vienas procesas: HTTP API, WebSocket `/api/ws` ir sukompiliuotas Vue puslapis. Publikuojamas tik adresu `127.0.0.1:3002`, todėl jo negalima pasiekti apeinant Caddy                                                              |
+| Duomenys              | SQLite failas `/data/mifplace.db` vardiniame tome `data` (WAL režimas). Jis išlieka iš naujo sukūrus konteinerį ir atnaujinus atvaizdą                                                                                                                                     |
+| Clerk                 | Registracija (laukiančiųjų sąrašas), prisijungimas, sesijos, visi el. laiškai. Programa per Clerk Backend API gauna patvirtintus adresus ir atšaukia sesijas; ištrynus paskyrą, Clerk iškviečia programos webhook                                                          |
 
 **Konteineris apsaugotas** faile `deploy/compose.prod.yaml`: `read_only: true` (rašyti galima tik į `/data` ir atmintyje laikomą `/tmp`), `cap_drop: ALL`, `no-new-privileges`, naudotojas `node` vietoj root, `mem_limit: 2048m`, `restart: unless-stopped`, o žurnalai rotuojami po 3 failus po 10 MB. 2 GiB riba – tai apkrovos testo didžiausias atminties suvartojimas, 340 MiB, ir atsarga branduolio TCP buferiams lėtiems klientams; atminties nutekėjimas perkrauna konteinerį, užuot nustūmęs VM į swap.
 
@@ -37,32 +37,32 @@ flowchart LR
 
 Visi nustatymai yra aplinkos kintamieji. Serveryje jie laikomi faile `/srv/mifplace-prod/app.env` (teisės `600`, ne git'e); kitų numatytąsias reikšmes nustato atvaizdas. Repozitorijos faile `.env.example` išvardyti visi nustatymai su numatytosiomis reikšmėmis ir paaiškinimais; ši lentelė juos tik įvardija. Slaptieji pažymėti; jų reikšmės yra tik `app.env` ir Clerk Dashboard.
 
-| Nustatymas                   | Numatytoji reikšmė                 | Paskirtis                                                                                                              |
-| ---------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| CLERK_PUBLISHABLE_KEY        | nėra                               | Produkcinės Clerk instancijos viešasis raktas (`pk_live_…`); neslaptas, jį gauna puslapis                              |
-| CLERK_SECRET_KEY             | nėra                               | **Slaptas.** Clerk Backend API raktas (`sk_live_…`): patvirtinti adresai, sesijų skaičius, sesijų atšaukimas           |
-| CLERK_WEBHOOK_SIGNING_SECRET | nėra                               | **Slaptas.** Juo pasirašomas `user.deleted` webhook (`whsec_…`). Nenustačius maršruto nėra                             |
-| ALLOWED_EMAIL_DOMAINS        | `vu.lt`                            | Domenai, kurių patvirtinti adresai gali žaisti, įskaitant subdomenus; neteisinga reikšmė sustabdo paleidimą            |
-| ADMIN_EMAILS                 | nėra                               | Administratorių adresai, atskirti kableliais; taikomi kiekvieno paleidimo metu, visi kiti netenka šios rolės           |
-| PIXEL_COOLDOWN_SECONDS       | 60                                 | Pauzė tarp dviejų to paties žmogaus pikselių, nuo 0 iki 86 400 s; administratoriaus nustatyta reikšmė turi pirmenybę   |
-| DB_PATH                      | privaloma                          | SQLite failas vietinėje failų sistemoje (WAL); atvaizde `/data/mifplace.db`                                            |
-| PORT, HOST                   | 3000                               | Kur serveris klausosi; atvaizde `HOST` yra `0.0.0.0`                                                                   |
-| TRUST_PROXY                  | nenustatyta                        | Kas gali nustatyti `X-Forwarded-For`; produkcinėje aplinkoje `uniquelocal` reiškia pasitikėjimą Caddy per Docker tiltą |
-| CANVAS_SNAPSHOT_EVENTS       | 10 000                             | Po tiek įvykių drobė išsaugoma greitam paleidimui (MP-166); taip pat paleidžiant ir išjungiant                         |
-| CANVAS_SNAPSHOT_SECONDS      | 300                                | … arba po tiek sekundžių, jei kas nors pasikeitė                                                                       |
-| WS_BATCH_MS                  | 100                                | Per šį laiką išsaugoti pikseliai išsiunčiami viena žinute                                                              |
-| WS_ONLINE_MS                 | 2000                               | Atidarytų puslapių skaičius siunčiamas ne dažniau kaip kas tiek                                                        |
-| WS_IDLE_PING_MS              | 15 000                             | Tylus ryšys po šio laiko patikrinamas ping signalu …                                                                   |
-| WS_PONG_TIMEOUT_MS           | 10 000                             | … ir nutraukiamas, jei per šį laiką negaunamas pong; tikrinama kas `WS_LIVENESS_CHECK_MS` (5000)                       |
-| WS_MAX_CONNECTIONS           | 2000                               | Iš viso atvirų WebSocket ryšių; viršijus – `503`                                                                       |
-| WS_MAX_CONNECTIONS_PER_USER  | 10                                 | Vieno žmogaus atvirų WebSocket ryšių, skaičiuojant visas korteles ir įrenginius; viršijus – `429`                      |
-| WS_MAX_BUFFERED_BYTES        | 256 KiB                            | Klientas, turintis daugiau neišsiųstų baitų, atjungiamas ir jungiasi iš naujo                                          |
-| WS_MAX_BUFFERED_TOTAL        | 64 MiB                             | Visų siuntimo eilių bendra atmintis; ją viršijus atjungiami labiausiai atsilikę klientai                               |
-| WS_MAX_BACKLOG               | 10 000                             | Puslapis, atsilikęs daugiau įvykių, iš naujo įkelia drobės momentinę kopiją, užuot atsisiuntęs praleistus įvykius       |
-| WS_ALLOWED_ORIGINS           | nėra                               | Kilmės (origin), leidžiamos be paties puslapio kilmės (tik kūrimui)                                                    |
-| RATE_LIMIT_…                 | kiekvienam galiniam taškui atskirai | Užklausų per minutę, žr. [Užklausų ribos](#užklausų-ribos)                                                            |
-| APP_COMMIT                   | `dev`                              | Commit, kurį rodo `GET /health`; nustatomas kuriant atvaizdą                                                           |
-| MIFPLACE_TAG                 | `main`                             | Faile `.env` šalia `compose.yaml`, ne `app.env`: veikiančio atvaizdo žyma; versija ją užfiksuoja                       |
+| Nustatymas                   | Numatytoji reikšmė                  | Paskirtis                                                                                                              |
+| ---------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| CLERK_PUBLISHABLE_KEY        | nėra                                | Produkcinės Clerk instancijos viešasis raktas (`pk_live_…`); neslaptas, jį gauna puslapis                              |
+| CLERK_SECRET_KEY             | nėra                                | **Slaptas.** Clerk Backend API raktas (`sk_live_…`): patvirtinti adresai, sesijų skaičius, sesijų atšaukimas           |
+| CLERK_WEBHOOK_SIGNING_SECRET | nėra                                | **Slaptas.** Juo pasirašomas `user.deleted` webhook (`whsec_…`). Nenustačius maršruto nėra                             |
+| ALLOWED_EMAIL_DOMAINS        | `vu.lt`                             | Domenai, kurių patvirtinti adresai gali žaisti, įskaitant subdomenus; neteisinga reikšmė sustabdo paleidimą            |
+| ADMIN_EMAILS                 | nėra                                | Administratorių adresai, atskirti kableliais; taikomi kiekvieno paleidimo metu, visi kiti netenka šios rolės           |
+| PIXEL_COOLDOWN_SECONDS       | 60                                  | Pauzė tarp dviejų to paties žmogaus pikselių, nuo 0 iki 86 400 s; administratoriaus nustatyta reikšmė turi pirmenybę   |
+| DB_PATH                      | privaloma                           | SQLite failas vietinėje failų sistemoje (WAL); atvaizde `/data/mifplace.db`                                            |
+| PORT, HOST                   | 3000                                | Kur serveris klausosi; atvaizde `HOST` yra `0.0.0.0`                                                                   |
+| TRUST_PROXY                  | nenustatyta                         | Kas gali nustatyti `X-Forwarded-For`; produkcinėje aplinkoje `uniquelocal` reiškia pasitikėjimą Caddy per Docker tiltą |
+| CANVAS_SNAPSHOT_EVENTS       | 10 000                              | Po tiek įvykių drobė išsaugoma greitam paleidimui (MP-166); taip pat paleidžiant ir išjungiant                         |
+| CANVAS_SNAPSHOT_SECONDS      | 300                                 | … arba po tiek sekundžių, jei kas nors pasikeitė                                                                       |
+| WS_BATCH_MS                  | 100                                 | Per šį laiką išsaugoti pikseliai išsiunčiami viena žinute                                                              |
+| WS_ONLINE_MS                 | 2000                                | Atidarytų puslapių skaičius siunčiamas ne dažniau kaip kas tiek                                                        |
+| WS_IDLE_PING_MS              | 15 000                              | Tylus ryšys po šio laiko patikrinamas ping signalu …                                                                   |
+| WS_PONG_TIMEOUT_MS           | 10 000                              | … ir nutraukiamas, jei per šį laiką negaunamas pong; tikrinama kas `WS_LIVENESS_CHECK_MS` (5000)                       |
+| WS_MAX_CONNECTIONS           | 2000                                | Iš viso atvirų WebSocket ryšių; viršijus – `503`                                                                       |
+| WS_MAX_CONNECTIONS_PER_USER  | 10                                  | Vieno žmogaus atvirų WebSocket ryšių, skaičiuojant visas korteles ir įrenginius; viršijus – `429`                      |
+| WS_MAX_BUFFERED_BYTES        | 256 KiB                             | Klientas, turintis daugiau neišsiųstų baitų, atjungiamas ir jungiasi iš naujo                                          |
+| WS_MAX_BUFFERED_TOTAL        | 64 MiB                              | Visų siuntimo eilių bendra atmintis; ją viršijus atjungiami labiausiai atsilikę klientai                               |
+| WS_MAX_BACKLOG               | 10 000                              | Puslapis, atsilikęs daugiau įvykių, iš naujo įkelia drobės momentinę kopiją, užuot atsisiuntęs praleistus įvykius      |
+| WS_ALLOWED_ORIGINS           | nėra                                | Kilmės (origin), leidžiamos be paties puslapio kilmės (tik kūrimui)                                                    |
+| RATE_LIMIT_…                 | kiekvienam galiniam taškui atskirai | Užklausų per minutę, žr. [Užklausų ribos](#užklausų-ribos)                                                             |
+| APP_COMMIT                   | `dev`                               | Commit, kurį rodo `GET /health`; nustatomas kuriant atvaizdą                                                           |
+| MIFPLACE_TAG                 | `main`                              | Faile `.env` šalia `compose.yaml`, ne `app.env`: veikiančio atvaizdo žyma; versija ją užfiksuoja                       |
 
 Pakeitimas faile `app.env` įsigalioja įvykdžius `sudo docker compose up -d`, kuri iš naujo sukuria konteinerį.
 
@@ -71,9 +71,9 @@ Pakeitimas faile `app.env` įsigalioja įvykdžius `sudo docker compose up -d`, 
 Serveris niekada nieko nekompiliuoja: atvaizdą sukuria CI, o serveris jį atsisiunčia. Versija – tai žyma ant atvaizdo, kuris jau veikė kaip `main`.
 
 1. **Kūrimas.** Kiekvienas sujungimas į `main` paleidžia `docker.yml`, kuris sukuria atvaizdą platformai `linux/amd64` ir publikuoja jį su žymomis `main` ir `sha-<commit>` (7 simboliai).
-2. **Versijos išleidimas.** Rankiniu būdu: GitHub → Actions → „Release“ → Run workflow šakoje `main`, pasirenkant patch, minor ar major. `release.yml` prideda žymas `X.Y.Z` ir `X.Y` prie paskutinio `main` commit atvaizdo jo neperkurdamas ir sukuria git žymą `vX.Y.Z` su GitHub release, kuriame išvardyti sujungti pull request. Dabartinė versija – v0.4.1.
+2. **Versijos išleidimas.** Rankiniu būdu: GitHub → Actions → „Release“ → Run workflow šakoje `main`, pasirenkant patch, minor ar major. `release.yml` prideda žymas `X.Y.Z` ir `X.Y` prie paskutinio `main` commit atvaizdo jo neperkurdamas ir sukuria git žymą `vX.Y.Z` su GitHub release, kuriame išvardyti sujungti pull request. Dabartinė versija – v0.5.0.
 3. **Atnaujinimas.** Serveryje, kataloge `/srv/mifplace-prod`: duomenų bazė nukopijuojama SQLite online backup būdu (visada prieš versiją, kuri atneša migraciją), tada vykdoma `sudo docker compose pull` ir `sudo docker compose up -d`. Paleistas naujas konteineris pritaiko dar nepritaikytas migracijas. Tada `curl -s http://127.0.0.1:3002/health` rodo naują commit.
-4. **Grąžinimas į ankstesnę versiją.** Faile `.env` užfiksuojama ankstesnė versija (`MIFPLACE_TAG=0.4.0`) ir vykdoma `sudo docker compose up -d`. Migracijos vyksta tik pirmyn: jei naujesnė versija jau pritaikė migraciją, senesnis atvaizdas atsisako pasileisti („Database schema version N is newer than the code supports“), ir pirmiausia reikia atkurti prieš atnaujinimą padarytą kopiją ([Atsarginės kopijos ir atkūrimas](#atsarginės-kopijos-ir-atkūrimas)).
+4. **Grąžinimas į ankstesnę versiją.** Faile `.env` užfiksuojama ankstesnė versija (`MIFPLACE_TAG=0.4.1`) ir vykdoma `sudo docker compose up -d`. Migracijos vyksta tik pirmyn: jei naujesnė versija jau pritaikė migraciją, senesnis atvaizdas atsisako pasileisti („Database schema version N is newer than the code supports“), ir pirmiausia reikia atkurti prieš atnaujinimą padarytą kopiją ([Atsarginės kopijos ir atkūrimas](#atsarginės-kopijos-ir-atkūrimas)).
 
 Diegimas dar neautomatizuotas (MP-45): 3 žingsnį atlieka žmogus, turintis `sudo` teises serveryje.
 
@@ -111,14 +111,14 @@ Taigi įvykių žurnalas, o kartu ir visa drobės istorija, yra vienoje vietoje.
 
 **Žurnalai** rašomi į standartinę išvestį, juos saugo Docker, daugiausia 3 × 10 MB: `sudo docker compose logs -f`. Naudingiausios eilutės:
 
-| Eilutė prasideda                                                | Reiškia                                                                                                                                                         |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Database:`, `Canvas loaded up to event …`, `Server running at` | Paleidimas: schemos versija, kaip atkurta drobė ir per kiek ms                                                                                                  |
-| `Accounts: Clerk (vu.lt)`, `Clerk webhook:`, `Clerk accounts`   | Leidžiami domenai, ar įjungtas webhook, paleidžiant rastos Clerk ištrintos paskyros                                                                             |
-| `Administrators:`, `Pixel cooldown:`, `Locked areas:`           | Iš `ADMIN_EMAILS` sinchronizuoti administratoriai, galiojanti pauzė, galiojantys užraktai                                                                       |
+| Eilutė prasideda                                                | Reiškia                                                                                                                                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Database:`, `Canvas loaded up to event …`, `Server running at` | Paleidimas: schemos versija, kaip atkurta drobė ir per kiek ms                                                                                                                             |
+| `Accounts: Clerk (vu.lt)`, `Clerk webhook:`, `Clerk accounts`   | Leidžiami domenai, ar įjungtas webhook, paleidžiant rastos Clerk ištrintos paskyros                                                                                                        |
+| `Administrators:`, `Pixel cooldown:`, `Locked areas:`           | Iš `ADMIN_EMAILS` sinchronizuoti administratoriai, galiojanti pauzė, galiojantys užraktai                                                                                                  |
 | `Refused 429 …`, `Refused 413 …`, `Refused 423 …`               | Viršyta užklausų riba, per didelis užklausos turinys, pikselis užrakintoje srityje: riba ir klientas (naudotojo id arba IP), ne dažniau kaip kartą per minutę kiekvienam klientui ir ribai |
-| `Admin 3 blocked user 42` ir panašios                           | Kiekvienas administratoriaus veiksmas, taip pat įrašomas į lentelę `admin_log`                                                                                  |
-| `… failed:`                                                     | Netikėta klaida su steko pėdsaku (stack trace); klientas gavo `500` be detalių                                                                                  |
+| `Admin 3 blocked user 42` ir panašios                           | Kiekvienas administratoriaus veiksmas, taip pat įrašomas į lentelę `admin_log`                                                                                                             |
+| `… failed:`                                                     | Netikėta klaida su steko pėdsaku (stack trace); klientas gavo `500` be detalių                                                                                                             |
 
 Caddy nerašo `vu.place` prieigos žurnalo (svetainės bloke nėra `log` direktyvos); paties Caddy pranešimai matomi per `sudo journalctl -u caddy`.
 
@@ -180,13 +180,13 @@ Kiekvienas galinis taškas turi savo ribą per minutę; ją viršijus atsakymas 
 
 Užklausa, didesnė, nei leidžia jos maršrutas, atmetama dar neperskaičius jos iki galo, todėl klientas negali priversti serverio laikyti didelio turinio atmintyje (`backend/src/request-limits.ts`):
 
-| Kas                                        |   Riba | Atsakymas ją viršijus      |
-| ------------------------------------------ | -----: | -------------------------- |
-| `POST /api/pixels` JSON turinys            |  1 KiB | `413`                      |
-| `/api/admin/*` JSON turinys                |  4 KiB | `413`                      |
-| `POST /api/webhooks/clerk` JSON turinys    | 64 KiB | `413`                      |
-| Užklausos eilutė ir antraštės kartu        |  8 KiB | `431` (Node, be turinio)   |
-| Kliento WebSocket žinutė                   |  1 KiB | ryšys uždaromas, `1009`    |
+| Kas                                     |   Riba | Atsakymas ją viršijus    |
+| --------------------------------------- | -----: | ------------------------ |
+| `POST /api/pixels` JSON turinys         |  1 KiB | `413`                    |
+| `/api/admin/*` JSON turinys             |  4 KiB | `413`                    |
+| `POST /api/webhooks/clerk` JSON turinys | 64 KiB | `413`                    |
+| Užklausos eilutė ir antraštės kartu     |  8 KiB | `431` (Node, be turinio) |
+| Kliento WebSocket žinutė                |  1 KiB | ryšys uždaromas, `1009`  |
 
 Turinys, kuris nėra galiojantis JSON, gauna `400`, kita nei UTF-8 koduotė – `415`. Netikėta klaida grąžinama kaip `500` su bendru pranešimu; steko pėdsakas patenka tik į žurnalą.
 
@@ -210,12 +210,12 @@ VU/place apie žmogų saugo tik tiek, kiek reikia žaidimui: adresą, kad būtų
 
 **Ką saugo mūsų duomenų bazė** (pagal `db/migrations/`):
 
-| Lentelė      | Asmens duomenys                                                                                                                                                                                                                                                                                                                       |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lentelė      | Asmens duomenys                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | users        | Patvirtintas el. pašto adresas ir kada jis patvirtintas, Clerk naudotojo id, rolė, kada sukurta paskyra, blokavimas su laiku ir priežastimi, kada ištrinta Clerk paskyra (`deleted_at`). `password_hash` liko nuo ankstesnio prisijungimo slaptažodžiu (Argon2id maiša, niekada ne pats slaptažodis); per Clerk sukurtos paskyros jo neturi |
-| events       | Kiekvienas pikselis: naudotojo id, langelis, spalva, laikas ir atsitiktinis užklausos id, sugeneruotas puslapio                                                                                                                                                                                                                       |
-| admin_log    | Kuris administratorius ką padarė kuriam naudotojo id, kada, ir blokavimo priežastis                                                                                                                                                                                                                                                   |
-| canvas_locks | Kuris administratorius užrakino ir atrakino sritį                                                                                                                                                                                                                                                                                     |
+| events       | Kiekvienas pikselis: naudotojo id, langelis, spalva, laikas ir atsitiktinis užklausos id, sugeneruotas puslapio                                                                                                                                                                                                                             |
+| admin_log    | Kuris administratorius ką padarė kuriam naudotojo id, kada, ir blokavimo priežastis                                                                                                                                                                                                                                                         |
+| canvas_locks | Kuris administratorius užrakino ir atrakino sritį                                                                                                                                                                                                                                                                                           |
 
 Nesaugomi jokie vardai, IP adresai ar įrenginių duomenys. Pačią paskyrą saugo Clerk: adresus, prisijungimo būdus, sesijas ir laukiančiųjų sąrašą. Cloudflare ir Caddy mato lankytojų IP adresus perdavimo metu.
 

@@ -1,39 +1,39 @@
 # Kokybė
 
-Quality in VU/place rests on five things: 886 automated tests that run on every pull request, coverage measured on every run, static checks on every pull request, a review of every pull request before it is merged into `main`, and a load test that measured the limits of the one-process design instead of guessing them. This chapter gives the numbers behind each, and the defects that are still open.
+VU/place kokybė remiasi penkiais dalykais: 886 automatiniais testais, kurie vykdomi per kiekvieną pull request, padengimu, matuojamu per kiekvieną paleidimą, statinėmis patikromis per kiekvieną pull request, kiekvieno pull request peržiūra prieš sujungiant jį į `main` ir apkrovos testu, kuris išmatavo vieno proceso architektūros ribas, užuot jas spėjęs. Šiame skyriuje pateikti kiekvieno iš jų skaičiai ir dar neištaisyti defektai.
 
-The numbers below were measured on 2026-12-14 on the code of `main` at commit `44d7021` (an Apple M5 Pro, Node 26.13.1; CI uses Node 24 from `.nvmrc`).
+Toliau pateikti skaičiai išmatuoti 2026-12-14 su `main` kodu ties commit `44d7021` (Apple M5 Pro, Node 26.13.1; CI naudoja Node 24 iš `.nvmrc`).
 
 ## Testai
 
-All tests use [Vitest](https://vitest.dev/) and live next to the code they test (`src/**/*.test.ts`). `npm test` in the repository root runs the tests of every workspace one after the other. All 886 tests in 78 files passed. The whole run took 6 s on the wall clock.
+Visi testai parašyti su [Vitest](https://vitest.dev/) ir laikomi šalia kodo, kurį testuoja (`src/**/*.test.ts`). `npm test` repozitorijos šakniniame kataloge paeiliui paleidžia visų darbo sričių (workspace) testus. Visi 886 testai 78 failuose sėkmingi. Visas paleidimas realiu laiku truko 6 s.
 
-| Workspace  | What it is                                  | Test files |   Tests | Vitest duration |
-| ---------- | ------------------------------------------- | ---------: | ------: | --------------: |
-| `shared`   | API schemas (zod), canvas geometry          |          3 |      45 |           0.1 s |
-| `db`       | SQLite access, migrations                   |          3 |      63 |           0.2 s |
-| `backend`  | Express server, WebSocket, accounts, admin  |         30 |     360 |           3.0 s |
-| `frontend` | Vue app                                     |         35 |     366 |           0.8 s |
-| `mcp`      | Read-only MCP server for development        |          1 |       8 |           0.3 s |
-| `tools`    | Load test, seed and icon scripts, this book |          6 |      44 |           0.3 s |
-| **Total**  |                                             |     **78** | **886** |                 |
+| Darbo sritis | Kas tai                                                           | Testų failai |  Testai | Vitest trukmė |
+| ------------ | ----------------------------------------------------------------- | -----------: | ------: | ------------: |
+| `shared`     | API schemos (zod), drobės geometrija                              |            3 |      45 |         0,1 s |
+| `db`         | SQLite prieiga, migracijos                                        |            3 |      63 |         0,2 s |
+| `backend`    | Express serveris, WebSocket, paskyros, administravimas            |           30 |     360 |         3,0 s |
+| `frontend`   | Vue programa                                                      |           35 |     366 |         0,8 s |
+| `mcp`        | Tik skaitymui skirtas MCP serveris kūrimui                        |            1 |       8 |         0,3 s |
+| `tools`      | Apkrovos testo, pradinių duomenų ir piktogramų skriptai, ši knyga |            6 |      44 |         0,3 s |
+| **Iš viso**  |                                                                   |       **78** | **886** |               |
 
 ### Testų rūšys
 
-The tests are small and fast on purpose: no test needs a network service, a browser or a running database server. SQLite runs in memory (`:memory:`). Clerk is replaced by a small fake account provider.
+Testai sąmoningai maži ir greiti: nė vienam testui nereikia tinklo paslaugos, naršyklės ar veikiančio duomenų bazės serverio. SQLite veikia atmintyje (`:memory:`). Clerk pakeistas mažu netikru paskyrų teikėju.
 
-| Kind                    | How it works                                                                                                                             | Example                                                                                                                                                                    |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit                    | A pure function, no I/O                                                                                                                  | `shared/src/position.test.ts`: "fromPosition is the reverse of toPosition for every cell"                                                                                  |
-| Database and migrations | The real migrations from `db/migrations/` applied to an in-memory SQLite database                                                        | `db/src/migrate.test.ts`: "rolls back a failing migration and keeps the previous version", "refuses a database newer than the code", "detects an edited applied migration" |
-| HTTP, with the real app | `createApp()` builds the same Express app as production, listens on a local port, and the test sends real HTTP requests with `fetch`     | `backend/src/pixels.test.ts`: "POST /api/pixels - a fractional position returns 400"                                                                                       |
-| WebSocket               | The real HTTP server and live server, real `ws` clients connected to it                                                                  | `backend/src/live/live-server.test.ts`: "sends a stored pixel to every connected client, the sender included"                                                              |
-| Acceptance of a ticket  | A whole scenario of a requirement against the real app with the production defaults                                                      | `backend/src/rate-limit.test.ts`: "serves 1000 signed-in users opening the page and placing a pixel in one minute" (MP-167)                                                |
-| Component               | A Vue component mounted with `@vue/test-utils` in a [happy-dom](https://github.com/capricorn86/happy-dom) document (13 files declare it) | `frontend/src/components/PaletteDock.test.ts`: "reports the colour that was clicked"                                                                                       |
-| Client logic            | The page's API client and live connection with a fake `fetch` and a fake WebSocket                                                       | `frontend/src/live.test.ts`, `frontend/src/api.test.ts`                                                                                                                    |
-| Tools                   | The measurements of the load test, checked on recorded samples                                                                           | `tools/src/load/summary.test.ts`                                                                                                                                           |
+| Rūšis                      | Kaip veikia                                                                                                                                                   | Pavyzdys                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vienetų                    | Gryna funkcija, be I/O                                                                                                                                        | `shared/src/position.test.ts`: "fromPosition is the reverse of toPosition for every cell"                                                                                  |
+| Duomenų bazės ir migracijų | Tikrosios migracijos iš `db/migrations/` pritaikomos atmintyje veikiančiai SQLite duomenų bazei                                                               | `db/src/migrate.test.ts`: "rolls back a failing migration and keeps the previous version", "refuses a database newer than the code", "detects an edited applied migration" |
+| HTTP su tikra programa     | `createApp()` sukuria tą pačią Express programą kaip produkcinėje aplinkoje, ji klausosi vietinio prievado, o testas siunčia tikras HTTP užklausas su `fetch` | `backend/src/pixels.test.ts`: "POST /api/pixels - a fractional position returns 400"                                                                                       |
+| WebSocket                  | Tikras HTTP serveris ir tiesioginių atnaujinimų serveris, prie jų prijungti tikri `ws` klientai                                                               | `backend/src/live/live-server.test.ts`: "sends a stored pixel to every connected client, the sender included"                                                              |
+| Užduoties priėmimo         | Visas reikalavimo scenarijus su tikra programa ir produkcinėmis numatytosiomis reikšmėmis                                                                     | `backend/src/rate-limit.test.ts`: "serves 1000 signed-in users opening the page and placing a pixel in one minute" (MP-167)                                                |
+| Komponentų                 | Vue komponentas, prijungtas su `@vue/test-utils` [happy-dom](https://github.com/capricorn86/happy-dom) dokumente (tai nurodo 13 failų)                        | `frontend/src/components/PaletteDock.test.ts`: "reports the colour that was clicked"                                                                                       |
+| Kliento logikos            | Puslapio API klientas ir tiesioginis ryšys su netikru `fetch` ir netikru WebSocket                                                                            | `frontend/src/live.test.ts`, `frontend/src/api.test.ts`                                                                                                                    |
+| Įrankių                    | Apkrovos testo matavimai, patikrinti su įrašytais pavyzdžiais                                                                                                 | `tools/src/load/summary.test.ts`                                                                                                                                           |
 
-A test of an HTTP route is short. This one, from `backend/src/pixels.test.ts`, checks that the server refuses a position that is not a whole number:
+HTTP maršruto testas trumpas. Šis testas iš `backend/src/pixels.test.ts` tikrina, kad serveris atmeta poziciją, kuri nėra sveikasis skaičius:
 
 ```ts
 test('POST /api/pixels - a fractional position returns 400', async () => {
@@ -46,139 +46,139 @@ test('POST /api/pixels - a fractional position returns 400', async () => {
 });
 ```
 
-There are no end-to-end tests in a real browser, and no test signs in through the real Clerk: both would need Clerk test accounts and a browser in CI. Testing on real phones is still open (MP-144, see [Known limitations](#žinomi-apribojimai)).
+Nėra end-to-end testų tikroje naršyklėje, ir nė vienas testas neprisijungia per tikrą Clerk: abiem atvejais reikėtų Clerk testinių paskyrų ir naršyklės CI aplinkoje. Testavimas tikruose telefonuose dar neatliktas (MP-144, žr. [Žinomi apribojimai](#žinomi-apribojimai)).
 
 ## Padengimas
 
-Line coverage is 94.6 % in the product code that Codecov counts, and every workspace reports it on every CI run. `npm run test:coverage` runs the same tests with V8 coverage and writes `<workspace>/coverage/lcov.info`; CI uploads one report per workspace to [Codecov](https://codecov.io/gh/vu-mif-tldr/mifplace), each with its own flag. The badge in `README.md` shows the total.
+Eilučių padengimas produkto kode, kurį skaičiuoja Codecov, yra 94,6 %, ir kiekviena darbo sritis jį pateikia per kiekvieną CI paleidimą. `npm run test:coverage` paleidžia tuos pačius testus su V8 padengimu ir įrašo `<workspace>/coverage/lcov.info`; CI į [Codecov](https://codecov.io/gh/vu-mif-tldr/mifplace) įkelia po vieną ataskaitą kiekvienai darbo sričiai, kiekvieną su savo žyma (flag). `README.md` ženklelis rodo bendrą reikšmę.
 
-| Workspace  | Lines, all files | Branches, all files | Lines, as Codecov counts | Branches, as Codecov counts |
-| ---------- | ---------------: | ------------------: | -----------------------: | --------------------------: |
-| `shared`   |           94.6 % |              80.0 % |                   94.6 % |                      80.0 % |
-| `db`       |           93.7 % |              94.2 % |                   97.9 % |                      96.4 % |
-| `backend`  |           84.4 % |              81.4 % |                   93.6 % |                      88.4 % |
-| `frontend` |           93.8 % |              89.7 % |                   94.5 % |                      90.1 % |
-| `mcp`      |           76.2 % |             100.0 % |                  100.0 % |                     100.0 % |
-| `tools`    |           34.6 % |              25.0 % |                   54.0 % |                      47.4 % |
+| Darbo sritis | Eilutės, visi failai | Šakos, visi failai | Eilutės, kaip skaičiuoja Codecov | Šakos, kaip skaičiuoja Codecov |
+| ------------ | -------------------: | -----------------: | -------------------------------: | -----------------------------: |
+| `shared`     |               94,6 % |             80,0 % |                           94,6 % |                         80,0 % |
+| `db`         |               93,7 % |             94,2 % |                           97,9 % |                         96,4 % |
+| `backend`    |               84,4 % |             81,4 % |                           93,6 % |                         88,4 % |
+| `frontend`   |               93,8 % |             89,7 % |                           94,5 % |                         90,1 % |
+| `mcp`        |               76,2 % |            100,0 % |                          100,0 % |                        100,0 % |
+| `tools`      |               34,6 % |             25,0 % |                           54,0 % |                         47,4 % |
 
-"As Codecov counts" leaves out the files listed under `ignore` in `codecov.yml`: the entry points (`backend/src/server.ts`, `backend/src/boot.ts`, `frontend/src/main.ts`, `mcp/src/server.ts`) and the scripts run by hand (`tools/src/load/run.ts`, `seed-png.ts` and others). They only wire parts together or start a process, and no unit test loads them. Across the five product workspaces (`shared`, `db`, `backend`, `frontend`, `mcp`) that gives 94.6 % of lines and 90.1 % of branches; with every file counted, 90.1 % and 86.7 %. `tools` is low because its command-line runners (the load test runner, the build of this book) are tested by running them, not by unit tests.
+„Kaip skaičiuoja Codecov“ neįtraukia failų, išvardytų `codecov.yml` skiltyje `ignore`: įėjimo taškų (`backend/src/server.ts`, `backend/src/boot.ts`, `frontend/src/main.ts`, `mcp/src/server.ts`) ir rankiniu būdu paleidžiamų skriptų (`tools/src/load/run.ts`, `seed-png.ts` ir kitų). Jie tik sujungia dalis ar paleidžia procesą, ir jų neįkelia joks vienetų testas. Penkiose produkto darbo srityse (`shared`, `db`, `backend`, `frontend`, `mcp`) tai sudaro 94,6 % eilučių ir 90,1 % šakų; skaičiuojant visus failus – 90,1 % ir 86,7 %. `tools` padengimas mažas, nes jo komandinės eilutės paleidikliai (apkrovos testo paleidiklis, šios knygos kūrimas) testuojami juos paleidžiant, o ne vienetų testais.
 
-Codecov also splits the coverage by part of the system (`component_management` in `codecov.yml`: HTTP API, live updates, storage, accounts, canvas UI, API client, MCP server, dev tools). It comments on every pull request with the coverage of the changed lines; the target for them is 70 %. The Codecov checks are informational: they do not block a merge. CI also uploads JUnit reports to Codecov Test Analytics, which lists failed, flaky and slow tests.
+Codecov padengimą taip pat skaido pagal sistemos dalis (`component_management` faile `codecov.yml`: HTTP API, tiesioginiai atnaujinimai, saugykla, paskyros, drobės sąsaja, API klientas, MCP serveris, kūrimo įrankiai). Prie kiekvieno pull request jis parašo komentarą su pakeistų eilučių padengimu; joms keliamas tikslas – 70 %. Codecov patikros yra informacinės: jos neblokuoja sujungimo. CI taip pat įkelia JUnit ataskaitas į Codecov Test Analytics, kuris išvardija nepavykusius, nestabilius (flaky) ir lėtus testus.
 
 ## Nuolatinė integracija
 
-Every pull request runs the same checks as a developer's `npm run check`, plus the build, the coverage, a dependency audit, a code scan and an automatic code review. Four GitHub Actions workflows are in `.github/workflows/`; CodeQL runs as GitHub's default setup.
+Kiekvienas pull request vykdo tas pačias patikras kaip kūrėjo `npm run check`, taip pat kūrimą (build), padengimą, priklausomybių auditą, kodo skenavimą ir automatinę kodo peržiūrą. Keturi GitHub Actions darbo srautai yra kataloge `.github/workflows/`; CodeQL veikia pagal GitHub numatytąją konfigūraciją (default setup).
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 30, "nodeSpacing": 18, "padding": 6}, "themeVariables": {"fontSize": "17px"}}}%%
 flowchart LR
-    PR(["Pull<br/>request"]) --> CHK["CI: checks,<br/>build, tests"]
-    PR --> SEC["Audit,<br/>CodeQL"]
-    PR --> AI["Claude<br/>review"]
-    CHK --> HUM("Team<br/>review")
+    PR(["Pull<br/>request"]) --> CHK["CI: patikros,<br/>kūrimas, testai"]
+    PR --> SEC["Auditas,<br/>CodeQL"]
+    PR --> AI["Claude<br/>peržiūra"]
+    CHK --> HUM("Komandos<br/>peržiūra")
     SEC --> HUM
     AI --> HUM
-    HUM -->|"merge"| MAIN[("main")]
-    MAIN --> IMG["Image<br/>published"]
-    IMG -.->|"by hand"| REL["Release<br/>X.Y.Z"]
+    HUM -->|"sujungimas"| MAIN[("main")]
+    MAIN --> IMG["Atvaizdas<br/>publikuotas"]
+    IMG -.->|"rankiniu būdu"| REL["Versija<br/>X.Y.Z"]
 ```
 
-| Workflow                                      | Runs on                                                                        | What it does                                                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| CI (`ci.yml`), job "Typecheck, lint, …"       | every pull request, every push to `main`                                       | `npm ci`, typecheck, lint, format check, build, tests with coverage, Codecov uploads (coverage and JUnit). Time limit 10 min.    |
-| CI (`ci.yml`), job "Dependency audit"         | the same                                                                       | `npm audit --audit-level=high`: fails on a known vulnerability of high or critical severity                                      |
-| Docker image (`docker.yml`)                   | pull requests that change the Dockerfile or dependencies; every push to `main` | Builds the production image for `linux/amd64`; on `main` publishes it to GitHub Container Registry as `main` and `sha-<commit>`  |
-| Release (`release.yml`)                       | by hand, on `main`                                                             | Tags the already published image of the head of `main` as `X.Y.Z` and `X.Y` (no rebuild) and creates the GitHub release `vX.Y.Z` |
-| Claude Code Review (`claude-code-review.yml`) | every pull request opened, updated or reopened                                 | Runs the `code-review` plugin of Claude Code on the whole pull request and posts its findings as inline comments                 |
-| CodeQL (GitHub default setup)                 | every pull request, every push to `main`, weekly                               | Static security analysis of the JavaScript, TypeScript and workflow files                                                        |
+| Darbo srautas                                 | Kada vykdomas                                                                   | Ką daro                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI (`ci.yml`), darbas „Typecheck, lint, …“    | kiekvienas pull request, kiekvienas push į `main`                               | `npm ci`, tipų tikrinimas, lint, formato patikra, kūrimas, testai su padengimu, įkėlimai į Codecov (padengimas ir JUnit). Laiko riba 10 min. |
+| CI (`ci.yml`), darbas „Dependency audit“      | tas pats                                                                        | `npm audit --audit-level=high`: nepavyksta radus žinomą didelio ar kritinio lygio pažeidžiamumą                                              |
+| Docker image (`docker.yml`)                   | pull request, keičiantys Dockerfile ar priklausomybes; kiekvienas push į `main` | Sukuria produkcinį atvaizdą platformai `linux/amd64`; šakoje `main` publikuoja jį GitHub Container Registry kaip `main` ir `sha-<commit>`    |
+| Release (`release.yml`)                       | rankiniu būdu, šakoje `main`                                                    | Jau publikuotą paskutinio `main` commit atvaizdą pažymi žymomis `X.Y.Z` ir `X.Y` (neperkuriant) ir sukuria GitHub release `vX.Y.Z`           |
+| Claude Code Review (`claude-code-review.yml`) | kiekvienas atidarytas, atnaujintas ar iš naujo atidarytas pull request          | Paleidžia Claude Code įskiepį `code-review` visam pull request ir paskelbia radinius kaip komentarus prie eilučių                            |
+| CodeQL (GitHub numatytoji konfigūracija)      | kiekvienas pull request, kiekvienas push į `main`, kas savaitę                  | JavaScript, TypeScript ir darbo srautų failų statinė saugumo analizė                                                                         |
 
-The ten CI runs on `main` before 2026-12-14 took between 1.5 and 2.3 minutes each; a Docker image build took about 1 minute.
+Dešimt CI paleidimų šakoje `main` prieš 2026-12-14 truko nuo 1,5 iki 2,3 minutės kiekvienas; Docker atvaizdo kūrimas truko apie 1 minutę.
 
 ## Kodo peržiūra ir šakos
 
-No change reaches `main` without a pull request and an approving review. `main` is protected on GitHub with these rules:
+Joks pakeitimas nepatenka į `main` be pull request ir pritariančios peržiūros. Šaka `main` GitHub apsaugota šiomis taisyklėmis:
 
-- a pull request is required, with **one approving review**; a new push dismisses an earlier approval;
-- every review conversation must be resolved before the merge;
-- force pushes and deleting `main` are not allowed;
-- the rules apply to repository administrators too; one maintainer account may bypass the review requirement.
+- reikalingas pull request su **viena pritariančia peržiūra**; naujas push panaikina ankstesnį pritarimą;
+- prieš sujungiant turi būti išspręstos visos peržiūros diskusijos;
+- force push ir `main` ištrynimas neleidžiami;
+- taisyklės galioja ir repozitorijos administratoriams; viena prižiūrėtojo paskyra gali apeiti peržiūros reikalavimą.
 
-Every task gets its own short-lived branch (`feature/…`, `fix/…`, `docs/…`, usually with its Jira key, such as `…/MP-164-ws-buffer-memory`) and one pull request; the branch is deleted after the merge. By 2026-12-14, 122 pull requests had been merged. The reviewer sees the result of CI, the Codecov comment and the inline comments of the automatic review in the pull request. The workflow for developers is in [Development](../../development.md#pull-requests-and-ci).
+Kiekviena užduotis gauna savo trumpalaikę šaką (`feature/…`, `fix/…`, `docs/…`, dažniausiai su Jira raktu, pvz., `…/MP-164-ws-buffer-memory`) ir vieną pull request; po sujungimo šaka ištrinama. Iki 2026-12-14 buvo sujungti 122 pull request. Peržiūrėtojas pull request mato CI rezultatą, Codecov komentarą ir automatinės peržiūros komentarus prie eilučių. Kūrėjų darbo eiga aprašyta priede [Kūrėjo vadovas](../../development.md#pull-requests-and-ci) (anglų kalba).
 
 ## Statinės patikros
 
-Three tools check the code before any test runs. Each runs for every workspace, and CI fails if any of them fails.
+Trys įrankiai patikrina kodą dar prieš paleidžiant testus. Kiekvienas vykdomas kiekvienai darbo sričiai, ir CI nepavyksta, jei nepavyksta bent vienas iš jų.
 
-| Check      | Tool and settings                                                                                                                                                                           | Command                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Types      | TypeScript 6 with `"strict": true` (`tsconfig.base.json`), `vue-tsc` for the Vue files. The API types come from the zod schemas in `shared`, so the backend and the page share one contract | `npm run typecheck`    |
-| Lint       | ESLint 10 with the recommended rules of ESLint and of `typescript-eslint`; unused variables and `any` are warnings (`eslint.shared.mjs`)                                                    | `npm run lint`         |
-| Formatting | Prettier 3 (`.prettierrc`: single quotes, 100 characters a line), for code and Markdown alike                                                                                               | `npm run format:check` |
+| Patikra      | Įrankis ir nustatymai                                                                                                                                                                     | Komanda                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Tipai        | TypeScript 6 su `"strict": true` (`tsconfig.base.json`), `vue-tsc` Vue failams. API tipai gaunami iš zod schemų darbo srityje `shared`, todėl backend ir puslapis naudoja vieną kontraktą | `npm run typecheck`    |
+| Lint         | ESLint 10 su rekomenduojamomis ESLint ir `typescript-eslint` taisyklėmis; nenaudojami kintamieji ir `any` yra įspėjimai (`eslint.shared.mjs`)                                             | `npm run lint`         |
+| Formatavimas | Prettier 3 (`.prettierrc`: viengubos kabutės, 100 simbolių eilutėje), tiek kodui, tiek Markdown                                                                                           | `npm run format:check` |
 
-On 2026-12-14 all three passed with no error and no warning. Typecheck of all six workspaces took 4 s.
+2026-12-14 visos trys patikros praėjo be klaidų ir įspėjimų. Visų šešių darbo sričių tipų tikrinimas truko 4 s.
 
 ## Našumas
 
-The load test showed that one Node process on one CPU serves 2000 users with a wide margin. It found one bottleneck, the page load of all users at once, which was then halved (MP-165). The full report is [Load test report](../../load-test.md) (Appendix B); this section is its summary.
+Apkrovos testas parodė, kad vienas Node procesas viename CPU su didele atsarga aptarnauja 2000 naudotojų. Jis rado vieną silpnąją vietą – visų naudotojų puslapio įkėlimą vienu metu, kurios trukmė vėliau sumažinta perpus (MP-165). Visa ataskaita – B priedas [Apkrovos testo ataskaita](../../load-test.md) (anglų kalba); šis skyrius yra jos santrauka.
 
-**The load model** (MP-66): 2000 users, each placing one pixel a minute (the cooldown), 32.8 pixels a second. Every user loads the page once; all 2000 reload at the same moment, as after a deploy; all 2000 pages hold the WebSocket open. That is four times the 500 connections and above the 25 pixels a second of NFR-3. The tool is [k6](https://grafana.com/docs/k6/latest/); the server is the production build with the production limits. The runs used a local process, Docker limited to 1 CPU and 1 GiB, and the production VM reached through Cloudflare and Caddy.
+**Apkrovos modelis** (MP-66): 2000 naudotojų, kiekvienas deda po vieną pikselį per minutę (tiek leidžia pauzė), iš viso 32,8 pikselio per sekundę. Kiekvienas naudotojas puslapį įkelia vieną kartą; visi 2000 jį perkrauna tuo pačiu metu, kaip po diegimo; visi 2000 puslapių laiko atvirą WebSocket ryšį. Tai keturis kartus daugiau nei 500 ryšių ir daugiau nei 25 pikseliai per sekundę pagal NFR-3. Įrankis – [k6](https://grafana.com/docs/k6/latest/); serveris – produkcinis build su produkcinėmis ribomis. Testai vykdyti su vietiniu procesu, su Docker, apribotu iki 1 CPU ir 1 GiB, ir su produkcine VM per Cloudflare ir Caddy.
 
-| Measure                                      | Target            | Measured                                                         |
-| -------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
-| `POST /api/pixels` p95, 2000 users, 1 CPU    | under 100 ms      | 2.5 ms; 28.6 ms with 2000 WebSockets open                        |
-| `POST /api/pixels` p95 on the VM, end to end | under 100 ms      | 48.2 ms, about 40 ms of it the network to the VM                 |
-| Failed requests, steady load                 | none              | none                                                             |
-| Delivery of a pixel to other pages, p95      | under 5 s (NFR‑1) | 61 ms with 2000 sockets in 1 CPU                                 |
-| CPU for the steady load                      | not set           | 8 % of one core; 22 % with the 2000 sockets                      |
-| Headroom of the pixel path                   | not set           | 3200 pixels a second with 2000 sockets, about 100 times the load |
+| Matas                                         | Tikslas                | Išmatuota                                                                   |
+| --------------------------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `POST /api/pixels` p95, 2000 naudotojų, 1 CPU | mažiau nei 100 ms      | 2,5 ms; 28,6 ms su 2000 atvirų WebSocket ryšių                              |
+| `POST /api/pixels` p95 VM, nuo galo iki galo  | mažiau nei 100 ms      | 48,2 ms, iš jų apie 40 ms – tinklas iki VM                                  |
+| Nepavykusios užklausos, pastovi apkrova       | nė vienos              | nė vienos                                                                   |
+| Pikselio pristatymas kitiems puslapiams, p95  | mažiau nei 5 s (NFR‑1) | 61 ms su 2000 ryšių 1 CPU                                                   |
+| CPU pastoviai apkrovai                        | nenustatyta            | 8 % vieno branduolio; 22 % su 2000 ryšių                                    |
+| Pikselių kelio atsarga                        | nenustatyta            | 3200 pikselių per sekundę su 2000 ryšių, apie 100 kartų daugiau nei apkrova |
 
-The latency of a pixel stays far below the target in every setting:
+Pikselio delsa visose konfigūracijose lieka gerokai mažesnė už tikslą:
 
 ```mermaid
 %%{init: {"xyChart": {"width": 760, "height": 340}, "themeVariables": {"xyChart": {"plotColorPalette": "#7a003f, #e0a100", "backgroundColor": "#ffffff"}}}}%%
 xychart-beta
-    title "POST /api/pixels p95 (ms), target 100 ms"
-    x-axis ["Docker, steady", "Docker, 2000 sockets", "VM, steady", "VM, 1400 sockets"]
-    y-axis "p95 latency (ms)" 0 --> 120
+    title "POST /api/pixels p95 (ms), tikslas 100 ms"
+    x-axis ["Docker, pastovi", "Docker, 2000 ryšių", "VM, pastovi", "VM, 1400 ryšių"]
+    y-axis "p95 delsa (ms)" 0 --> 120
     bar [2.5, 28.6, 48.2, 87.1]
     line [100, 100, 100, 100]
 ```
 
-The bars are the measured p95, the line is the target. The VM figures include about 40 ms of network between the test machine and the VM.
+Stulpeliai – išmatuotas p95, linija – tikslas. VM skaičiai apima apie 40 ms tinklo delsos tarp testavimo kompiuterio ir VM.
 
-**The bottleneck: all pages at once (MP-165).** When all 2000 pages load at the same moment, the single event loop is busy for about a second. Before MP-165 most of that time went into `GET /api/canvas`, which built and serialized the 16 384 cells again for every request. Since MP-165 the server serializes and gzips the snapshot once per change and sends the same bytes to every request. In the same spike (Docker, 1 CPU, two runs each) the pages were complete about twice as fast and the loop was blocked half as long:
+**Silpnoji vieta: visi puslapiai vienu metu (MP-165).** Kai visi 2000 puslapių įkeliami tuo pačiu metu, vienintelis įvykių ciklas (event loop) būna užimtas apie sekundę. Iki MP-165 didžioji to laiko dalis tekdavo `GET /api/canvas`, kuris kiekvienai užklausai iš naujo sudarydavo ir serializuodavo 16 384 langelius. Nuo MP-165 serveris drobės momentinę kopiją serializuoja ir suglaudina gzip vieną kartą po kiekvieno pakeitimo ir kiekvienai užklausai siunčia tuos pačius baitus. To paties šuolio metu (Docker, 1 CPU, po du paleidimus) puslapiai buvo visiškai įkelti maždaug dvigubai greičiau, o ciklas buvo užblokuotas perpus trumpiau:
 
 ```mermaid
 %%{init: {"xyChart": {"width": 760, "height": 340}, "themeVariables": {"xyChart": {"plotColorPalette": "#7a003f, #e0a100", "backgroundColor": "#ffffff"}}}}%%
 xychart-beta
-    title "2000 page loads at once, Docker 1 CPU (ms)"
-    x-axis ["Before, run 1", "Before, run 2", "MP-165, run 1", "MP-165, run 2"]
-    y-axis "Milliseconds" 0 --> 1600
+    title "2000 puslapių įkėlimų vienu metu, Docker 1 CPU (ms)"
+    x-axis ["Prieš, paleidimas 1", "Prieš, paleidimas 2", "MP-165, paleidimas 1", "MP-165, paleidimas 2"]
+    y-axis "Milisekundės" 0 --> 1600
     bar [1452, 1560, 741, 986]
     line [1378, 1548, 679, 932]
 ```
 
-The bars are the page load p95, the line is how long the event loop was blocked.
+Stulpeliai – puslapio įkėlimo p95, linija – kiek laiko buvo užblokuotas įvykių ciklas.
 
-**Memory of the WebSocket queues (MP-164).** With slow clients, each of the 2000 sockets kept its own copy of every queued batch, three bytes reserved per character. In a reproducible test that took 606 to 741 MiB of Buffers. Since MP-164 the server turns each batch into one Buffer and sends that to every socket: 1 to 4 MiB of Buffers in the same test, RSS 119 to 139 MiB instead of 413 to 731 MiB. A budget, `WS_MAX_BUFFERED_TOTAL` (64 MiB), now bounds all the queues together. The container limit went from 1 to 2 GiB to leave room for the kernel's TCP buffers.
+**WebSocket eilių atmintis (MP-164).** Esant lėtiems klientams, kiekvienas iš 2000 ryšių laikė savo kiekvieno eilėje laukiančio paketo kopiją, kiekvienam simboliui rezervuodamas tris baitus. Atkartojamame teste tai užėmė 606–741 MiB Buffer objektų. Nuo MP-164 serveris kiekvieną paketą paverčia vienu Buffer ir jį siunčia visiems ryšiams: tame pačiame teste – 1–4 MiB Buffer objektų, RSS 119–139 MiB vietoj 413–731 MiB. Dabar visas eiles kartu riboja biudžetas `WS_MAX_BUFFERED_TOTAL` (64 MiB). Konteinerio riba padidinta nuo 1 iki 2 GiB, kad liktų vietos branduolio TCP buferiams.
 
-**Cloudflare's limit and the polling fallback (MP-163).** On the VM, Cloudflare accepted only about 1300 to 1480 WebSockets from one client address and answered the rest with `503` itself. A lecture hall behind one campus NAT address could meet that. Since MP-163 a page whose socket is refused three times polls `GET /api/events` every 2 to 4 s instead and tries the socket again every 30 to 60 s. In a local test with 600 of 2000 users refused, every user was served and no event was missed; the oldest polled event was at most 4.0 s old, within the 5 s of NFR-1.
+**Cloudflare riba ir apklausa kaip atsarginis būdas (MP-163).** VM aplinkoje Cloudflare iš vieno kliento adreso priėmė tik apie 1300–1480 WebSocket ryšių, o likusiems pats atsakė `503`. Su tuo galėtų susidurti auditorija už vieno universiteto NAT adreso. Nuo MP-163 puslapis, kurio ryšys atmetamas tris kartus, vietoj to kas 2–4 s apklausia `GET /api/events` ir kas 30–60 s vėl bando prisijungti per WebSocket. Vietiniame teste, kai 600 iš 2000 naudotojų buvo atmesti, visi naudotojai buvo aptarnauti ir nė vienas įvykis nepraleistas; seniausias apklausos būdu gautas įvykis buvo ne senesnis kaip 4,0 s, t. y. neviršijo NFR-1 nustatytų 5 s.
 
 ## Žinomi apribojimai
 
-These defects and gaps are known and not yet fixed. Each has a ticket in Jira (project MP); GitHub Issues are not used, and none is open there.
+Šie defektai ir spragos žinomi, bet dar neištaisyti. Kiekvienam yra užduotis Jira (projektas MP); GitHub Issues nenaudojami, ir ten nėra nė vienos atviros.
 
-| Ticket | Limitation                                                                                                                                                    | Effect                                                                                 |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| MP‑73  | No regular backup outside the server. The database is copied by hand before every update ([Operations](operations.md#atsarginės-kopijos-ir-atkūrimas))        | NFR-5 (a daily backup kept off the server) is not met                                  |
-| MP‑163 | How many public addresses eduroam at VU uses, and whether it gives IPv6, is not known. The polling fallback has not been run through Cloudflare on the VM yet | A full lecture hall may be served by polling (up to 4 s late) instead of the WebSocket |
-| MP‑159 | The canvas cannot be reached and used with the keyboard alone                                                                                                 | Not accessible without a pointer                                                       |
-| MP‑157 | On small phones the loupe covers the chosen cell; a second tap picks a neighbouring cell instead of placing                                                   | A pixel can land one cell off on small screens                                         |
-| MP‑160 | Some tap targets on phones (the colour swatches, sign-out) are smaller than 44 px                                                                             | Harder to hit on a phone                                                               |
-| MP‑144 | The page has not yet been tested on a real iPhone and a real Android phone                                                                                    | Phone-only defects may remain                                                          |
-| MP‑152 | There is no administration page: administrators call `/api/admin` from the browser console ([Administrator guide](admin-guide.md))                            | Administration needs some technical skill                                              |
-| MP‑46  | No error monitoring or alerting beyond the container's health check and the logs                                                                              | An outage is noticed by people, not by an alert                                        |
-| MP‑45  | Deploying is a manual step on the server after the image is published                                                                                         | A release needs the server owner                                                       |
-| MP‑63  | `GET /api/canvas` sends every cell as JSON: 38 KiB for 128×128, about 244 times more for 2000×2000                                                            | A much larger canvas needs a compact format first                                      |
-| none   | The Content-Security-Policy only forbids framing (`frame-ancestors 'none'`); a full policy needs testing with the frontend first (`deploy/Caddyfile`)         | A cross-site scripting bug, if one existed, would not be contained by CSP              |
-| none   | Branch protection requires a review but no status check: a red CI shows in the pull request but does not lock the merge button                                | The reviewer must look at CI before approving                                          |
+| Užduotis | Apribojimas                                                                                                                                                                                          | Poveikis                                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| MP‑73    | Nėra reguliarių atsarginių kopijų už serverio ribų. Duomenų bazė kopijuojama rankiniu būdu prieš kiekvieną atnaujinimą ([Eksploatavimas ir saugumas](operations.md#atsarginės-kopijos-ir-atkūrimas)) | NFR-5 (kasdienė atsarginė kopija, laikoma ne serveryje) neįvykdytas                           |
+| MP‑163   | Nežinoma, kiek viešųjų adresų naudoja VU eduroam ir ar jis suteikia IPv6. Apklausa kaip atsarginis būdas dar neišbandyta per Cloudflare VM aplinkoje                                                 | Pilną auditoriją gali tekti aptarnauti apklausos būdu (iki 4 s vėlavimas), o ne per WebSocket |
+| MP‑159   | Drobės negalima pasiekti ir naudoti vien klaviatūra                                                                                                                                                  | Be pelės ar lietimo ekrano drobė nepasiekiama                                                 |
+| MP‑157   | Mažuose telefonuose lupa uždengia pasirinktą langelį; antras bakstelėjimas pasirenka gretimą langelį, užuot padėjęs pikselį                                                                          | Mažuose ekranuose pikselis gali atsidurti per vieną langelį šalia                             |
+| MP‑160   | Kai kurie lietimo taikiniai telefonuose (spalvų laukeliai, atsijungimas) mažesni nei 44 px                                                                                                           | Telefone į juos sunkiau pataikyti                                                             |
+| MP‑144   | Puslapis dar neišbandytas tikrame iPhone ir tikrame Android telefone                                                                                                                                 | Gali likti tik telefonuose pasireiškiančių defektų                                            |
+| MP‑152   | Nėra administravimo puslapio: administratoriai kreipiasi į `/api/admin` iš naršyklės konsolės ([Administratoriaus vadovas](admin-guide.md))                                                          | Administravimui reikia šiek tiek techninių įgūdžių                                            |
+| MP‑46    | Nėra klaidų stebėsenos ar perspėjimų, išskyrus konteinerio būsenos patikrą ir žurnalus                                                                                                               | Sutrikimą pastebi žmonės, o ne perspėjimas                                                    |
+| MP‑45    | Diegimas yra rankinis žingsnis serveryje, atliekamas publikavus atvaizdą                                                                                                                             | Versijai išleisti reikia serverio savininko                                                   |
+| MP‑63    | `GET /api/canvas` kiekvieną langelį siunčia kaip JSON: 38 KiB drobei 128×128, apie 244 kartus daugiau drobei 2000×2000                                                                               | Daug didesnei drobei pirmiausia reikia kompaktiško formato                                    |
+| nėra     | Content-Security-Policy tik draudžia įterpimą į rėmelius (`frame-ancestors 'none'`); išsamią politiką pirmiausia reikia išbandyti su frontend (`deploy/Caddyfile`)                                   | Jei atsirastų tarpvietinio scenarijaus (XSS) klaida, CSP jos nesuvaldytų                      |
+| nėra     | Šakos apsauga reikalauja peržiūros, bet ne sėkmingų CI patikrų (status checks): nepavykęs CI matomas pull request, bet neužrakina sujungimo mygtuko                                                  | Peržiūrėtojas prieš pritardamas turi pažiūrėti į CI rezultatą                                 |
