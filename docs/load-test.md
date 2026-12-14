@@ -4,7 +4,7 @@ How many people the single-process design (Node, SQLite in WAL mode, the canvas 
 
 ## In short
 
-Measured on 2026-12-13 on an Apple M5 Pro, the server as a local process and in Docker limited to one CPU and 1 GiB (the size of the production VM); the details are in [Results](#results). On 2026-12-14 the main scenarios ran again on the production VM through Cloudflare and Caddy ([Results on the VM](#results-on-the-vm)).
+Measured on 2026-12-13 on an Apple M5 Pro, the server as a local process and in Docker limited to one CPU and 1 GiB (the app's container on the production VM then; 2 GiB since MP-164); the details are in [Results](#results). On 2026-12-14 the main scenarios ran again on the production VM through Cloudflare and Caddy ([Results on the VM](#results-on-the-vm)).
 
 - **The target is met many times over.** 2000 users placing a pixel a minute (32.8 a second) after all of them loaded the page: `POST /api/pixels` p95 2.5 ms and p99 5.4 ms in one CPU (target: p95 under 100 ms), no failed request, 8 % of the core on average. With the 2000 WebSockets open as well: p95 28.6 ms, 22 % of the core, every event delivered, p95 61 ms after it was written.
 - **The first bottleneck is the spike, not the pixels.** 2000 pages loading at the same moment keep the one event loop busy for 0.8 to 1.2 s, much of it in `GET /api/canvas`, which builds and serializes the 16 384 cells again for every request. In one CPU the last of the 2000 pages was complete after 1.3 s over open connections, after 5.1 s when the 2000 also opened their TCP connections at that moment. Nothing failed; pixels and WebSocket batches wait while it lasts. Since MP-165 the snapshot is serialized and gzipped once per change: the pages are complete about twice as fast and the loop stops for 0.7 to 0.9 s instead of 1.4 to 1.5 s ([after MP-165](#after-mp-165-the-snapshot-once-per-change)).
@@ -47,7 +47,7 @@ npm run load -- steady --docker        # the same with the server in 1 CPU and 1
 | `--delivery-p95`      | 5000                          | `live`: the delivery threshold in ms (MP-88 asks 1000)                                                                                                                           |
 | `--poll`              | off                           | `live`: a user whose socket is refused polls `GET /api/events` every 2 to 4 s, as the page does (MP-163)                                                                         |
 | `--ws-limit`          | 2000                          | The local server's `WS_MAX_CONNECTIONS`: below the users it refuses sockets with `503` as Cloudflare does                                                                        |
-| `--docker`            | off                           | The server in Docker with `--cpus` (1) and `--memory` (`1g`): the size of the production VM                                                                                      |
+| `--docker`            | off                           | The server in Docker with `--cpus` (1) and `--memory` (`1g`): the app's limits before MP-164                                                                                     |
 | `--target`            | none                          | Run against a load server already running at this URL instead of starting one (see [On the VM](#on-the-vm))                                                                      |
 | `--machine`           | none                          | With `--target`: the server's hardware, for the results                                                                                                                          |
 | `--port`              | 3100                          | Port of the load server; with `--docker` also in the name of its image and container (`mifplace-load-<port>`), so that runs from two worktrees on different ports do not collide |
@@ -106,7 +106,7 @@ The whole sequence was rehearsed on the test machine first: the same container a
 
 **Stop at any time** with Ctrl-C in k6, then steps 6 and 7. `down.sh` also cleans up after a failed or half-done `up.sh`, and does nothing where there is nothing to undo. If the server is not reachable over ssh for it, the Caddy part alone is `sudo cp /etc/caddy/Caddyfile.before-mifplace-load /etc/caddy/Caddyfile && sudo systemctl reload caddy`, the Docker part `sudo docker rm -f mifplace-load`.
 
-**Watch** `https://vu.place/health` and `https://kosmakov.dk` during the runs: they share the VM. A scenario with 2000 users keeps the load server on one of its four cores for minutes, the spike a second or two.
+**Watch** `https://vu.place/health` during the runs: the app shares the VM with the load server. A scenario with 2000 users keeps the load server on one of its four cores for minutes, the spike a second or two.
 
 ## Results
 
@@ -244,6 +244,8 @@ Here `WS_MAX_BUFFERED_BYTES` does most of the work already: a catch-up and a few
 
 The same `stress --ws` steps (1600, 3200, 6400 px/s, 1 CPU) before and after: CPU 37.8 / 36.6 % on average, delivery p99 210 / 152 ms, at 6400 asked 3295 / 3545 pixels placed a second, no event missed; neither run met a moment of stalled reading, RSS stayed at 187 / 189 MiB. Other load runs shared the machine meanwhile, so the differences are within the noise: the fix costs nothing measurable.
 
+**The container's limit went from 1 to 2 GiB** (`mem_limit` in `deploy/compose.prod.yaml`). After the fix the worst run above peaks at 340 MiB, so 1 GiB would do for Node; the second GiB is for what no budget here counts, the kernel's TCP buffers of slow clients (up to megabytes a socket, charged to the container's cgroup). The production app used 55 MiB of it on 2026-12-14, and the VM (8 GB, the app and Caddy) had 6.7 GiB available. A limit of 4 GiB would harm no one, but it would only let a leak grow longer before the container is restarted.
+
 ### Results on the VM
 
 2026-12-14, the production VM (kosmakov.dk: 4 vCPU AMD EPYC-Genoa under KVM, 8 GB) with the load server in a container limited to 1 GB like the app, reached from the test machine (the Apple M5 Pro above, one home connection of 340 Mbit/s) through Cloudflare (`load.vu.place`, proxied) and Caddy with TLS. The times are end to end: about 40 ms of each is the way to the VM and back. The database: 2000 users, a million events, seeded in the container (restored at start in 479 ms).
@@ -264,7 +266,7 @@ The same `stress --ws` steps (1600, 3200, 6400 px/s, 1 CPU) before and after: CP
 | without compression (k6 default) | 6425 / 9385 / 26 927     |                     7361 |         0 |            103 |              82 |
 | compressed, as a browser         | 3285 / 4454 / 7843       |                     2353 |         0 |            104 |              49 |
 
-Node was busy for about a second, as in Docker, but the rest of the time went before it: Caddy took up to 210 % CPU (TLS for the connections Cloudflare opens to the VM, and compressing 2000 snapshots), and for a second the VM's four vCPUs were 97 % busy. vu.place and kosmakov.dk, checked every 15 s, answered within 2 s all through the runs.
+Node was busy for about a second, as in Docker, but the rest of the time went before it: Caddy took up to 210 % CPU (TLS for the connections Cloudflare opens to the VM, and compressing 2000 snapshots), and for a second the VM's four vCPUs were 97 % busy. vu.place, checked every 15 s, answered within 2 s all through the runs.
 
 ### Since MP-167: one address for everyone
 
