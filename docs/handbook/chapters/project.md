@@ -146,6 +146,8 @@ Confluence buvo saugoma tai, ką reikėjo nuspręsti ir išlaikyti: kurso užduo
 
 Komanda susitikdavo gyvai ir bendravo universiteto Microsoft Teams. Užduotys, jų aptarimas ir būsena buvo Jira, sprendimai ir reikalavimai – Confluence, kodo aptarimai – pull request GitHub.
 
+Projekto idėją, komandos pavadinimą ir domeną komanda rinko kartu: variantai buvo surašyti į Google Sheets lentelę, o geriausias išrinktas balsavimu.
+
 ### DI asistentai
 
 README faile nurodyti dar du komandos nariai: Klaudija Antropikienė ir Gėpėtė Openaitytė. Taip komanda pavadino Claude (Anthropic) ir ChatGPT (OpenAI). Tai buvo įrankiai, ne nariai.
@@ -225,6 +227,6 @@ Produkte nėra penkių juodraščio reikalavimų su prioritetu M (būtina) ir S 
 
 **Sprinto tikslas turi tilpti į vieną savaitę.** Sprintas 3 „Realtime updates“ buvo suplanuotas vienai savaitei, o liko atviras penkias. Tiesioginiai atnaujinimai buvo vienas tikslas, bet keli darbai: protokolas, šliuzas, praleistų įvykių atsiuntimas, pakartotinis prisijungimas. Jei būtume juos išskaidę, sprintai būtų rodę pažangą kas savaitę. Dėl to žlugo ir planas paleisti svetainę lapkričio viduryje: paleidome ją 2026-12-12.
 
-**Funkcijas kurti ant duomenų modelio.** ADR-0001 (2026-10-13) įvykių žurnalą padarė vieninteliu tiesos šaltiniu: pikselis niekada neperrašomas, tik pridedamas. Po dviejų mėnesių srities atkūrimui į praeities akimirką (MP-153) nereikėjo jokios naujos saugyklos: atkūrimas prideda naujus pikselius, o istorijoje lieka ir senieji, ir naujieji. Iš to paties žurnalo bus kuriamas ir timelapse.
+**Funkcijas kurti ant duomenų modelio.** ADR-0001 (2026-10-13) įvykių žurnalą padarė vieninteliu tiesos šaltiniu: pikselis niekada neperrašomas, tik pridedamas. Po dviejų mėnesių srities atkūrimui į praeities akimirką (MP-153) nereikėjo jokios naujos saugyklos: atkūrimas prideda naujus pikselius, o istorijoje lieka ir senieji, ir naujieji. Iš to paties žurnalo vėliau padarytas ir timelapse: režimas „Istorija“ (MP-49) tik skaito žurnalą ir jį atkuria naršyklėje.
 
 **Ištirti prieš pasirenkant sprendimą.** Atlikdami MP-34 sukūrėme keturių duomenų perdavimo būdų (WebSocket, SSE, long polling, short polling) prototipus su vienu protokolu ir išbandėme juos apkrova iki 2000 žiūrovų, o tik tada pasirinkome WebSocket (ADR-0003, 2026-10-22). Šis pasirinkimas pasiteisino iki pat paleidimo ir 2000 naudotojų testo; vėliau tik pridėjome atsarginį būdą atmestoms jungtims.

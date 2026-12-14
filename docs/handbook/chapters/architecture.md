@@ -1,10 +1,10 @@
 # Architektūra
 
-VU/place is one Node.js process on one virtual machine. It keeps the whole canvas in memory, writes every pixel to an append-only event log in SQLite before it answers, and sends every change to every open page in batches of 100 ms. Clerk signs people in; Cloudflare and Caddy stand in front of the process. The design was chosen for a faculty-sized event of 2000 people and was measured against it: one CPU core serves 2000 users placing a pixel a minute with `POST /api/pixels` p95 at 2.5 ms, a fortieth of the 100 ms allowed ([Load test report](../../load-test.md#in-short)).
+VU/place – tai vienas Node.js procesas vienoje virtualiojoje mašinoje (VM). Jis laiko visą drobę atmintyje, kiekvieną pikselį prieš atsakydamas įrašo į tik papildomą (append-only) įvykių žurnalą SQLite duomenų bazėje ir kiekvieną pakeitimą kas 100 ms paketais siunčia visiems atvertiems puslapiams. Prisijungimą tvarko Clerk; prieš procesą stovi Cloudflare ir Caddy. Architektūra pasirinkta fakulteto dydžio renginiui, kuriame dalyvauja 2000 žmonių, ir išmatuota pagal jį: vienas procesoriaus branduolys aptarnauja 2000 naudotojų, kurių kiekvienas deda po pikselį per minutę, o `POST /api/pixels` p95 yra 2,5 ms – keturiasdešimt kartų mažiau nei leidžiamos 100 ms ([Apkrovos testo ataskaita](../../load-test.md#in-short), anglų kalba).
 
 ## Trumpai
 
-Everything a visitor does goes through Cloudflare and Caddy to the one Node process; only the sign-in itself goes to Clerk.
+Viskas, ką daro lankytojas, per Cloudflare ir Caddy pasiekia vienintelį Node procesą; tik pats prisijungimas vyksta per Clerk.
 
 ```mermaid
 ---
@@ -13,49 +13,49 @@ config:
     useMaxWidth: false
 ---
 flowchart TB
-    user(["VU member<br/>browser or phone"])
-    subgraph laptop["Developer machine"]
+    user(["VU bendruomenės narys<br/>naršyklė arba telefonas"])
+    subgraph laptop["Kūrėjo kompiuteris"]
         direction LR
-        mcp["MCP server<br/>read-only"] -->|"reads"| local[("local SQLite")]
+        mcp["MCP serveris<br/>tik skaitymui"] -->|"skaito"| local[("vietinė SQLite")]
     end
     cf["Cloudflare<br/>DNS, proxy"]
-    clerk["Clerk<br/>sign-in, e-mail"]
+    clerk["Clerk<br/>prisijungimas, el. paštas"]
     subgraph vm["VM: 4 vCPU, 8 GB"]
         direction LR
-        caddy["Caddy<br/>TLS, compression"] --> node["Node 24 in Docker<br/>Express, ws,<br/>canvas in memory"]
-        node -->|"only writer"| db[("SQLite, WAL")]
+        caddy["Caddy<br/>TLS, glaudinimas"] --> node["Node 24 Docker konteineryje<br/>Express, ws,<br/>drobė atmintyje"]
+        node -->|"vienintelis rašytojas"| db[("SQLite, WAL")]
     end
-    user -->|"HTTPS: page, /api, /api/ws"| cf
-    user -->|"sign-in form"| clerk
+    user -->|"HTTPS: puslapis, /api, /api/ws"| cf
+    user -->|"prisijungimo forma"| clerk
     cf --> vm
-    clerk <-.->|"session check, webhook"| vm
+    clerk <-.->|"sesijos patikra, webhook"| vm
 ```
 
-| Part            | What it is                                                                                           | Where it is defined                                                                         |
-| --------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Page            | A Vue 3 single-page app, served by the backend itself                                                | [`frontend/src/`](../../../frontend/src/App.vue)                                            |
-| Server          | Node 24, Express 5, `ws`, `better-sqlite3`: HTTP API, WebSocket, static files                        | [`backend/src/boot.ts`](../../../backend/src/boot.ts)                                       |
-| Database        | One SQLite file in WAL mode: the event log, accounts, settings, the saved canvas                     | [`db/migrations/`](../../../db/migrations/README.md)                                        |
-| Shared contract | The API as zod schemas, used by the server to check requests and by the page to check answers        | [`shared/src/api.ts`](../../../shared/src/api.ts)                                           |
-| Clerk           | Accounts, the waitlist, sessions and every e-mail; the server keeps one local row per person         | [`backend/src/auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                           |
-| Cloudflare      | DNS, TLS to the browser, filtering; passes the visitor's address in `CF-Connecting-IP`               | [`deploy/README.md`](../../../deploy/README.md#cloudflare-proxy)                            |
-| Caddy           | TLS to Cloudflare, `zstd`/`gzip`, security headers, the visitor's address in `X-Forwarded-For`       | [`deploy/Caddyfile`](../../../deploy/Caddyfile)                                             |
-| MCP server      | A read-only tool for Claude Code on a developer's machine: the schema, the palette, a cell's history | [`mcp/src/app.ts`](../../../mcp/src/app.ts), [Development](../../development.md#mcp-server) |
+| Dalis           | Kas tai                                                                                                               | Kur apibrėžta                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Puslapis        | Vue 3 vieno puslapio programa (SPA), kurią pateikia pats backend                                                      | [`frontend/src/`](../../../frontend/src/App.vue)                                               |
+| Serveris        | Node 24, Express 5, `ws`, `better-sqlite3`: HTTP API, WebSocket, statiniai failai                                     | [`backend/src/boot.ts`](../../../backend/src/boot.ts)                                          |
+| Duomenų bazė    | Vienas SQLite failas WAL režimu: įvykių žurnalas, paskyros, nustatymai, išsaugota drobė                               | [`db/migrations/`](../../../db/migrations/README.md)                                           |
+| Bendra sutartis | API kaip zod schemos: serveris jomis tikrina užklausas, puslapis – atsakymus                                          | [`shared/src/api.ts`](../../../shared/src/api.ts)                                              |
+| Clerk           | Paskyros, laukiančiųjų sąrašas, sesijos ir visi el. laiškai; serveris saugo po vieną vietinę eilutę kiekvienam žmogui | [`backend/src/auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                              |
+| Cloudflare      | DNS, TLS iki naršyklės, filtravimas; lankytojo adresą perduoda antraštėje `CF-Connecting-IP`                          | [`deploy/README.md`](../../../deploy/README.md#cloudflare-proxy)                               |
+| Caddy           | TLS iki Cloudflare, `zstd`/`gzip`, saugumo antraštės, lankytojo adresas antraštėje `X-Forwarded-For`                  | [`deploy/Caddyfile`](../../../deploy/Caddyfile)                                                |
+| MCP serveris    | Tik skaitymo įrankis Claude Code kūrėjo kompiuteryje: schema, paletė, langelio istorija                               | [`mcp/src/app.ts`](../../../mcp/src/app.ts), [Kūrėjo vadovas](../../development.md#mcp-server) |
 
-The numbers that size the system:
+Sistemos dydį lemiantys skaičiai:
 
-| Quantity              | Value                                     | Source                                                                    |
-| --------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
-| Canvas                | 128 × 128 = 16 384 cells, 16 colours      | migrations 003, 004                                                       |
-| Cooldown              | 60 s per person, administrators none      | `PIXEL_COOLDOWN_SECONDS`, [cooldown.ts](../../../backend/src/cooldown.ts) |
-| Design load           | 2000 users, one pixel a minute: 32.8 px/s | [Load test](../../load-test.md)                                           |
-| Live batch            | every 100 ms, only when something changed | `WS_BATCH_MS`                                                             |
-| Open live connections | at most 2000, 10 per user                 | `WS_MAX_CONNECTIONS`, `WS_MAX_CONNECTIONS_PER_USER`                       |
-| Event log growth      | about 51 bytes per event with indexes     | [Load test](../../load-test.md#in-short)                                  |
+| Dydis                       | Reikšmė                                             | Šaltinis                                                                  |
+| --------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
+| Drobė                       | 128 × 128 = 16 384 langeliai, 16 spalvų             | migracijos 003, 004                                                       |
+| Pauzė                       | 60 s kiekvienam žmogui, administratoriams netaikoma | `PIXEL_COOLDOWN_SECONDS`, [cooldown.ts](../../../backend/src/cooldown.ts) |
+| Projektinė apkrova          | 2000 naudotojų, po pikselį per minutę: 32,8 px/s    | [Apkrovos testas](../../load-test.md)                                     |
+| Realaus laiko paketas       | kas 100 ms, tik jei kas nors pasikeitė              | `WS_BATCH_MS`                                                             |
+| Atviri realaus laiko ryšiai | ne daugiau kaip 2000, 10 vienam naudotojui          | `WS_MAX_CONNECTIONS`, `WS_MAX_CONNECTIONS_PER_USER`                       |
+| Įvykių žurnalo augimas      | apie 51 baitas vienam įvykiui su indeksais          | [Apkrovos testas](../../load-test.md#in-short)                            |
 
 ## Serverio komponentai
 
-The server is one Express app and one WebSocket server on the same HTTP server, wired together in [`boot.ts`](../../../backend/src/boot.ts). Every module below gets what it needs as plain values or functions, so each one is tested without a database or a network.
+Serveris – tai viena Express programa ir vienas WebSocket serveris tame pačiame HTTP serveryje; juos sujungia [`boot.ts`](../../../backend/src/boot.ts). Kiekvienas toliau aprašytas modulis viską, ko jam reikia, gauna kaip paprastas reikšmes ar funkcijas, todėl kiekvieną galima testuoti be duomenų bazės ir be tinklo.
 
 ```mermaid
 ---
@@ -69,13 +69,13 @@ flowchart TB
         admin["auth/admin.ts<br/>auth/clerk-deleted.ts"]
         limits["rate-limits.ts<br/>request-limits.ts"]
     end
-    subgraph domain["Canvas"]
+    subgraph domain["Drobė"]
         log["canvas-log.ts"]
         state["canvas-state.ts<br/>canvas-snapshot.ts"]
         cool["cooldown.ts"]
         hist["history.ts"]
     end
-    subgraph live["Live: live/"]
+    subgraph live["Realiu laiku: live/"]
         ls["live-server.ts<br/>catch-up.ts"]
         bc["broadcaster.ts<br/>online.ts"]
         tr["transport.ts, gateway.ts,<br/>registry.ts, liveness.ts"]
@@ -84,42 +84,42 @@ flowchart TB
         direction LR
         mifdb["MifDb"] --> sqlite[("SQLite")]
     end
-    http -->|"place, restore"| domain
-    domain -->|"publish"| live
-    domain -->|"append, replay, save"| data
-    http -->|"accounts, locks, log"| data
-    live -->|"events after a checkpoint"| data
+    http -->|"padėti, atkurti"| domain
+    domain -->|"skelbti"| live
+    domain -->|"pridėti, pakartoti, išsaugoti"| data
+    http -->|"paskyros, užraktai, žurnalas"| data
+    live -->|"įvykiai po kontrolinio taško"| data
 ```
 
-| Module                                                                | Responsibility                                                                                                                              |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`boot.ts`](../../../backend/src/boot.ts)                             | Reads and checks every setting, opens the database, builds the canvas, starts HTTP and live, saves at shutdown                              |
-| [`app.ts`](../../../backend/src/app.ts)                               | The Express app: the order of the guards, every `/api` route, the static page, the error handler                                            |
-| [`auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                 | Verifies the Clerk session, maps it to a local `users` row, applies the domain, the ban and the admin role                                  |
-| [`auth/guard.ts`](../../../backend/src/auth/guard.ts)                 | `identify`, `requireSession`, `sameOrigin`: who the request is, whether it may pass, where it came from                                     |
-| [`auth/admin.ts`](../../../backend/src/auth/admin.ts)                 | `/api/admin`: block, unblock, end sessions, the cooldown, locked areas, restoring an area                                                   |
-| [`auth/clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts) | Marks an account deleted when Clerk says so (webhook), or when the check at start finds it gone                                             |
-| [`rate-limits.ts`](../../../backend/src/rate-limits.ts)               | One limit per endpoint, counted per user with a session, per IP without (MP-167)                                                            |
-| [`request-limits.ts`](../../../backend/src/request-limits.ts)         | Body limits per route (1 KiB for a pixel), 8 KiB of headers                                                                                 |
-| [`history.ts`](../../../backend/src/history.ts)                       | `GET /api/history`: the log page by page (at most 50 000 events) for the History mode, without users; a full page may be cached for an hour |
-| [`cooldown.ts`](../../../backend/src/cooldown.ts)                     | The length of the cooldown and a user's state; the check itself runs inside the database transaction                                        |
-| [`canvas-log.ts`](../../../backend/src/canvas-log.ts)                 | The log and memory together: `placePixel`, `areaRestorer`, `restoreCanvas` at start                                                         |
-| [`canvas-state.ts`](../../../backend/src/canvas-state.ts)             | `CanvasStore`: the cells as an `Int32Array`, the checkpoint, the serialized snapshot cached per change                                      |
-| [`canvas-snapshot.ts`](../../../backend/src/canvas-snapshot.ts)       | `CanvasSaver`: writes the canvas to `canvas_snapshot` every 10 000 events or 300 s, at start and at shutdown                                |
-| [`live/live-server.ts`](../../../backend/src/live/live-server.ts)     | The live side as one object: resume on connect, `publish`, `eventsAfter` for polling, `endSessions`                                         |
-| [`live/broadcaster.ts`](../../../backend/src/live/broadcaster.ts)     | Collects the pixels of 100 ms and sends them as one message                                                                                 |
-| [`live/catch-up.ts`](../../../backend/src/live/catch-up.ts)           | Decides what a returning page gets: the missed events, a `reset`, or nothing                                                                |
-| [`live/gateway.ts`](../../../backend/src/live/gateway.ts)             | The upgrade: path, origin, Clerk session, connection limits                                                                                 |
-| [`live/registry.ts`](../../../backend/src/live/registry.ts)           | The open connections, the shared batch Buffer, the memory budget, slow clients                                                              |
-| [`live/liveness.ts`](../../../backend/src/live/liveness.ts)           | Ping after 15 s of silence, drop after 10 s without a pong                                                                                  |
-| [`live/online.ts`](../../../backend/src/live/online.ts)               | The count of open pages, at most once every 2 s                                                                                             |
-| [`db/src/db.ts`](../../../db/src/db.ts)                               | `MifDb`: every SQL statement, the transactions, the WAL settings                                                                            |
+| Modulis                                                               | Atsakomybė                                                                                                                                             |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`boot.ts`](../../../backend/src/boot.ts)                             | Nuskaito ir patikrina visus nustatymus, atveria duomenų bazę, sukuria drobę, paleidžia HTTP ir realaus laiko dalį, išjungiant išsaugo drobę            |
+| [`app.ts`](../../../backend/src/app.ts)                               | Express programa: apsaugų tvarka, visi `/api` maršrutai, statinis puslapis, klaidų apdorojimas                                                         |
+| [`auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                 | Patikrina Clerk sesiją, susieja ją su vietine `users` eilute, pritaiko domeno apribojimą, blokavimą ir administratoriaus vaidmenį                      |
+| [`auth/guard.ts`](../../../backend/src/auth/guard.ts)                 | `identify`, `requireSession`, `sameOrigin`: kas siunčia užklausą, ar ją galima praleisti, iš kur ji atėjo                                              |
+| [`auth/admin.ts`](../../../backend/src/auth/admin.ts)                 | `/api/admin`: užblokuoti, atblokuoti, užbaigti sesijas, pauzė, užrakintos sritys, srities atkūrimas                                                    |
+| [`auth/clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts) | Pažymi paskyrą ištrinta, kai tai praneša Clerk (webhook) arba kai patikra paleidžiant nustato, kad paskyros nebėra                                     |
+| [`rate-limits.ts`](../../../backend/src/rate-limits.ts)               | Po vieną ribą kiekvienam galiniam taškui (endpoint), skaičiuojamą pagal naudotoją, jei yra sesija, ir pagal IP, jei jos nėra (MP-167)                  |
+| [`request-limits.ts`](../../../backend/src/request-limits.ts)         | Užklausos turinio ribos kiekvienam maršrutui (1 KiB pikseliui), 8 KiB antraščių                                                                        |
+| [`history.ts`](../../../backend/src/history.ts)                       | `GET /api/history`: žurnalas puslapiais (ne daugiau kaip 50 000 įvykių) istorijos režimui, be naudotojų; pilną puslapį galima valandą laikyti podėlyje |
+| [`cooldown.ts`](../../../backend/src/cooldown.ts)                     | Pauzės trukmė ir naudotojo būsena; pati patikra vyksta duomenų bazės transakcijoje                                                                     |
+| [`canvas-log.ts`](../../../backend/src/canvas-log.ts)                 | Žurnalas ir atmintis kartu: `placePixel`, `areaRestorer`, `restoreCanvas` paleidžiant                                                                  |
+| [`canvas-state.ts`](../../../backend/src/canvas-state.ts)             | `CanvasStore`: langeliai kaip `Int32Array`, kontrolinis taškas, serializuota momentinė kopija, laikoma podėlyje iki kito pakeitimo                     |
+| [`canvas-snapshot.ts`](../../../backend/src/canvas-snapshot.ts)       | `CanvasSaver`: įrašo drobę į `canvas_snapshot` kas 10 000 įvykių arba 300 s, paleidžiant ir išjungiant                                                 |
+| [`live/live-server.ts`](../../../backend/src/live/live-server.ts)     | Visa realaus laiko dalis kaip vienas objektas: tęsimas prisijungus, `publish`, `eventsAfter` apklausai, `endSessions`                                  |
+| [`live/broadcaster.ts`](../../../backend/src/live/broadcaster.ts)     | Surenka 100 ms laikotarpio pikselius ir išsiunčia juos vienu pranešimu                                                                                 |
+| [`live/catch-up.ts`](../../../backend/src/live/catch-up.ts)           | Nusprendžia, ką gauna grįžtantis puslapis: praleistus įvykius, `reset` arba nieko                                                                      |
+| [`live/gateway.ts`](../../../backend/src/live/gateway.ts)             | Ryšio atnaujinimas (upgrade): kelias, kilmė (origin), Clerk sesija, ryšių ribos                                                                        |
+| [`live/registry.ts`](../../../backend/src/live/registry.ts)           | Atviri ryšiai, bendras paketo Buffer, atminties biudžetas, lėti klientai                                                                               |
+| [`live/liveness.ts`](../../../backend/src/live/liveness.ts)           | Ping po 15 s tylos, atjungimas, jei per 10 s negaunamas pong                                                                                           |
+| [`live/online.ts`](../../../backend/src/live/online.ts)               | Atvirų puslapių skaičius, ne dažniau kaip kas 2 s                                                                                                      |
+| [`db/src/db.ts`](../../../db/src/db.ts)                               | `MifDb`: visi SQL sakiniai, transakcijos, WAL nustatymai                                                                                               |
 
-The requests pass the guards in a fixed order ([`app.ts`](../../../backend/src/app.ts)): the Clerk webhook first (it has no session, its signature is the proof), then Clerk's middleware, `identify`, the `/api/auth` routes, one shared limit for all session routes, `requireSession`, `sameOrigin`, the admin routes, and the public routes with their own limits. Everything under `/api` added below the session check is closed without saying so.
+Užklausos apsaugas praeina nustatyta tvarka ([`app.ts`](../../../backend/src/app.ts)): pirmiausia Clerk webhook (jis neturi sesijos, įrodymas yra jo parašas), tada Clerk tarpinė programinė įranga (middleware), `identify`, `/api/auth` maršrutai, viena bendra riba visiems maršrutams su sesija, `requireSession`, `sameOrigin`, administratoriaus maršrutai ir vieši maršrutai su savo ribomis. Viskas, kas po `/api` pridedama žemiau sesijos patikros, uždaroma savaime, be atskiro nurodymo.
 
 ## Pikselio kelias
 
-A pixel is checked, stored, applied to memory and queued for every page in one synchronous step of the event loop, so nothing can read the canvas or connect between those three.
+Pikselis patikrinamas, įrašomas, pritaikomas atmintyje ir įtraukiamas į eilę visiems puslapiams per vieną sinchroninį įvykių ciklo (event loop) žingsnį, todėl tarp šių veiksmų niekas negali nuskaityti drobės ar prisijungti.
 
 ```mermaid
 ---
@@ -128,44 +128,44 @@ config:
     useMaxWidth: false
 ---
 sequenceDiagram
-    participant P as Page
+    participant P as Puslapis
     participant A as app.ts
     participant D as MifDb, SQLite
-    participant M as Canvas, Broadcaster
-    participant O as Every page
+    participant M as Drobė, broadcaster
+    participant O as Visi puslapiai
     P->>A: POST /api/pixels
-    A->>A: limits, session, checks
+    A->>A: ribos, sesija, patikros
     A->>D: appendEvent
-    D->>D: request id, lock, cooldown, INSERT
-    D-->>A: id, timestamp
+    D->>D: request id, užrakintos sritys, pauzė, INSERT
+    D-->>A: id, laiko žyma
     A->>M: apply, publish
-    A-->>P: 201 eventId, cooldown
-    Note over M: waits up to 100 ms
-    M--)O: one pixels message
-    opt no answer, or a 5xx
-        P->>A: the same body and requestId
+    A-->>P: 201 eventId, pauzė
+    Note over M: laukia iki 100 ms
+    M--)O: vienas pixels pranešimas
+    opt nėra atsakymo arba 5xx
+        P->>A: tas pats turinys ir requestId
         A->>D: appendEvent
-        D-->>A: the first event, repeated
-        A-->>P: 201 with the first eventId
+        D-->>A: pirmasis įvykis, pakartotas
+        A-->>P: 201 su pirmuoju eventId
     end
 ```
 
-What each step guarantees:
+Ką užtikrina kiekvienas žingsnis:
 
-1. **The page** sends the position as one number, `y × width + x`, and a fresh `requestId` ([`api.ts`](../../../frontend/src/api.ts)). The server checks the position again; it does not trust the page.
-2. **The guards** count the request before they cost anything. The limit of 60 a minute per user only stops a script; it is not the cooldown.
-3. **One transaction** ([`db.ts`](../../../db/src/db.ts), `appendTx`) looks up the `requestId`, checks the locked areas, checks the cooldown against the user's last event in the log and inserts the event. It starts `IMMEDIATE`, so the write lock is taken before the read: two tabs or a script cannot both see "no pixel yet" (NFR-8).
-4. **The database goes first.** If the insert throws, memory and the live stream are untouched. The other way round there is nothing to undo: the log is append-only, and `apply` cannot fail for a cell on the canvas.
-5. **The answer** carries `eventId` and the cooldown that starts (`cooldownMs`, `nextPlacementAt`, `retryAfterMs`), all computed from the one timestamp stored with the event.
-6. **The batch** goes out at most 100 ms later. The sender gets its own pixel back like everyone else; painting it twice is harmless.
+1. **Puslapis** siunčia poziciją kaip vieną skaičių, `y × width + x`, ir naują `requestId` ([`api.ts`](../../../frontend/src/api.ts)). Serveris poziciją patikrina dar kartą – puslapiu jis nepasitiki.
+2. **Apsaugos** užklausą suskaičiuoja anksčiau, nei ji ką nors kainuoja. Riba – 60 užklausų per minutę vienam naudotojui – sustabdo tik scenarijų (script); tai ne pauzė.
+3. **Viena transakcija** ([`db.ts`](../../../db/src/db.ts), `appendTx`) suranda `requestId`, patikrina užrakintas sritis, patikrina pauzę pagal paskutinį naudotojo įvykį žurnale ir įterpia įvykį. Ji pradedama `IMMEDIATE` režimu, todėl rašymo užraktas paimamas prieš skaitymą: dvi kortelės ar scenarijus negali abu pamatyti „pikselio dar nėra“ (NFR-8).
+4. **Pirmiausia – duomenų bazė.** Jei įterpimas meta klaidą, atmintis ir realaus laiko srautas lieka nepaliesti. O jei įterpimas pavyko, atšaukti nieko nereikia: žurnalas tik papildomas, o `apply` drobėje esančiam langeliui negali nepavykti.
+5. **Atsakyme** yra `eventId` ir prasidedanti pauzė (`cooldownMs`, `nextPlacementAt`, `retryAfterMs`); visos reikšmės apskaičiuojamos iš vienos laiko žymos, įrašytos kartu su įvykiu.
+6. **Paketas** išsiunčiamas ne vėliau kaip po 100 ms. Siuntėjas savo pikselį gauna atgal kaip ir visi kiti; nupiešti jį dukart nekenksminga.
 
-The refusals come from the same transaction and change nothing: `423` for a [locked area](../../api.md#locked-areas), `429` with `code: "cooldown"` and `Retry-After` for the [cooldown](../../api.md#cooldown), `422` for a `requestId` reused for another pixel.
+Atsisakymai kyla iš tos pačios transakcijos ir nieko nekeičia: `423` – [užrakintai sričiai](../../api.md#locked-areas), `429` su `code: "cooldown"` ir `Retry-After` – [pauzei](../../api.md#cooldown), `422` – `requestId`, panaudotam kitam pikseliui.
 
-**Retries.** When no answer comes, or a `5xx`, the page cannot know whether the pixel was placed. It sends the same body again after 0.5 s and after 1.5 s, with the same `requestId` (MP-71, [api.md](../../api.md#retries-requestid)). The transaction finds the first event by the unique index `(user_id, request_id)` and answers `201` with its `eventId`; nothing is stored or broadcast twice, and no cooldown is charged for the repeat. The id is kept in the log, so this holds across a restart of the server.
+**Pakartojimai.** Kai atsakymas negaunamas arba gaunamas `5xx`, puslapis negali žinoti, ar pikselis padėtas. Jis tą patį turinį siunčia dar kartą po 0,5 s ir po 1,5 s su tuo pačiu `requestId` (MP-71, [api.md](../../api.md#retries-requestid)). Transakcija pirmąjį įvykį randa pagal unikalų indeksą `(user_id, request_id)` ir atsako `201` su jo `eventId`; niekas neįrašoma ir neišsiunčiama dukart, o už pakartojimą pauzė neskaičiuojama. Identifikatorius saugomas žurnale, todėl tai galioja ir serveriui persikrovus.
 
 ## Būsena: žurnalas, atmintis ir išsaugota drobė
 
-The event log is the only source of truth; everything else is a copy that can be thrown away and rebuilt from it (ADR-0001).
+Įvykių žurnalas – vienintelis tiesos šaltinis; visa kita yra kopijos, kurias galima išmesti ir atkurti iš žurnalo (ADR-0001).
 
 ```mermaid
 ---
@@ -175,63 +175,63 @@ config:
 ---
 flowchart TB
     post["POST /api/pixels,<br/>/api/admin/restore"]
-    events[("events<br/>append-only log")]
-    mem["CanvasStore<br/>Int32Array, 16 384 cells"]
-    cache["serialized snapshot<br/>JSON 38.1 KiB, gzip 11.4 KiB"]
-    saved[("canvas_snapshot<br/>one row")]
+    events[("events<br/>tik papildomas žurnalas")]
+    mem["CanvasStore<br/>Int32Array, 16 384 langeliai"]
+    cache["serializuota momentinė kopija<br/>JSON 38,1 KiB, gzip 11,4 KiB"]
+    saved[("canvas_snapshot<br/>viena eilutė")]
     get["GET /api/canvas"]
-    live["live stream"]
-    post -->|"1. insert"| events
-    post -->|"2. apply"| mem
-    mem -->|"built on the first<br/>request after a change"| cache
+    live["realaus laiko srautas"]
+    post -->|"1. įterpti"| events
+    post -->|"2. pritaikyti"| mem
+    mem -->|"sukuriama per pirmą<br/>užklausą po pakeitimo"| cache
     cache --> get
     mem --> live
-    mem -->|"every 10 000 events or 300 s,<br/>at start and at shutdown"| saved
-    saved -.->|"at start, plus the<br/>events after it"| mem
-    events -.->|"at start, if no saved<br/>canvas fits"| mem
+    mem -->|"kas 10 000 įvykių arba 300 s,<br/>paleidžiant ir išjungiant"| saved
+    saved -.->|"paleidžiant, kartu su<br/>vėlesniais įvykiais"| mem
+    events -.->|"paleidžiant, jei netinka<br/>jokia išsaugota drobė"| mem
 ```
 
-**The event log.** Every placement is a row in `events`: user, colour, position, timestamp, an optional request id. Rows are never updated or deleted; an administrator who restores an area appends new events that paint over the old ones, so the restore is itself in the history. The current colour of a cell is its newest event. Because nothing is lost, the log answers the questions the product needs: who painted a cell (FR-19), what an area looked like at a moment (FR-15), and the missed events of a page that reconnects (NFR-7).
+**Įvykių žurnalas.** Kiekvienas padėjimas yra eilutė lentelėje `events`: naudotojas, spalva, pozicija, laiko žyma, neprivalomas užklausos identifikatorius. Eilutės niekada neatnaujinamos ir netrinamos; administratorius, atkurdamas sritį, prideda naujų įvykių, kurie uždengia senuosius, todėl ir pats atkūrimas lieka istorijoje. Dabartinė langelio spalva – tai naujausias jo įvykis. Kadangi niekas neprarandama, žurnalas atsako į klausimus, kurių reikia produktui: kas nuspalvino langelį (FR-19), kaip sritis atrodė tam tikru momentu (FR-15) ir kokius įvykius praleido vėl prisijungiantis puslapis (NFR-7).
 
-**The canvas in memory.** [`CanvasStore`](../../../backend/src/canvas-state.ts) keeps the colour of every cell in an `Int32Array`, 4 bytes a cell: 64 KiB for 128 × 128. It also keeps the **checkpoint**, the id and timestamp of the last event it contains. Both are needed: a database restored from a backup can give an old id to a new event, and only the timestamp tells the two apart (ADR-0003, risk R2). `GET /api/canvas` never reads the database.
+**Drobė atmintyje.** [`CanvasStore`](../../../backend/src/canvas-state.ts) kiekvieno langelio spalvą laiko `Int32Array` masyve, po 4 baitus langeliui: 64 KiB drobei 128 × 128. Jis taip pat saugo **kontrolinį tašką** – paskutinio į drobę įtraukto įvykio identifikatorių ir laiko žymą. Reikia abiejų: iš atsarginės kopijos atkurta duomenų bazė gali naujam įvykiui suteikti seną identifikatorių, ir juos atskirti leidžia tik laiko žyma (ADR-0003, rizika R2). `GET /api/canvas` niekada neskaito duomenų bazės.
 
-**The snapshot, once per change (MP-165).** The first `GET /api/canvas` after a change turns the cells into JSON and gzips it at level 4; every later request gets the same bytes until the next event drops them. Level 4 is about 6 times faster than zlib's default 6 and only about 5 % larger. A browser gets the gzipped bytes with `Content-Encoding: gzip`, and Caddy passes them on instead of compressing them again. In the spike of 2000 pages loading at once, this halved the time until the last page was complete:
+**Momentinė kopija – kartą po kiekvieno pakeitimo (MP-165).** Pirmoji `GET /api/canvas` užklausa po pakeitimo paverčia langelius JSON ir suglaudina juos gzip 4 lygiu; visos vėlesnės užklausos gauna tuos pačius baitus, kol kitas įvykis juos panaikina. 4 lygis yra maždaug 6 kartus greitesnis už numatytąjį zlib 6 lygį ir tik apie 5 % didesnis. Naršyklė gauna suglaudintus baitus su `Content-Encoding: gzip`, o Caddy juos perduoda toliau, užuot glaudinęs dar kartą. Šuolio metu, kai 2000 puslapių įkeliami vienu metu, tai perpus sutrumpino laiką, per kurį visiškai įkeliamas paskutinis puslapis:
 
-| Spike, 1 CPU, 2026-12-14 | Page p50 / p95 ms | `GET /api/canvas` p95 ms | Event loop blocked ms |
-| ------------------------ | ----------------- | -----------------------: | --------------------: |
-| Before MP-165            | 1320 / 1452       |                      570 |                  1378 |
-| After MP-165             | 599 / 741         |                      158 |                   679 |
+| Šuolis, 1 CPU, 2026-12-14 | Puslapis p50 / p95 ms | `GET /api/canvas` p95 ms | Įvykių ciklo blokavimas ms |
+| ------------------------- | --------------------- | -----------------------: | -------------------------: |
+| Prieš MP-165              | 1320 / 1452           |                      570 |                       1378 |
+| Po MP-165                 | 599 / 741             |                      158 |                        679 |
 
-Source: [after MP-165](../../load-test.md#after-mp-165-the-snapshot-once-per-change), first run of each.
+Šaltinis: [po MP-165](../../load-test.md#after-mp-165-the-snapshot-once-per-change), pirmasis kiekvieno varianto paleidimas.
 
-**The saved canvas and the fast start (MP-166).** Replaying the log costs 0.24 µs an event in one CPU, so the start would grow with the log. [`CanvasSaver`](../../../backend/src/canvas-snapshot.ts) therefore writes the cells and the checkpoint into the one-row table `canvas_snapshot` every 10 000 events or 300 s, at start and at shutdown. At the next start [`restoreCanvas`](../../../backend/src/canvas-log.ts) uses that row only if the log still has its last event with the same timestamp and the canvas has the same size; otherwise it replays the whole log. Deleting the row is always safe.
+**Išsaugota drobė ir greitas paleidimas (MP-166).** Žurnalo atkūrimas vienu CPU kainuoja 0,24 µs vienam įvykiui, todėl paleidimo laikas augtų kartu su žurnalu. Dėl to [`CanvasSaver`](../../../backend/src/canvas-snapshot.ts) langelius ir kontrolinį tašką įrašo į vienos eilutės lentelę `canvas_snapshot` kas 10 000 įvykių arba 300 s, paleidžiant ir išjungiant. Kito paleidimo metu [`restoreCanvas`](../../../backend/src/canvas-log.ts) šią eilutę naudoja tik tada, jei žurnale vis dar yra jos paskutinis įvykis su ta pačia laiko žyma ir drobė yra to paties dydžio; kitaip atkuriamas visas žurnalas. Ištrinti šią eilutę visada saugu.
 
-| Start, ten million events in the log       |         Local | Docker, 1 CPU |
-| ------------------------------------------ | ------------: | ------------: |
-| The whole log, no saved canvas             |       2003 ms |       2362 ms |
-| From the saved canvas, 0 events after      |        0.2 ms |        0.2 ms |
-| From the saved canvas, 10 000 events after | 1.9 to 3.8 ms |  not measured |
+| Paleidimas, žurnale dešimt milijonų įvykių |            Vietoje | Docker, 1 CPU |
+| ------------------------------------------ | -----------------: | ------------: |
+| Visas žurnalas, be išsaugotos drobės       |            2003 ms |       2362 ms |
+| Iš išsaugotos drobės, po jos 0 įvykių      |             0,2 ms |        0,2 ms |
+| Iš išsaugotos drobės, po jos 10 000 įvykių | nuo 1,9 iki 3,8 ms |     nematuota |
 
-Source: [Start and snapshot](../../load-test.md#start-and-snapshot). The last row is the most a crash leaves to replay with the default settings.
+Šaltinis: [Paleidimas ir momentinė kopija](../../load-test.md#start-and-snapshot). Paskutinė eilutė – daugiausia, ką po gedimo tenka atkurti esant numatytiesiems nustatymams.
 
-**The single writer.** While the server runs, it is the only process that writes to the database (ADR-0005). That is what makes memory trustworthy: no row can appear that the canvas, the live stream and the cooldown did not see. The MCP server opens its database read-only; the development scripts write only while the server is stopped. The price is that the server cannot run as two instances without a redesign.
+**Vienintelis rašytojas.** Kol serveris veikia, jis yra vienintelis procesas, rašantis į duomenų bazę (ADR-0005). Būtent dėl to galima pasitikėti atmintimi: negali atsirasti eilutės, kurios nematė drobė, realaus laiko srautas ir pauzės patikra. MCP serveris savo duomenų bazę atveria tik skaitymui; kūrimo scenarijai rašo tik tada, kai serveris sustabdytas. Kaina – serverio negalima paleisti dviem egzemplioriais neperprojektavus sistemos.
 
 ## Realaus laiko atnaujinimai
 
-The page learns about other people's pixels over one WebSocket, `/api/ws`, and falls back to asking `GET /api/events` every few seconds when the socket is refused. Both carry the same messages ([API reference, section 2](../../api.md#2-websocket--apiws)).
+Apie kitų žmonių pikselius puslapis sužino per vieną WebSocket ryšį, `/api/ws`, o kai jungtis atmetama, pereina prie apklausos (polling): kas kelias sekundes kreipiasi į `GET /api/events`. Abiem būdais perduodami tie patys pranešimai ([API aprašas, 2 skyrius](../../api.md#2-websocket--apiws)).
 
-| Server → page | When                                                        | Content                                                   |
-| ------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
-| `pixels`      | Catch-up on connect, then every 100 ms if anything changed  | `[[eventId, pos, colorId], …]` and the new checkpoint     |
-| `reset`       | The checkpoint is unknown, mismatched or over 10 000 behind | Nothing; the page reloads the snapshot and connects again |
-| `online`      | On connect, then at most every 2 s if the count changed     | The number of open live connections                       |
-| ping frame    | After 15 s without traffic                                  | Nothing; the browser answers with a pong frame            |
+| Serveris → puslapis | Kada                                                                                  | Turinys                                                             |
+| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `pixels`            | Prisijungus – praleistų įvykių atsiuntimas, vėliau kas 100 ms, jei kas nors pasikeitė | `[[eventId, pos, colorId], …]` ir naujas kontrolinis taškas         |
+| `reset`             | Kontrolinis taškas nežinomas, nesutampa arba atsilieka daugiau nei 10 000 įvykių      | Nieko; puslapis iš naujo įkelia momentinę kopiją ir vėl prisijungia |
+| `online`            | Prisijungus, vėliau ne dažniau kaip kas 2 s, jei skaičius pasikeitė                   | Atvirų realaus laiko ryšių skaičius                                 |
+| ping kadras         | Po 15 s be srauto                                                                     | Nieko; naršyklė atsako pong kadru                                   |
 
-Every message goes from the server to the page. The page sends nothing over the socket; a message from it closes the connection with `1003`. Pixels go only through `POST /api/pixels`.
+Visi pranešimai keliauja iš serverio į puslapį. Puslapis per jungtį nieko nesiunčia; jo atsiųstas pranešimas uždaro ryšį su kodu `1003`. Pikseliai siunčiami tik per `POST /api/pixels`.
 
-**Connecting without a gap.** The page loads `GET /api/canvas`, draws it and connects with its checkpoint: `/api/ws?afterEventId=…&afterTimestamp=…`. The server registers the connection and sends the catch-up in the same synchronous step, so no batch can fall between them. The catch-up holds the events up to the last one the broadcaster has sent; later ones come with the next batch. A batch is one message for everyone and may repeat events the page has from its catch-up, so the page skips every event at or below its checkpoint and saves the new checkpoint only after the whole message is applied ([`live.ts`](../../../frontend/src/live.ts)).
+**Prisijungimas be spragos.** Puslapis įkelia `GET /api/canvas`, nupiešia drobę ir prisijungia su savo kontroliniu tašku: `/api/ws?afterEventId=…&afterTimestamp=…`. Serveris užregistruoja ryšį ir išsiunčia praleistus įvykius tame pačiame sinchroniniame žingsnyje, todėl tarp šių veiksmų negali įsiterpti joks paketas. Praleistų įvykių atsiuntimas apima įvykius iki paskutinio, kurį jau išsiuntė broadcaster; vėlesni ateina su kitu paketu. Paketas yra vienas pranešimas visiems ir gali kartoti įvykius, kuriuos puslapis jau gavo kartu su praleistais, todėl puslapis praleidžia kiekvieną įvykį iki savo kontrolinio taško imtinai, o naują kontrolinį tašką įsimena tik pritaikęs visą pranešimą ([`live.ts`](../../../frontend/src/live.ts)).
 
-**The page's connection** is always in one of four states ([`live.ts`](../../../frontend/src/live.ts)); the page shows a live dot while connected and a note while it reconnects or polls.
+**Puslapio ryšys** visada yra vienoje iš keturių būsenų ([`live.ts`](../../../frontend/src/live.ts)); kol ryšys yra, puslapis rodo realaus laiko indikatorių (tašką), o kai jungiamasi iš naujo arba vykdoma apklausa – pranešimą.
 
 ```mermaid
 ---
@@ -240,44 +240,44 @@ config:
     useMaxWidth: false
 ---
 stateDiagram-v2
-    connecting --> connected: socket opens
-    connecting --> reconnecting: refused
-    connected --> reconnecting: socket drops
-    reconnecting --> connected: opens, catch-up
-    reconnecting --> polling: refused 3 times in a row
-    polling --> polling: GET /api/events every 2 to 4 s
-    polling --> connected: socket retried every 30 to 60 s
+    connecting --> connected: jungtis atsidaro
+    connecting --> reconnecting: atmesta
+    connected --> reconnecting: jungtis nutrūksta
+    reconnecting --> connected: atsidaro, praleistų įvykių atsiuntimas
+    reconnecting --> polling: atmesta 3 kartus iš eilės
+    polling --> polling: GET /api/events kas 2–4 s
+    polling --> connected: jungtis bandoma kas 30–60 s
 ```
 
-A `reset`, in any state, closes the connection for good: the page loads `GET /api/canvas` again and starts over from `connecting` with the new checkpoint. Reconnects wait 0.5 s, then twice as long each time up to 30 s, each delay between half and all of that at random, so the pages that lost the same server do not return in the same instant. A close with code `4401` (the session ended: a block, a sign-out, a deleted account) or a socket that never opened makes the page ask `GET /api/auth/me`, and it shows the sign-in screen if nobody is signed in any more.
+`reset` bet kurioje būsenoje ryšį uždaro galutinai: puslapis vėl įkelia `GET /api/canvas` ir pradeda iš naujo nuo `connecting` su nauju kontroliniu tašku. Prieš jungiantis iš naujo laukiama 0,5 s, vėliau kiekvieną kartą dvigubai ilgiau, iki 30 s; kiekviena delsa atsitiktinai parenkama tarp pusės ir viso šio laiko, kad puslapiai, praradę tą patį serverį, negrįžtų tą pačią akimirką. Uždarymas su kodu `4401` (sesija baigėsi: blokavimas, atsijungimas, ištrinta paskyra) arba jungtis, kuri taip ir neatsidarė, priverčia puslapį kreiptis į `GET /api/auth/me`, ir jei niekas nebėra prisijungęs, rodomas prisijungimo ekranas.
 
-**One Buffer per batch (MP-164).** The broadcaster turns each batch into bytes once and hands the same `Buffer` to every socket ([`registry.ts`](../../../backend/src/live/registry.ts)). `ws` does not copy a Buffer and Node passes it to the socket by reference, so 2000 clients that fall behind hold one copy of each batch, not 2000. Sent as a string, as before, Node copied the queued text into a native buffer per socket and reserved three bytes per character. In a reproducible test with 2000 slow clients in one CPU and 1 GB ([MP-164](../../load-test.md#mp-164-memory-of-the-websocket-buffers)):
+**Vienas Buffer kiekvienam paketui (MP-164).** Broadcaster kiekvieną paketą paverčia baitais vieną kartą ir tą patį `Buffer` perduoda kiekvienai jungčiai ([`registry.ts`](../../../backend/src/live/registry.ts)). `ws` Buffer nekopijuoja, o Node jį jungčiai perduoda pagal nuorodą, todėl 2000 atsiliekančių klientų laiko vieną kiekvieno paketo kopiją, o ne 2000. Kai, kaip anksčiau, buvo siunčiama eilutė (string), Node kiekvienai jungčiai nukopijuodavo eilėje laukiantį tekstą į vietinį (native) buferį ir rezervuodavo po tris baitus kiekvienam simboliui. Atkartojamame teste su 2000 lėtų klientų, vienu CPU ir 1 GB ([MP-164](../../load-test.md#mp-164-memory-of-the-websocket-buffers)):
 
-| Sent as             | Queued, summed | Buffers MiB | RSS MiB |
-| ------------------- | -------------: | ----------: | ------: |
-| a string per socket |    245–262 MiB |     606–741 | 413–731 |
-| one Buffer for all  |    240–269 MiB |         1–4 | 119–139 |
+| Siunčiama kaip             | Eilėje, iš viso | Buffers MiB | RSS MiB |
+| -------------------------- | --------------: | ----------: | ------: |
+| eilutė kiekvienai jungčiai |     245–262 MiB |     606–741 | 413–731 |
+| vienas Buffer visiems      |     240–269 MiB |         1–4 | 119–139 |
 
-**The memory budget.** Two limits bound what slow clients can cost. A connection with more than 256 KiB queued is dropped (`WS_MAX_BUFFERED_BYTES`). All the queues together may take 64 MiB (`WS_MAX_BUFFERED_TOTAL`), each shared batch counted once; the registry follows every batch until the last socket has written it out. Above the budget the connections furthest behind are dropped until the rest fit. The budget is checked after every batch, after every single message of 16 KiB or more (a catch-up) and every 5 s. A dropped page reconnects and catches up from the log like after any lost connection.
+**Atminties biudžetas.** Dvi ribos apriboja, kiek gali kainuoti lėti klientai. Ryšys, kurio eilėje yra daugiau nei 256 KiB, nutraukiamas (`WS_MAX_BUFFERED_BYTES`). Visos eilės kartu gali užimti 64 MiB (`WS_MAX_BUFFERED_TOTAL`), kiekvieną bendrą paketą skaičiuojant vieną kartą; registras seka kiekvieną paketą, kol paskutinė jungtis jį išsiunčia. Viršijus biudžetą, nutraukiami labiausiai atsilikę ryšiai, kol likusieji tilps. Biudžetas tikrinamas po kiekvieno paketo, po kiekvieno atskiro 16 KiB ar didesnio pranešimo (praleistų įvykių atsiuntimo) ir kas 5 s. Atjungtas puslapis vėl prisijungia ir praleistus įvykius gauna iš žurnalo, kaip po bet kurio nutrūkusio ryšio.
 
-**The polling fallback (MP-163).** The load test on the production VM found that Cloudflare holds only about 1300 to 1480 WebSockets from one client address and answers further upgrades with `503` itself; the server never sees them ([Cloudflare's limit](../../load-test.md#cloudflares-limit-of-websockets-mp-163)). A lecture hall behind one campus NAT address could meet that. So a page whose socket is refused 3 times in a row asks `GET /api/events?afterEventId=…&afterTimestamp=…` every 2 to 4 s. The answer is exactly the catch-up a connecting socket would get, built by the same code (`LiveServer.eventsAfter`), so a polling page misses nothing and returns to live without reloading. In the local test with the server refusing sockets above 1400, the 600 polling pages asked about 200 times a second, the server stayed at 14 % of a core, and the oldest polled event reached its page within 4.0 s, inside the 5 s of NFR-1.
+**Apklausa kaip atsarginis būdas (MP-163).** Apkrovos testas produkcinėje VM parodė, kad Cloudflare iš vieno kliento adreso išlaiko tik apie 1300–1480 WebSocket jungčių, o tolesnius atnaujinimus (upgrade) pats atmeta su `503`; serveris jų net nemato ([Cloudflare riba](../../load-test.md#cloudflares-limit-of-websockets-mp-163)). Auditorija, esanti už vieno universiteto NAT adreso, galėtų šią ribą pasiekti. Todėl puslapis, kurio jungtis atmetama 3 kartus iš eilės, kas 2–4 s kreipiasi į `GET /api/events?afterEventId=…&afterTimestamp=…`. Atsakymas yra lygiai tas pats praleistų įvykių rinkinys, kurį gautų prisijungianti jungtis, sukurtas to paties kodo (`LiveServer.eventsAfter`), todėl apklausą vykdantis puslapis nieko nepraleidžia ir grįžta prie realaus laiko ryšio neperkraudamas. Vietiniame teste, kai serveris atmesdavo jungtis virš 1400, 600 apklausą vykdančių puslapių siuntė apie 200 užklausų per sekundę, serveris naudojo 14 % branduolio, o seniausias apklausos būdu gautas įvykis savo puslapį pasiekė per 4,0 s – neviršydamas NFR-1 nustatytų 5 s.
 
-| Setting                                 |    Default | What it bounds                                     |
-| --------------------------------------- | ---------: | -------------------------------------------------- |
-| `WS_BATCH_MS`                           |     100 ms | How long a pixel waits for its batch               |
-| `WS_MAX_CONNECTIONS`                    |       2000 | Open sockets; above it the upgrade gets `503`      |
-| `WS_MAX_CONNECTIONS_PER_USER`           |         10 | Tabs and devices of one account; above it `429`    |
-| `WS_MAX_BACKLOG`                        |     10 000 | Events a catch-up may carry before it is a `reset` |
-| `WS_MAX_BUFFERED_BYTES`                 |    256 KiB | Unsent bytes of one socket                         |
-| `WS_MAX_BUFFERED_TOTAL`                 |     64 MiB | Unsent bytes of all sockets, a shared batch once   |
-| `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS` | 15 s, 10 s | When a silent socket is pinged, and dropped        |
-| `RATE_LIMIT_EVENTS_PER_MINUTE`          |         60 | Polls per user                                     |
+| Nustatymas                              | Numatytoji reikšmė | Ką riboja                                                                |
+| --------------------------------------- | -----------------: | ------------------------------------------------------------------------ |
+| `WS_BATCH_MS`                           |             100 ms | Kiek pikselis laukia savo paketo                                         |
+| `WS_MAX_CONNECTIONS`                    |               2000 | Atvirų jungčių skaičių; jį viršijus atnaujinimas gauna `503`             |
+| `WS_MAX_CONNECTIONS_PER_USER`           |                 10 | Vienos paskyros kortelių ir įrenginių skaičių; jį viršijus – `429`       |
+| `WS_MAX_BACKLOG`                        |             10 000 | Kiek įvykių gali būti praleistų įvykių atsiuntime, kol jis tampa `reset` |
+| `WS_MAX_BUFFERED_BYTES`                 |            256 KiB | Vienos jungties neišsiųstus baitus                                       |
+| `WS_MAX_BUFFERED_TOTAL`                 |             64 MiB | Visų jungčių neišsiųstus baitus, bendrą paketą skaičiuojant kartą        |
+| `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS` |         15 s, 10 s | Kada tylinčiai jungčiai siunčiamas ping ir kada ji nutraukiama           |
+| `RATE_LIMIT_EVENTS_PER_MINUTE`          |                 60 | Vieno naudotojo apklausų skaičių                                         |
 
-Source: [`live/config.ts`](../../../backend/src/live/config.ts), [`rate-limits.ts`](../../../backend/src/rate-limits.ts).
+Šaltinis: [`live/config.ts`](../../../backend/src/live/config.ts), [`rate-limits.ts`](../../../backend/src/rate-limits.ts).
 
 ## Prisijungimas ir teisės
 
-Clerk proves who a person is; the server decides what that person may do, on every request, from its own `users` table.
+Clerk įrodo, kas yra žmogus; ką tas žmogus gali daryti, serveris sprendžia per kiekvieną užklausą pagal savo lentelę `users`.
 
 ```mermaid
 ---
@@ -286,56 +286,56 @@ config:
     useMaxWidth: false
 ---
 sequenceDiagram
-    participant P as Page
+    participant P as Puslapis
     participant K as Clerk
-    participant S as Server
+    participant S as Serveris
     participant D as users
     P->>S: GET /api/auth/config
-    S-->>P: publishable key
-    P->>K: sign in
-    K-->>P: session token
-    P->>S: GET /api/auth/me, Bearer token
-    S->>S: check the token's signature
-    S->>D: row by clerk_user_id
-    opt new, deleted or not allowed
-        S->>K: verified addresses
-        S->>D: create or link, set role
+    S-->>P: viešasis raktas (publishable key)
+    P->>K: prisijungimas
+    K-->>P: sesijos žetonas
+    P->>S: GET /api/auth/me, Bearer žetonas
+    S->>S: patikrina žetono parašą
+    S->>D: eilutė pagal clerk_user_id
+    opt nauja, ištrinta arba neleidžiama
+        S->>K: patvirtinti adresai
+        S->>D: sukuria arba susieja, nustato vaidmenį
     end
-    alt banned
+    alt užblokuota
         S-->>P: 403 banned
-    else no allowed address
+    else nėra leidžiamo adreso
         S-->>P: 403 email_not_allowed
-    else allowed
-        S-->>P: 200 email and role
+    else leidžiama
+        S-->>P: 200 el. paštas ir vaidmuo
     end
-    Note over P,S: every request repeats the check
+    Note over P,S: kiekviena užklausa patikrą kartoja
 ```
 
-- **The session.** The page gets Clerk's publishable key from `GET /api/auth/config`, so one Docker image works with any Clerk instance. Clerk's Vue components sign the visitor in; every API call carries Clerk's token as `Authorization: Bearer`, and the WebSocket upgrade carries the `__session` cookie. `@clerk/express` checks the token's signature with a cached key, without a call to Clerk.
-- **Allowed addresses.** A verified address in `ALLOWED_EMAIL_DOMAINS` or its subdomains: `vu.lt` by default, which covers `mif.stud.vu.lt` and the other faculties. An address with `+` is refused, since it reaches the same mailbox and would let one person have many accounts. Production also runs Clerk in waitlist mode: only people approved in the Clerk Dashboard get an account.
-- **Roles.** `user` or `admin`. The administrators are exactly the verified accounts whose addresses are in `ADMIN_EMAILS`; the server applies the list at every start, so the environment is the whole truth. The role is read from the database on every request, so a role taken away stops working at once. Administrators have no cooldown and may paint in locked areas.
-- **Bans.** A blocked account is refused by every route, whatever its Clerk session. Blocking, ending sessions and a deleted account also close the account's open WebSockets with code `4401` (`onSessionsEnded`).
-- **Deleted accounts.** When a person deletes their Clerk account, Clerk calls `POST /api/webhooks/clerk` (event `user.deleted`, signed with the endpoint's secret). The server marks the local row deleted (`deleted_at`) and erases nothing: the pixels keep their author. Deletions whose webhook never arrived are found at the next start, when the server asks Clerk which of its linked users still exist ([`clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts)).
-- **Same origin.** Every request other than `GET` must come from the page itself (the `Origin` header), and so must every WebSocket upgrade, because browsers apply no CORS to WebSockets.
+- **Sesija.** Puslapis Clerk viešąjį raktą (publishable key) gauna iš `GET /api/auth/config`, todėl vienas Docker atvaizdas tinka bet kuriam Clerk egzemplioriui. Lankytojas prisijungia per Clerk Vue komponentus; kiekvienas API kvietimas neša Clerk žetoną antraštėje `Authorization: Bearer`, o WebSocket atnaujinimas – slapuką `__session`. `@clerk/express` žetono parašą tikrina su podėlyje laikomu raktu, nesikreipdamas į Clerk.
+- **Leidžiami adresai.** Patvirtintas adresas domene iš `ALLOWED_EMAIL_DOMAINS` arba jo subdomene: numatytasis domenas `vu.lt` apima `mif.stud.vu.lt` ir kitus fakultetus. Adresas su `+` atmetamas, nes jis pasiekia tą pačią pašto dėžutę ir leistų vienam žmogui turėti daug paskyrų. Produkcinėje aplinkoje Clerk taip pat veikia laukiančiųjų sąrašo režimu: paskyrą gauna tik Clerk Dashboard patvirtinti žmonės.
+- **Vaidmenys.** `user` arba `admin`. Administratoriai yra būtent tos patvirtintos paskyros, kurių adresai įrašyti į `ADMIN_EMAILS`; serveris šį sąrašą pritaiko kiekvieno paleidimo metu, todėl aplinkos nustatymai yra vienintelis tiesos šaltinis. Vaidmuo per kiekvieną užklausą skaitomas iš duomenų bazės, todėl atimtas vaidmuo iškart nustoja veikti. Administratoriams pauzė netaikoma, ir jie gali piešti užrakintose srityse.
+- **Blokavimas.** Užblokuotą paskyrą atmeta visi maršrutai, nepaisant jos Clerk sesijos. Blokavimas, sesijų užbaigimas ir paskyros ištrynimas taip pat uždaro atviras paskyros WebSocket jungtis su kodu `4401` (`onSessionsEnded`).
+- **Ištrintos paskyros.** Kai žmogus ištrina savo Clerk paskyrą, Clerk iškviečia `POST /api/webhooks/clerk` (įvykis `user.deleted`, pasirašytas galinio taško paslaptimi). Serveris vietinę eilutę pažymi ištrinta (`deleted_at`) ir nieko netrina: pikseliai išlaiko savo autorių. Ištrynimai, kurių webhook taip ir neatėjo, aptinkami kito paleidimo metu, kai serveris paklausia Clerk, kurie iš susietų naudotojų dar egzistuoja ([`clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts)).
+- **Ta pati kilmė.** Kiekviena užklausa, išskyrus `GET`, turi ateiti iš paties puslapio (antraštė `Origin`), kaip ir kiekvienas WebSocket atnaujinimas, nes naršyklės WebSocket jungtims CORS netaiko.
 
 ## Duomenų modelis
 
-The schema is the result of 16 forward-only migrations in [`db/migrations/`](../../../db/migrations/README.md), each applied in its own transaction and recorded with a checksum. The diagrams show the tables as they are after migration 016; the waitlist (006, dropped in 013) and the password sessions (007, dropped in 014) are gone.
+Schema yra 16 tik pirmyn vykdomų migracijų rezultatas ([`db/migrations/`](../../../db/migrations/README.md)); kiekviena migracija taikoma atskiroje transakcijoje ir įrašoma su kontroline suma. Diagramose lentelės parodytos tokios, kokios yra po migracijos 016; laukiančiųjų sąrašo (006, pašalinta 013) ir slaptažodžių sesijų (007, pašalinta 014) lentelių nebėra.
 
-- `events`: the append-only log: one row per placed pixel. Indexes on `user_id` (cooldown), `position` (a cell's past), unique `(user_id, request_id)` (retries).
-- `users`: one row per person, linked to Clerk by `clerk_user_id`; role, block and deletion. User 0 is the system user of the seed scripts.
-- `palette`: the 16 colours, `color_id` 0 to 15. A negative id in the canvas means an unpainted cell.
-- `canvas`: the size, one row: 128 × 128.
-- `settings`: the cooldown an administrator set, one row; `NULL` means the environment's `PIXEL_COOLDOWN_SECONDS`.
-- `canvas_locks`: rectangles where only administrators may paint; unlocking fills `removed_by` and `removed_at`, the row stays.
-- `admin_log`: every administrator action (block, unblock, end sessions, set cooldown, restore, lock, unlock), never changed.
-- `canvas_snapshot`: the saved canvas for a fast start, one row, replaced by every save; a copy of the log that can be deleted at any time.
-- `email_tokens`, not drawn: left from the password sign-in of November 2026 (ADR-0007); no code writes it any more. `users` keeps `password_hash` and `verified_at` from the same time.
-- `schema_migrations`, not drawn: the applied migrations with their checksums, kept by the migration runner.
+- `events`: tik papildomas žurnalas, po vieną eilutę kiekvienam padėtam pikseliui. Indeksai: `user_id` (pauzė), `position` (langelio praeitis), unikalus `(user_id, request_id)` (pakartojimai).
+- `users`: po vieną eilutę kiekvienam žmogui, su Clerk susieta per `clerk_user_id`; vaidmuo, blokavimas ir ištrynimas. Naudotojas 0 – pradinių duomenų (seed) scenarijų sistemos naudotojas.
+- `palette`: 16 spalvų, `color_id` nuo 0 iki 15. Neigiamas identifikatorius drobėje reiškia nenuspalvintą langelį.
+- `canvas`: dydis, viena eilutė: 128 × 128.
+- `settings`: administratoriaus nustatyta pauzė, viena eilutė; `NULL` reiškia aplinkos kintamojo `PIXEL_COOLDOWN_SECONDS` reikšmę.
+- `canvas_locks`: stačiakampiai, kuriuose piešti gali tik administratoriai; atrakinant užpildomi `removed_by` ir `removed_at`, o eilutė lieka.
+- `admin_log`: kiekvienas administratoriaus veiksmas (užblokavimas, atblokavimas, sesijų užbaigimas, pauzės nustatymas, atkūrimas, užrakinimas, atrakinimas), niekada nekeičiamas.
+- `canvas_snapshot`: išsaugota drobė greitam paleidimui, viena eilutė, pakeičiama kiekvieno išsaugojimo metu; tai žurnalo kopija, kurią galima bet kada ištrinti.
+- `email_tokens`, nepavaizduota: liko nuo 2026 m. lapkričio slaptažodžio prisijungimo (ADR-0007); joks kodas į ją nebeįrašo. `users` iš to paties laikotarpio išlaiko `password_hash` ir `verified_at`.
+- `schema_migrations`, nepavaizduota: pritaikytos migracijos su kontrolinėmis sumomis; ją tvarko migracijų vykdyklė.
 
-Every table is `STRICT` except `events`, which dates from migration 001, and `schema_migrations`. Every connection runs with `journal_mode = WAL`, `synchronous = NORMAL`, `foreign_keys = ON` and `busy_timeout = 5000` ([`db.ts`](../../../db/src/db.ts)): readers never block the one writer, and a committed pixel survives a crash of the process. With `synchronous = NORMAL` a power cut of the VM can lose the last commits, but never corrupts the file.
+Visos lentelės yra `STRICT`, išskyrus `events`, sukurtą migracijoje 001, ir `schema_migrations`. Kiekvienas ryšys veikia su `journal_mode = WAL`, `synchronous = NORMAL`, `foreign_keys = ON` ir `busy_timeout = 5000` ([`db.ts`](../../../db/src/db.ts)): skaitytojai niekada neblokuoja vienintelio rašytojo, o įrašytas (committed) pikselis išlieka net nulūžus procesui. Su `synchronous = NORMAL` dingus VM maitinimui gali būti prarasti paskutiniai commit, bet failas niekada nesugadinamas.
 
-The first diagram shows the tables that refer to each other, the second the three settings tables, which hold one row each (`id = 0`) and refer to nothing.
+Pirmoje diagramoje parodytos lentelės, kurios nurodo viena į kitą, antroje – trys nustatymų lentelės, kurių kiekviena turi po vieną eilutę (`id = 0`) ir į nieką nenurodo.
 
 ```mermaid
 ---
@@ -344,10 +344,10 @@ config:
     useMaxWidth: false
 ---
 erDiagram
-    users ||--o{ events : places
-    palette ||--o{ events : "colour of"
-    users ||--o{ admin_log : "admin, target"
-    users ||--o{ canvas_locks : "created, removed by"
+    users ||--o{ events : "deda"
+    palette ||--o{ events : "spalva"
+    users ||--o{ admin_log : "administratorius, taikinys"
+    users ||--o{ canvas_locks : "sukūrė, pašalino"
     users {
         INTEGER id PK
         TEXT clerk_user_id UK
@@ -419,7 +419,7 @@ erDiagram
 
 ## Frontend
 
-The page is a Vue 3 app in two layers: [`App.vue`](../../../frontend/src/App.vue) decides which screen to show from Clerk's state and `GET /api/auth/me`, and [`CanvasPage.vue`](../../../frontend/src/CanvasPage.vue) holds the state of the canvas and wires the components together. The components only draw and report clicks.
+Puslapis – Vue 3 programa iš dviejų sluoksnių: [`App.vue`](../../../frontend/src/App.vue) pagal Clerk būseną ir `GET /api/auth/me` nusprendžia, kurį ekraną rodyti, o [`CanvasPage.vue`](../../../frontend/src/CanvasPage.vue) laiko drobės būseną ir sujungia komponentus. Komponentai tik piešia ir praneša apie paspaudimus.
 
 ```mermaid
 ---
@@ -428,16 +428,16 @@ config:
     useMaxWidth: false
 ---
 flowchart TB
-    main["main.ts<br/>Clerk key, Clerk plugin"]
-    app["App.vue<br/>which screen"]
-    auth["AuthScreen, SignUpScreen<br/>Clerk forms, refusals"]
-    page["CanvasPage.vue<br/>state and wiring"]
-    view["CanvasView<br/>pan, zoom, pick"]
+    main["main.ts<br/>Clerk raktas, Clerk įskiepis"]
+    app["App.vue<br/>kuris ekranas"]
+    auth["AuthScreen, SignUpScreen<br/>Clerk formos, atsisakymai"]
+    page["CanvasPage.vue<br/>būsena ir sujungimas"]
+    view["CanvasView<br/>slinkimas, mastelis, pasirinkimas"]
     over["SelectionRing, CellLoupe,<br/>BloomLayer, CoordsLabel"]
     bar["TopBar, PaletteDock,<br/>ActivityTicker, CanvasNotice"]
-    api["api.ts<br/>HTTP, schema checks, retries"]
-    live["live.ts<br/>socket, reconnect, polling"]
-    cd["useCooldown.ts<br/>countdown"]
+    api["api.ts<br/>HTTP, schemų patikros, pakartojimai"]
+    live["live.ts<br/>jungtis, pakartotinis prisijungimas, apklausa"]
+    cd["useCooldown.ts<br/>atgalinis skaičiavimas"]
     hist["HistoryDock<br/>timelapse.ts, historyCache.ts"]
     main --> app
     app --> auth
@@ -451,19 +451,19 @@ flowchart TB
     page --> hist
 ```
 
-**Talking to the server.** On open, the page loads the palette, the size and the canvas in parallel, and the cooldown beside them. Every answer and every live message is checked with its zod schema from [`@mifplace/shared`](../../../shared/src/api.ts) before it is used, the same schema the server checks requests with. A `401` anywhere sends the page back to the sign-in screen.
+**Ryšys su serveriu.** Atsidarydamas puslapis lygiagrečiai įkelia paletę, dydį ir drobę, o kartu ir pauzės būseną. Kiekvienas atsakymas ir kiekvienas realaus laiko pranešimas prieš naudojimą patikrinamas jo zod schema iš [`@mifplace/shared`](../../../shared/src/api.ts) – ta pačia schema, kuria serveris tikrina užklausas. `401` bet kurioje vietoje grąžina puslapį į prisijungimo ekraną.
 
-**Drawing.** The cells live on a `<canvas>` that is not on the page, one pixel per cell. The `<canvas>` on the page has the size of the viewport in screen pixels, and [`showCanvas`](../../../frontend/src/canvas.ts) copies the hidden one onto it with one `drawImage` at the current zoom and offset, with smoothing off. A live pixel is one `fillRect` on the hidden canvas, then one copy. Scaling with CSS and `image-rendering: pixelated` instead left the cells blurred in Safari.
+**Piešimas.** Langeliai laikomi `<canvas>` elemente, kurio puslapyje nėra, po vieną pikselį langeliui. Puslapyje matomas `<canvas>` yra peržiūros srities (viewport) dydžio ekrano pikseliais, o [`showCanvas`](../../../frontend/src/canvas.ts) paslėptąjį nukopijuoja į jį vienu `drawImage` kvietimu esamu masteliu ir poslinkiu, išjungus glotninimą. Realaus laiko pikselis – tai vienas `fillRect` paslėptoje drobėje ir viena kopija. Mastelio keitimas CSS priemonėmis su `image-rendering: pixelated` Safari naršyklėje palikdavo langelius susiliejusius.
 
-**Zoom and pan.** The whole canvas fits the viewport at zoom 1; zoom goes up to 20, around the mouse (the wheel, a factor of 1.1 a step) or between two fingers, so the spot under them stays put. One pointer pans; the canvas cannot be dragged out of view ([`view.ts`](../../../frontend/src/view.ts)).
+**Mastelis ir slinkimas.** Esant masteliui 1, visa drobė telpa peržiūros srityje; mastelį galima didinti iki 20 aplink pelės žymeklį (ratuku, 1,1 karto per žingsnį) arba tarp dviejų pirštų, kad po jais esanti vieta liktų nepajudėjusi. Vienu žymikliu drobė slenkama; jos negalima nutempti už matomos srities ([`view.ts`](../../../frontend/src/view.ts)).
 
-**Placing.** A click picks a cell, and a second click on it, the button or Enter places the pixel (FR-7). The page paints it only after the server accepts it, then starts the countdown from the answer. While the countdown runs the page sends nothing; the server would refuse it anyway.
+**Pikselio dėjimas.** Paspaudimas pasirenka langelį, o antras paspaudimas ant jo, pikselio dėjimo mygtukas arba Enter padeda pikselį (FR-7). Puslapis jį nuspalvina tik tada, kai serveris jį priima, ir pradeda atgalinį skaičiavimą pagal atsakymą. Kol vyksta atgalinis skaičiavimas, puslapis nieko nesiunčia; serveris vis tiek atmestų.
 
-**The History mode** (FR-20, MP-49). The clock button turns the same canvas into a player of the event log. [`timelapse.ts`](../../../frontend/src/timelapse.ts) reads the log from `GET /api/history` page by page and keeps it as typed arrays, 16 bytes an event; [`HistoryDock.vue`](../../../frontend/src/components/HistoryDock.vue) is the player: play and pause, the slider, the speed, the period. Events are applied in id order, as the server replays them, so the last frame is the canvas as it was, administrators' restores included. Each frame is drawn as one image. [`historyCache.ts`](../../../frontend/src/historyCache.ts) keeps a copy of the log in IndexedDB in chunks of 50 000 events, so the next visit asks the server only from the copy's checkpoint; a `409` (a restored backup issued the ids again) replaces the copy. On 1 000 000 events the page parses the 20 pages in about 25 ms, the longest frame takes under 0.5 ms, and going back with the slider 2 ms.
+**Režimas „Istorija“** (FR-20, MP-49). Laikrodžio mygtukas tą pačią drobę paverčia įvykių žurnalo grotuvu. [`timelapse.ts`](../../../frontend/src/timelapse.ts) puslapis po puslapio skaito žurnalą iš `GET /api/history` ir laiko jį tipizuotuose masyvuose, po 16 baitų įvykiui; [`HistoryDock.vue`](../../../frontend/src/components/HistoryDock.vue) yra grotuvas: paleidimas ir sustabdymas, slankiklis, greitis, laikotarpis. Įvykiai taikomi identifikatorių tvarka, kaip juos atkuria serveris, todėl paskutinis kadras yra drobė tokia, kokia ji buvo, įskaitant administratorių atkūrimus. Kiekvienas kadras piešiamas kaip vienas vaizdas. [`historyCache.ts`](../../../frontend/src/historyCache.ts) žurnalo kopiją laiko IndexedDB dalimis po 50 000 įvykių, todėl kito apsilankymo metu serverio klausiama tik nuo kopijos kontrolinio taško; gavus `409` (iš atsarginės kopijos atkurta duomenų bazė identifikatorius išdavė iš naujo), kopija pakeičiama. Esant 1 000 000 įvykių, puslapis 20 puslapių išanalizuoja maždaug per 25 ms, ilgiausias kadras trunka mažiau nei 0,5 ms, o grįžimas atgal slankikliu – 2 ms.
 
 ## Diegimas
 
-Production is one container on one VM behind Caddy and Cloudflare; the image is built by GitHub Actions and only pulled on the server.
+Produkcinė aplinka – vienas konteineris vienoje VM už Caddy ir Cloudflare; atvaizdą sukuria GitHub Actions, o serveris jį tik atsisiunčia (pull).
 
 ```mermaid
 ---
@@ -472,52 +472,58 @@ config:
     useMaxWidth: false
 ---
 flowchart TB
-    subgraph edge["Edge"]
+    subgraph edge["Prieiga"]
         direction LR
-        browser(["browser"]) -->|"HTTPS"| cf["Cloudflare proxy"]
+        browser(["naršyklė"]) -->|"HTTPS"| cf["Cloudflare proxy"]
     end
-    subgraph build["Build"]
+    subgraph build["Surinkimas"]
         direction LR
-        gh["GitHub Actions<br/>on merge to main"] --> ghcr[("ghcr.io image")]
+        gh["GitHub Actions<br/>sujungus į main"] --> ghcr[("ghcr.io atvaizdas")]
     end
-    subgraph vm["VM: 4 vCPU, 8 GB, ports 22, 80, 443"]
+    subgraph vm["VM: 4 vCPU, 8 GB, prievadai 22, 80, 443"]
         direction LR
-        caddy["Caddy<br/>TLS, zstd, gzip,<br/>headers"] -->|"127.0.0.1:3002"| app["container app<br/>2 GiB, read-only,<br/>migrations, node"]
-        app --> vol[("volume data<br/>mifplace.db")]
-        vol -.->|"copy before<br/>an update"| bak[("backups/")]
+        caddy["Caddy<br/>TLS, zstd, gzip,<br/>antraštės"] -->|"127.0.0.1:3002"| app["konteineris app<br/>2 GiB, tik skaitymui,<br/>migracijos, node"]
+        app --> vol[("tomas data<br/>mifplace.db")]
+        vol -.->|"kopija prieš<br/>atnaujinimą"| bak[("backups/")]
     end
     edge -->|"HTTPS"| vm
     build -->|"docker compose pull"| vm
 ```
 
-| Resource         | Value                                                                                  | Why                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| VM               | 4 vCPU AMD EPYC-Genoa under KVM, 8 GB, shared with Caddy                               | Caddy's TLS and compression cost more than Node: up to 210 % CPU in the spike on the VM             |
-| Container memory | `mem_limit: 2048m`                                                                     | The load tests peaked at 340 MiB; the rest is for the kernel's TCP buffers of slow clients (MP-164) |
-| Container rights | `read_only`, `cap_drop: ALL`, `no-new-privileges`, user `node`, writes only to `/data` | A taken-over process can do little                                                                  |
-| Port             | `127.0.0.1:3002`                                                                       | Docker bypasses ufw; a port on all interfaces would be open without TLS and without Cloudflare      |
-| Client address   | Caddy trusts only Cloudflare's ranges, the app only Caddy (`TRUST_PROXY=uniquelocal`)  | The limits per IP count visitors, not Cloudflare's servers                                          |
-| Start            | Migrations, then the server; health check `GET /health` every 30 s                     | A new image brings its schema with it                                                               |
-| Logs             | `json-file`, 3 × 10 MB                                                                 | Docker keeps logs forever by default                                                                |
+| Išteklius            | Reikšmė                                                                                            | Kodėl                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| VM                   | 4 vCPU AMD EPYC-Genoa su KVM, 8 GB, bendra su Caddy                                                | Caddy TLS ir glaudinimas kainuoja daugiau nei Node: šuolio metu VM iki 210 % CPU                                   |
+| Konteinerio atmintis | `mem_limit: 2048m`                                                                                 | Apkrovos testuose daugiausia buvo 340 MiB; likusi dalis skirta branduolio TCP buferiams lėtiems klientams (MP-164) |
+| Konteinerio teisės   | `read_only`, `cap_drop: ALL`, `no-new-privileges`, naudotojas `node`, rašo tik į `/data`           | Užvaldytas procesas gali padaryti nedaug                                                                           |
+| Prievadas            | `127.0.0.1:3002`                                                                                   | Docker apeina ufw; prievadas visose sąsajose būtų atviras be TLS ir be Cloudflare                                  |
+| Kliento adresas      | Caddy pasitiki tik Cloudflare adresų intervalais, programa – tik Caddy (`TRUST_PROXY=uniquelocal`) | Ribos pagal IP skaičiuoja lankytojus, o ne Cloudflare serverius                                                    |
+| Paleidimas           | Pirma migracijos, tada serveris; būsenos patikra `GET /health` kas 30 s                            | Naujas atvaizdas atsineša savo schemą                                                                              |
+| Programos žurnalai   | `json-file`, 3 × 10 MB                                                                             | Pagal nutylėjimą Docker žurnalus laiko neribotai                                                                   |
 
-An update stops the old container before the new one starts: the site is down for a few seconds, and two processes never write the same file (ADR-0005). The server saves the canvas on `SIGTERM`, closes every WebSocket with `1001`, and the pages reconnect and catch up from their checkpoints. Migrations only go forward, so the runbook copies the database with `better-sqlite3`'s online backup before an update that brings one ([Deployment runbook](../../../deploy/README.md#update)).
+Atnaujinant senasis konteineris sustabdomas prieš paleidžiant naująjį: svetainė kelias sekundes neveikia, bet du procesai niekada nerašo į tą patį failą (ADR-0005). Gavęs `SIGTERM`, serveris išsaugo drobę, uždaro visas WebSocket jungtis su kodu `1001`, o puslapiai vėl prisijungia ir gauna praleistus įvykius nuo savo kontrolinių taškų. Migracijos vykdomos tik pirmyn, todėl prieš atnaujinimą, kuris atneša migraciją, instrukcija liepia nukopijuoti duomenų bazę `better-sqlite3` tiesioginės atsarginės kopijos (online backup) funkcija ([Diegimo instrukcija](../../../deploy/README.md#update)).
 
-There is no regular backup. The only copies are the ones made before an update, on the same VM. A daily backup (MP-73) is unlikely to come soon, and if it comes it will also stay on this VM, so it will not protect against losing the VM itself.
+Reguliarių atsarginių kopijų nėra. Vienintelės kopijos – tos, kurios daromos prieš atnaujinimą toje pačioje VM. Kasdienės atsarginės kopijos (MP-73) greitai tikriausiai nebus, o jei ji ir atsiras, taip pat liks šioje VM, todėl neapsaugos nuo pačios VM praradimo.
 
 ## Svarbiausi sprendimai
 
-The decisions below shaped the system; the ADRs are in the team's Confluence space MP, under "Architecture decisions".
+Toliau išvardyti sprendimai suformavo sistemą; ADR saugomi komandos Confluence erdvėje MP, skyriuje „Architecture decisions“.
 
-| Decision                                                                                   | Why                                                                                                                                                                                                                                          | Consequence                                                                                                                                      |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **The event log is the source of truth** (ADR-0001, accepted 2026-10-13)                   | Moderation, restoring an area, a cell's history and catch-up after a reconnect all need the past, not only the picture                                                                                                                       | Rows are never updated; the canvas in memory and the saved canvas are copies; the log grows by about 51 bytes a pixel                            |
-| **One process, the only writer, the canvas in memory** (ADR-0005, accepted 2026-10-29)     | The rules (cooldown, locks, palette) exist once, and every change reaches the live stream; no synchronisation between processes                                                                                                              | No second instance without a redesign; the admin features are routes of the same server; measured headroom about 100 times the target in one CPU |
-| **SQLite with WAL** (ADR-0006, accepted)                                                   | One file, no server to run, readers never block the writer; 2000 users need a few per cent of one core                                                                                                                                       | Backups are a file copy; analytics, if ever, run offline on a copy                                                                               |
-| **WebSocket with 100 ms batches** (ADR-0003, accepted 2026-10-22)                          | Of eight candidates, the only one without an open risk: it finds dead and stalled clients by ping and pong and does not depend on HTTP/2                                                                                                     | Reconnect, catch-up and limits are our own code; the checkpoint is an id and a timestamp (risk R2)                                               |
-| **Polling as the fallback** (MP-163, December 2026)                                        | Cloudflare refuses WebSockets above about 1400 from one address; a lecture hall behind one NAT could pass that                                                                                                                               | `GET /api/events` returns the socket's catch-up; a polling page sees a pixel within 4 s                                                          |
-| **Plain JSON on the wire** (ADR-0004, accepted)                                            | Readable in DevTools, one zod schema for both sides; the snapshot gzips to 11.4 KiB                                                                                                                                                          | A larger canvas would need another snapshot format (MP-63)                                                                                       |
-| **Clerk instead of own accounts or VU SSO** (ADR-0008, 2026-12-12)                         | VU IT does not connect student projects to the university's Entra ID sign-in (ADR-0002); our own password sign-in (ADR-0007) needed an email for every registration on a mail plan of 50 an hour, and had no waitlist for a launch by groups | No passwords or e-mail in our code; one local row per person; a dependency on an external service for every sign-in                              |
-| **Limits per user, not per IP** (MP-167)                                                   | Campus Wi-Fi puts a lecture hall behind one address                                                                                                                                                                                          | Only requests without a session, the page's files and the webhook count per IP                                                                   |
-| **The snapshot serialized once per change** (MP-165) and **one Buffer per batch** (MP-164) | The spike of 2000 page loads and slow clients were the two places where cost grew with users                                                                                                                                                 | The spike halved; slow clients cost one copy of each batch, and 64 MiB at most together                                                          |
+| Sprendimas                                                                                                                 | Kodėl                                                                                                                                                                                                                                                                                     | Pasekmė                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Įvykių žurnalas – tiesos šaltinis** (ADR-0001, priimtas 2026-10-13)                                                      | Moderavimui, srities atkūrimui, langelio istorijai ir praleistų įvykių atsiuntimui po pakartotinio prisijungimo reikia praeities, o ne tik paveikslėlio                                                                                                                                   | Eilutės niekada neatnaujinamos; drobė atmintyje ir išsaugota drobė yra kopijos; žurnalas auga maždaug 51 baitu kiekvienam pikseliui                                                            |
+| **Vienas procesas, vienintelis rašytojas, drobė atmintyje** (ADR-0005, priimtas 2026-10-29)                                | Taisyklės (pauzė, užraktai, paletė) egzistuoja vienoje vietoje, ir kiekvienas pakeitimas pasiekia realaus laiko srautą; procesų sinchronizuoti nereikia                                                                                                                                   | Antro egzemplioriaus negalima paleisti neperprojektavus sistemos; administravimo funkcijos yra to paties serverio maršrutai; išmatuota atsarga – maždaug 100 kartų didesnė už tikslą vienu CPU |
+| **SQLite su WAL** (ADR-0006, priimtas)                                                                                     | Vienas failas, nereikia palaikyti atskiro serverio, skaitytojai niekada neblokuoja rašytojo; 2000 naudotojų pakanka kelių procentų vieno branduolio                                                                                                                                       | Atsarginė kopija – failo kopija; analitika, jei kada prireiks, vykdoma atskirai su kopija                                                                                                      |
+| **WebSocket su 100 ms paketais** (ADR-0003, priimtas 2026-10-22)                                                           | Iš aštuonių kandidatų vienintelis be atviros rizikos: neveikiančius ir užstrigusius klientus aptinka pagal ping ir pong ir nepriklauso nuo HTTP/2                                                                                                                                         | Pakartotinis prisijungimas, praleistų įvykių atsiuntimas ir ribos – mūsų pačių kodas; kontrolinis taškas yra identifikatorius ir laiko žyma (rizika R2)                                        |
+| **Apklausa kaip atsarginis būdas** (MP-163, 2026 m. gruodis)                                                               | Cloudflare atmeta WebSocket jungtis, kai iš vieno adreso jų yra daugiau nei apie 1400; auditorija už vieno NAT galėtų šią ribą viršyti                                                                                                                                                    | `GET /api/events` grąžina tą patį, ką jungtis gautų kaip praleistus įvykius; apklausą vykdantis puslapis pikselį pamato per 4 s                                                                |
+| **Paprastas JSON perdavimui** (ADR-0004, priimtas)                                                                         | Skaitomas DevTools, viena zod schema abiem pusėms; gzip suglaudinta momentinė kopija užima 11,4 KiB                                                                                                                                                                                       | Didesnei drobei reikėtų kito momentinės kopijos formato (MP-63)                                                                                                                                |
+| **Clerk, o ne savos paskyros ar VU SSO** (ADR-0008, 2026-12-12)                                                            | VU IT studentų projektų nejungia prie universiteto Entra ID prisijungimo (ADR-0002); mūsų pačių slaptažodžio prisijungimui (ADR-0007) kiekvienai registracijai reikėjo el. laiško, o pašto planas leido 50 laiškų per valandą, be to, jame nebuvo laukiančiųjų sąrašo paleidimui grupėmis | Mūsų kode nėra slaptažodžių ir el. pašto; po vieną vietinę eilutę kiekvienam žmogui; kiekvienas prisijungimas priklauso nuo išorinės paslaugos                                                 |
+| **Ribos pagal naudotoją, o ne pagal IP** (MP-167)                                                                          | Universiteto Wi-Fi visą auditoriją pateikia vienu adresu                                                                                                                                                                                                                                  | Pagal IP skaičiuojamos tik užklausos be sesijos, puslapio failai ir webhook                                                                                                                    |
+| **Momentinė kopija serializuojama kartą po kiekvieno pakeitimo** (MP-165) ir **vienas Buffer kiekvienam paketui** (MP-164) | 2000 puslapių įkėlimų šuolis ir lėti klientai buvo dvi vietos, kur kaina augo kartu su naudotojų skaičiumi                                                                                                                                                                                | Šuolio laikas sumažėjo perpus; lėti klientai kainuoja vieną kiekvieno paketo kopiją ir kartu ne daugiau kaip 64 MiB                                                                            |
 
-ADR-0008 records the move to Clerk and replaces ADR-0007. Students' addresses now go to one more company, which ADR-0007 had avoided; the privacy policy (MP-168) has to say so.
+ADR-0008 įformina perėjimą prie Clerk ir pakeičia ADR-0007. Studentų adresai dabar patenka dar vienai įmonei, ko ADR-0007 buvo išvengęs; tai turi būti nurodyta privatumo politikoje (MP-168).
+
+### Kaip rinkomės karkasus
+
+**Frontend.** Buvo palyginti Vue 3, Svelte 5, React, Preact ir grynas TypeScript. Pasirinkome Vue 3, nes komandai, kurios dauguma tik pradeda programuoti, juo lengviausia pradėti: šablonai beveik kaip įprastas HTML, viena komanda sukuria projektą su TypeScript ir testais, o kiekvieno komponento failas turi tą pačią struktūrą. Drobės ir WebSocket kodas rašomas kaip atskiras TypeScript kodas už Vue ribų, kad pikseliai nebūtų laikomi Vue reaktyviuose duomenyse. Vue naudojamas paletei, pauzės laikmačiui, prisijungimo langams ir istorijos grotuvui. Pelė ir paspaudimai valdomi vienodai naudojant Pointer Events.
+
+**Backend web serveris.** Prieš pasirenkant buvo lygiagrečiai išbandyti trys backend variantai: serveris su grynu Node.js `http` moduliu, perrašymas su Fastify ir perrašymas su Express.js. Komanda pasirinko ir patvirtino Express.js (MP-65).
