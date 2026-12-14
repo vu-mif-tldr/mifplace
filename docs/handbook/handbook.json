@@ -1,0 +1,52 @@
+{
+  "title": "VU/place",
+  "subtitle": "Product documentation",
+  "tagline": "A shared canvas for the VU community, painted one pixel at a time.",
+  "organisation": ["Vilnius University", "Faculty of Mathematics and Informatics"],
+  "place": "Vilnius",
+  "date": "December 2026",
+  "site": "https://vu.place",
+  "repository": "https://github.com/vu-mif-tldr/mifplace",
+  "team": [
+    "Dmitrij Kosmakov",
+    "Rokas Petronis",
+    "Lukas Vielius",
+    "Renatas Podberiozko",
+    "Lukas Petkevicius",
+    "Titas Mockevičius"
+  ],
+  "parts": [
+    {
+      "title": "The product",
+      "chapters": [
+        { "file": "chapters/overview.md" },
+        { "file": "chapters/user-guide.md" },
+        { "file": "chapters/admin-guide.md" }
+      ]
+    },
+    {
+      "title": "Engineering",
+      "chapters": [
+        { "file": "chapters/requirements.md" },
+        { "file": "chapters/architecture.md" },
+        { "file": "chapters/quality.md" },
+        { "file": "chapters/operations.md" },
+        { "file": "../development.md" }
+      ]
+    },
+    {
+      "title": "The project",
+      "chapters": [{ "file": "chapters/project.md" }]
+    },
+    {
+      "title": "Appendices",
+      "appendix": true,
+      "chapters": [
+        { "file": "../api.md", "title": "API reference" },
+        { "file": "../load-test.md", "title": "Load test report" },
+        { "file": "../../deploy/README.md", "title": "Deployment runbook" },
+        { "file": "chapters/glossary.md" }
+      ]
+    }
+  ]
+}
