@@ -1,5 +1,6 @@
 import http, { type IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
+import proxyaddr from 'proxy-addr';
 import WebSocket, { WebSocketServer } from 'ws';
 import { isAllowedOrigin } from '../origin.js';
 import { rejections } from '../rejections.js';
@@ -13,6 +14,10 @@ export interface GatewayOptions {
   maxConnectionsPerUser?: number;
   allowedOrigins: string[];
   maxPayload: number;
+  // Which proxies may set X-Forwarded-For: the "trust proxy fn" of the Express app (TRUST_PROXY),
+  // so a connection gets the same client address as req.ip of an HTTP request. Left out, no
+  // proxy is trusted: the address of the peer, the header is ignored.
+  trustProxy?: TrustProxy;
   // Who the upgrade request comes from; undefined refuses it with 401.
   // Left out, anyone may connect (a server without accounts).
   authenticate?: (
@@ -21,20 +26,18 @@ export interface GatewayOptions {
   ) => ConnectionOwner | undefined | Promise<ConnectionOwner | undefined>;
 }
 
-export function getClientIp(remoteIp: string, forwarded: string | string[] | undefined): string {
-  const isLoopback =
-    remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
+// Says whether the address at the given hop (0 is the peer) is a proxy we trust
+export type TrustProxy = (address: string, hop: number) => boolean;
 
-  // Trust forwarded headers only from a loopback peer.
-  if (!isLoopback) {
-    return remoteIp;
-  }
+const trustNobody: TrustProxy = () => false;
 
-  const forwardedValue = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-
-  const firstIp = forwardedValue?.split(',')[0]?.trim();
-
-  return firstIp || remoteIp;
+// The client address of an upgrade request, worked out as Express works out req.ip: from the
+// right of X-Forwarded-For, skipping the trusted proxies, so a client cannot choose it by putting
+// an address of its own first in the header.
+export function clientIpOf(request: IncomingMessage, trust: TrustProxy = trustNobody): string {
+  // The types say string, but the address of a socket that has already closed is undefined
+  const ip: string | undefined = proxyaddr(request, trust);
+  return ip ?? 'unknown';
 }
 
 export function attachGateway(
@@ -108,7 +111,7 @@ export function attachGateway(
       return;
     }
 
-    const ip = getClientIp(request.socket.remoteAddress ?? '', request.headers['x-forwarded-for']);
+    const ip = clientIpOf(request, options.trustProxy);
 
     // Enforce the connection limits: of the server, then of one user, so one account cannot
     // take the connections of everybody else. Logged like a rate limit (rejections.ts).
