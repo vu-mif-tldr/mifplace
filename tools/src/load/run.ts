@@ -28,6 +28,8 @@
 //   --docker             the server in Docker, --cpus 1 --memory 1g
 //   --target <url>       the load server already running there, e.g. https://load.vu.place;
 //                        --machine describes its hardware for the result
+//   --ip 4|6             k6 reaches the target only over IPv4 or only over IPv6 (MP-163:
+//                        is Cloudflare's limit of WebSockets the same for an IPv6 address?)
 //   --port 3100
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -79,6 +81,7 @@ const { values: opts, positionals } = parseArgs({
     memory: { type: 'string', default: '1g' },
     target: { type: 'string' },
     machine: { type: 'string' },
+    ip: { type: 'string' },
     port: { type: 'string', default: '3100' },
   },
 });
@@ -107,6 +110,10 @@ if (target && !/^https?:\/\/[^/]+$/.test(target)) {
 }
 if (target && opts['ws-limit']) {
   console.error("--ws-limit sets the local server; with --target the limit is Cloudflare's");
+  process.exit(1);
+}
+if (opts.ip !== undefined && opts.ip !== '4' && opts.ip !== '6') {
+  console.error('--ip is 4 or 6');
   process.exit(1);
 }
 if (target && (opts.docker || scenario === 'stress')) {
@@ -408,6 +415,7 @@ function runK6(
       '--no-usage-report',
       '--summary-export',
       path.join(outDir, 'k6.json'),
+      ...(opts.ip ? ['--dns', `policy=onlyIPv${opts.ip}`] : []),
       ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]),
       K6_SCRIPT,
     ],
@@ -500,6 +508,7 @@ try {
       ...(scenario === 'live' && opts.sockets ? { sockets: Number(opts.sockets) } : {}),
       ...(scenario === 'live' && opts.poll ? { poll: 'GET /api/events when refused' } : {}),
       ...(opts['ws-limit'] ? { wsLimit: Number(opts['ws-limit']) } : {}),
+      ...(opts.ip ? { ip: `IPv${opts.ip} only` } : {}),
       ...(scenario === 'spike'
         ? { connections: opts.cold ? 'opened in the spike' : 'opened before' }
         : {}),
