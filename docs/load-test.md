@@ -4,7 +4,7 @@ How many people the single-process design (Node, SQLite in WAL mode, the canvas 
 
 ## In short
 
-Measured on 2026-12-13 on an Apple M5 Pro, the server as a local process and in Docker limited to one CPU and 1 GiB (the size of the production VM); the details are in [Results](#results). On 2026-12-14 the main scenarios ran again on the production VM through Cloudflare and Caddy ([Results on the VM](#results-on-the-vm)).
+Measured on 2026-12-13 on an Apple M5 Pro, the server as a local process and in Docker limited to one CPU and 1 GiB (the app's container on the production VM then; 2 GiB since MP-164); the details are in [Results](#results). On 2026-12-14 the main scenarios ran again on the production VM through Cloudflare and Caddy ([Results on the VM](#results-on-the-vm)).
 
 - **The target is met many times over.** 2000 users placing a pixel a minute (32.8 a second) after all of them loaded the page: `POST /api/pixels` p95 2.5 ms and p99 5.4 ms in one CPU (target: p95 under 100 ms), no failed request, 8 % of the core on average. With the 2000 WebSockets open as well: p95 28.6 ms, 22 % of the core, every event delivered, p95 61 ms after it was written.
 - **The first bottleneck is the spike, not the pixels.** 2000 pages loading at the same moment keep the one event loop busy for 0.8 to 1.2 s, much of it in `GET /api/canvas`, which builds and serializes the 16 384 cells again for every request. In one CPU the last of the 2000 pages was complete after 1.3 s over open connections, after 5.1 s when the 2000 also opened their TCP connections at that moment. Nothing failed; pixels and WebSocket batches wait while it lasts. Since MP-165 the snapshot is serialized and gzipped once per change: the pages are complete about twice as fast and the loop stops for 0.7 to 0.9 s instead of 1.4 to 1.5 s ([after MP-165](#after-mp-165-the-snapshot-once-per-change)).
@@ -34,23 +34,23 @@ npm run load -- steady --docker        # the same with the server in 1 CPU and 1
 | `stress`  | Pixels without a cooldown, in steps of a growing rate (`--steps`, `--step-s` seconds each); with `--ws` while every user holds the WebSocket open                                                                              | none: where latency grows or k6 cannot place the asked rate is the result                                                                         |
 | `startup` | Only the start of the server and the size of the snapshot, no k6: the first start replays the whole seeded log, then the server stops (saving the canvas) and starts again on the same database from the saved canvas (MP-166) |                                                                                                                                                   |
 
-| Option                | Default                       | Meaning                                                                                                     |
-| --------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `--users`             | 2000                          | Users in the database and in the scenario                                                                   |
-| `--share`             | 1                             | Share of the users placing pixels in `steady` and `live` (1: everybody, all the time: 32.8 pixels a second) |
-| `--duration`          | `3m`                          | Length of `steady` and `live` (`90s`, `5m`)                                                                 |
-| `--cold`              | off                           | `spike`: every user also opens its TCP connection in the spike (see below)                                  |
-| `--steps`, `--step-s` | `50,100,200,400,800,1600`, 30 | `stress`: pixels a second of each step, seconds per step                                                    |
-| `--ws`                | off                           | `stress`: every user holds the WebSocket open meanwhile                                                     |
-| `--events`, `--size`  | 1000000, `128x128`            | Events in the seeded log, canvas size; another combination seeds another database                           |
-| `--sockets`           | all users                     | `live`, `stress --ws`: only the first n users hold the WebSocket (the server takes 2000)                    |
-| `--delivery-p95`      | 5000                          | `live`: the delivery threshold in ms (MP-88 asks 1000)                                                      |
-| `--poll`              | off                           | `live`: a user whose socket is refused polls `GET /api/events` every 2 to 4 s, as the page does (MP-163)    |
-| `--ws-limit`          | 2000                          | The local server's `WS_MAX_CONNECTIONS`: below the users it refuses sockets with `503` as Cloudflare does   |
-| `--docker`            | off                           | The server in Docker with `--cpus` (1) and `--memory` (`1g`): the size of the production VM                 |
-| `--target`            | none                          | Run against a load server already running at this URL instead of starting one (see [On the VM](#on-the-vm)) |
-| `--machine`           | none                          | With `--target`: the server's hardware, for the results                                                     |
-| `--port`              | 3100                          | Port of the load server                                                                                     |
+| Option                | Default                       | Meaning                                                                                                                                                                          |
+| --------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--users`             | 2000                          | Users in the database and in the scenario                                                                                                                                        |
+| `--share`             | 1                             | Share of the users placing pixels in `steady` and `live` (1: everybody, all the time: 32.8 pixels a second)                                                                      |
+| `--duration`          | `3m`                          | Length of `steady` and `live` (`90s`, `5m`)                                                                                                                                      |
+| `--cold`              | off                           | `spike`: every user also opens its TCP connection in the spike (see below)                                                                                                       |
+| `--steps`, `--step-s` | `50,100,200,400,800,1600`, 30 | `stress`: pixels a second of each step, seconds per step                                                                                                                         |
+| `--ws`                | off                           | `stress`: every user holds the WebSocket open meanwhile                                                                                                                          |
+| `--events`, `--size`  | 1000000, `128x128`            | Events in the seeded log, canvas size; another combination seeds another database                                                                                                |
+| `--sockets`           | all users                     | `live`, `stress --ws`: only the first n users hold the WebSocket (the server takes 2000)                                                                                         |
+| `--delivery-p95`      | 5000                          | `live`: the delivery threshold in ms (MP-88 asks 1000)                                                                                                                           |
+| `--poll`              | off                           | `live`: a user whose socket is refused polls `GET /api/events` every 2 to 4 s, as the page does (MP-163)                                                                         |
+| `--ws-limit`          | 2000                          | The local server's `WS_MAX_CONNECTIONS`: below the users it refuses sockets with `503` as Cloudflare does                                                                        |
+| `--docker`            | off                           | The server in Docker with `--cpus` (1) and `--memory` (`1g`): the app's limits before MP-164                                                                                     |
+| `--target`            | none                          | Run against a load server already running at this URL instead of starting one (see [On the VM](#on-the-vm))                                                                      |
+| `--machine`           | none                          | With `--target`: the server's hardware, for the results                                                                                                                          |
+| `--port`              | 3100                          | Port of the load server; with `--docker` also in the name of its image and container (`mifplace-load-<port>`), so that runs from two worktrees on different ports do not collide |
 
 The pieces are in `tools/`: `load/mifplace.js` (the k6 scenarios), `src/load/run.ts` (the runner), `src/load/server.ts` (the load server), `src/load/accounts.ts` (its users), `src/load/seed.ts` (the database), `src/load/probe.ts` and `src/load/summary.ts` (the measurements), `load/Dockerfile`, `load/remote/` (the run on the VM).
 
@@ -62,7 +62,7 @@ The pieces are in `tools/`: `load/mifplace.js` (the k6 scenarios), `src/load/run
 - **Every user had an address of its own** in the runs below: k6 sent it in `X-Forwarded-For` and the server trusted it (`TRUST_PROXY=loopback, uniquelocal`), as it trusts Caddy in production, so the limits per IP counted every user on their own. That hid the limits per IP from the test: in production a lecture hall behind one campus NAT shared them, and `GET /api/canvas` refused the 21st page load of the address in a minute. Since MP-167 the signed-in requests count per user, and k6 sends every user from one address (`10.0.0.1`), as a hall behind one NAT; see [Since MP-167](#since-mp-167-one-address-for-everyone).
 - **The database** (`tools/src/load/seed.ts`) has the schema of the migrations, the 2000 users and a log of a million events: every cell painted once, then random cells, colors and users, one event every 150 ms up to ten minutes ago. That is about 42 hours of 400 pixels a minute (a fifth of the 2000 users active). Every run starts from a copy of it.
 - **The pixels** of `steady` and `live`: each active user places one every 61 s, a second above the cooldown, so that k6's scheduling never brings one too early and turns it into a `429`. 2000 users make 32.8 pixels a second. Every pixel has its own `requestId`, as the page sends.
-- **The server measures itself** once a second (`tools/src/load/probe.ts`): event loop delay (`monitorEventLoopDelay`, p50/p99/max of the second, the 10 ms sampling interval subtracted), CPU of the process in % of one core, RSS and V8 heap, the size of the database with its WAL. The start logs how it built the canvas in memory and how long it took (`Canvas loaded up to event … from the whole log, N events …` or `… from the canvas saved at event … and N events after it …`, also in the production log).
+- **The server measures itself** once a second (`tools/src/load/probe.ts`): event loop delay (`monitorEventLoopDelay`, p50/p99/max of the second, the 10 ms sampling interval subtracted), CPU of the process in % of one core, RSS and V8 heap, the memory outside the heap (`external`) and in Buffers alone (`arrayBuffers`), the bytes queued for the WebSocket clients summed over them and the memory they take, a batch they share counted once (`buffered` and `bufferedMemory` of `GET /health` under `WS`), the size of the database with its WAL. The stress table shows the peaks of each step: RSS, Buffers, WS queued and WS memory. The start logs how it built the canvas in memory and how long it took (`Canvas loaded up to event … from the whole log, N events …` or `… from the canvas saved at event … and N events after it …`, also in the production log).
 - **Delivery over WebSocket** is the time from the timestamp of an event in the log to the moment a k6 page receives it, measured on the last event of every message (earlier events of the same batch waited up to `WS_BATCH_MS` longer). Locally server and k6 share the clock; with `--target` the runner measures the server's clock against its own (the best of five round trips, so within half a round trip) and k6 corrects for it. A page also counts the events it missed (a hole between two messages).
 - **The snapshot** is fetched once before the scenario: its size as JSON and after gzip and zstd, which Caddy applies in production (`encode zstd gzip` in `deploy/Caddyfile`).
 
@@ -106,7 +106,7 @@ The whole sequence was rehearsed on the test machine first: the same container a
 
 **Stop at any time** with Ctrl-C in k6, then steps 6 and 7. `down.sh` also cleans up after a failed or half-done `up.sh`, and does nothing where there is nothing to undo. If the server is not reachable over ssh for it, the Caddy part alone is `sudo cp /etc/caddy/Caddyfile.before-mifplace-load /etc/caddy/Caddyfile && sudo systemctl reload caddy`, the Docker part `sudo docker rm -f mifplace-load`.
 
-**Watch** `https://vu.place/health` and `https://kosmakov.dk` during the runs: they share the VM. A scenario with 2000 users keeps the load server on one of its four cores for minutes, the spike a second or two.
+**Watch** `https://vu.place/health` during the runs: the app shares the VM with the load server. A scenario with 2000 users keeps the load server on one of its four cores for minutes, the spike a second or two.
 
 ## Results
 
@@ -192,7 +192,7 @@ Without the WebSockets (`stress --users 20000`):
 
 The failures of the last steps are connections k6 could not open on the test machine (`network_errors`, status 0); the server refused no pixel. "Dropped" counts the pixels k6 could not even start because all its virtual users were waiting for answers: that is where the server stops keeping up. In one CPU that is about 6400 pixels a second alone and between 3200 and 6400 with 2000 sockets.
 
-In the last step with sockets the server's memory reached 899 MiB of the container's 1 GiB: every socket's outgoing buffer filled up towards the 256 KiB at which the server would drop it as slow (`WS_MAX_BUFFERED_BYTES`), and 2000 of them make 512 MiB. Part of that limit is k6's, which parses every event of 2000 sockets on the same machine (538 million in that run), but clients on a slow network would fill the buffers the same way.
+In the last step with sockets the server's memory reached 899 MiB of the container's 1 GiB: the sockets' outgoing queues filled up while k6, which parses every event of 2000 sockets on the same machine (538 million in that run), fell behind. Clients on a slow network fill them the same way. Why that cost so much memory, and the fix, are in [MP-164](#mp-164-memory-of-the-websocket-buffers).
 
 ### Start and snapshot
 
@@ -217,6 +217,35 @@ The snapshot (`GET /api/canvas`, 128×128) is 38.1 KiB of JSON, 11.2 KiB with gz
 
 `live --users 50 --delivery-p95 1000`, locally, 2 minutes: all 50 sockets opened, none closed early, 4950 events received, none missed; delivery p50 / p95 / max 102 / 105 / 109 ms, the 100 ms the server waits after the first event of a batch before it sends it. On the VM through Cloudflare and Caddy (2 minutes): the same 50 of 50 and 4950 events, none missed; delivery p50 / p95 / max about 122 / 126 / 368 ms (the VM's clock was 56 ms ahead; this run predates the correction in the runner, so the 66 / 70 / 312 ms it printed are corrected here by hand).
 
+### MP-164: memory of the WebSocket buffers
+
+2026-12-14. Every batch went to the 2000 sockets as the same JavaScript string. A socket that cannot write it at once keeps it queued, and Node copies the queued strings into a native buffer of that socket's own each time it writes them out, reserving three bytes per character for UTF-8. So 2000 clients that fall behind held 2000 copies of their queues, three times over in reserved memory: in a rerun of the last step a moment when k6 stopped reading showed 1364 MiB queued (`buffered`, summed over the sockets), 4098 MiB of Buffers reserved and 1010 MiB RSS, with the event loop stopped for 8 s. The step does not reproduce it every time: it depends on when k6 falls behind.
+
+Since MP-164 the server turns a batch into bytes once and sends that one Buffer to every socket as a text frame (`registry.broadcast`): `ws` does not copy a Buffer and Node hands it to the socket by reference, so all the clients that have not sent it yet hold the same bytes. Their queues still count separately in `bufferedAmount`, and so in `WS_MAX_BUFFERED_BYTES` per socket, but cost memory once.
+
+A test that reproduces it every time, `bash tools/load/ws-memory/run.sh`: the send loop before MP-164 and the server's `ConnectionRegistry` after it, in the load image with the VM's 1 CPU and 1 GB, 640 pixels a batch every 100 ms (12 KiB, 6400 pixels a second), to 2000 clients in a second container that read normally for 5 s, then only 5 ms every 3 s. Small TCP buffers on both sides make the queues reach Node within seconds instead of after the kernel's megabytes, and the second container makes TCP push back at all: a port published to macOS is drained by Docker's own proxy. Three runs each:
+
+| Sent as                      | Queued, summed | Buffers MiB | RSS MiB | Dropped |
+| ---------------------------- | -------------: | ----------: | ------: | ------: |
+| a string per socket          |    245–262 MiB |     606–741 | 413–731 |       0 |
+| one Buffer for all           |    240–269 MiB |         1–4 | 119–139 |       0 |
+| one Buffer, budget of 64 MiB |        254 MiB |           1 |     142 |       0 |
+
+**The budget for all the queues together.** The queues of 2000 clients behind on the same batches cost those batches once, but a client's own messages are its own: a catch-up after a reconnect (`live-server.ts`), up to `WS_MAX_BACKLOG` events, some 200 KB. `WS_MAX_BUFFERED_TOTAL` (64 MiB) bounds the memory of all the queues, counting what each holds of its own and every shared batch once: `registry.broadcast` follows each batch until the last socket has written it out (the callback of `ws.send`), and a socket's own bytes are its `bufferedAmount` without its batches. Above the budget the clients furthest behind are dropped until the rest fit; they reconnect and catch up like after any lost connection. It is checked after every batch, after every single message of 16 KiB or more (a catch-up) and every `WS_LIVENESS_CHECK_MS`. A first version that budgeted the plain sum of the queues dropped all 2000 clients of the run above while their queues took 3 MiB.
+
+With `CATCHUP_BYTES=200000` every client of the test also gets a catch-up of 200 KB from 6 s in, 10 clients every 10 ms: 2000 reconnects in 2 s to clients that read little. Two runs each:
+
+| A wave of catch-ups | In memory, counted | Buffers MiB | RSS MiB | Dropped slow / over budget |
+| ------------------- | -----------------: | ----------: | ------: | -------------------------: |
+| no budget           |          92–94 MiB |     172–206 | 315–337 |                   2000 / 0 |
+| budget of 64 MiB    |             64 MiB |       60–89 | 270–278 |                 1194 / 806 |
+
+Here `WS_MAX_BUFFERED_BYTES` does most of the work already: a catch-up and a few batches pass 256 KiB and the client is dropped. The budget takes off another 30 MiB of the queues and holds however many clients there are. Sent all in one go instead of over 2 s, the same catch-ups took 914 MiB of RSS without the budget and 517 MiB with it, most of it the 400 MB of strings themselves; the server sends a catch-up per connection, never in a loop like that.
+
+The same `stress --ws` steps (1600, 3200, 6400 px/s, 1 CPU) before and after: CPU 37.8 / 36.6 % on average, delivery p99 210 / 152 ms, at 6400 asked 3295 / 3545 pixels placed a second, no event missed; neither run met a moment of stalled reading, RSS stayed at 187 / 189 MiB. Other load runs shared the machine meanwhile, so the differences are within the noise: the fix costs nothing measurable.
+
+**The container's limit went from 1 to 2 GiB** (`mem_limit` in `deploy/compose.prod.yaml`). After the fix the worst run above peaks at 340 MiB, so 1 GiB would do for Node; the second GiB is for what no budget here counts, the kernel's TCP buffers of slow clients (up to megabytes a socket, charged to the container's cgroup). The production app used 55 MiB of it on 2026-12-14, and the VM (8 GB, the app and Caddy) had 6.7 GiB available. A limit of 4 GiB would harm no one, but it would only let a leak grow longer before the container is restarted.
+
 ### Results on the VM
 
 2026-12-14, the production VM (kosmakov.dk: 4 vCPU AMD EPYC-Genoa under KVM, 8 GB) with the load server in a container limited to 1 GB like the app, reached from the test machine (the Apple M5 Pro above, one home connection of 340 Mbit/s) through Cloudflare (`load.vu.place`, proxied) and Caddy with TLS. The times are end to end: about 40 ms of each is the way to the VM and back. The database: 2000 users, a million events, seeded in the container (restored at start in 479 ms).
@@ -237,7 +266,7 @@ The snapshot (`GET /api/canvas`, 128×128) is 38.1 KiB of JSON, 11.2 KiB with gz
 | without compression (k6 default) | 6425 / 9385 / 26 927     |                     7361 |         0 |            103 |              82 |
 | compressed, as a browser         | 3285 / 4454 / 7843       |                     2353 |         0 |            104 |              49 |
 
-Node was busy for about a second, as in Docker, but the rest of the time went before it: Caddy took up to 210 % CPU (TLS for the connections Cloudflare opens to the VM, and compressing 2000 snapshots), and for a second the VM's four vCPUs were 97 % busy. vu.place and kosmakov.dk, checked every 15 s, answered within 2 s all through the runs.
+Node was busy for about a second, as in Docker, but the rest of the time went before it: Caddy took up to 210 % CPU (TLS for the connections Cloudflare opens to the VM, and compressing 2000 snapshots), and for a second the VM's four vCPUs were 97 % busy. vu.place, checked every 15 s, answered within 2 s all through the runs.
 
 ### Since MP-167: one address for everyone
 
@@ -282,5 +311,5 @@ No target of MP-66 was missed. In Jira:
 - **MP-167** (High, done, see [since MP-167](#since-mp-167-one-address-for-everyone)): **The per-IP limits of the app held a lecture hall behind one address** far below Cloudflare's limit (`GET /api/canvas` 20 a minute per address). Signed-in requests now count per user.
 
 - **MP-165** (Medium, done, see [after MP-165](#after-mp-165-the-snapshot-once-per-change)): **Serialize the snapshot once per change, not per request.** `GET /api/canvas` copies the 16 384 cells and runs `JSON.stringify` for every request; the result could be kept until the next pixel, or until the next WebSocket batch. It would shorten the spike, the one place where the event loop stops for a second. It belongs with MP-63 (the payload of large canvases), where a 2000×2000 canvas would make the same cost 244 times larger.
-- **MP-164** (High): **Bound the memory of the WebSocket buffers.** `WS_MAX_BUFFERED_BYTES` (256 KiB) times `WS_MAX_CONNECTIONS` (2000) is 512 MiB, half of the VM. A lower limit per socket (a batch of 160 events is a few KiB) or dropping the slowest sockets once the total passes a budget would keep an overloaded or badly connected server far from the 1 GiB limit.
+- **MP-164** (High, done): **Bound the memory of the WebSocket buffers.** `WS_MAX_BUFFERED_BYTES` (256 KiB) times `WS_MAX_CONNECTIONS` (2000) is 512 MiB, half of the VM. The memory turned out to be per-socket copies of the batches rather than the queues themselves; one Buffer for all the sockets removed them, and `WS_MAX_BUFFERED_TOTAL` (64 MiB) bounds the memory of all the queues together, a shared batch counted once ([MP-164](#mp-164-memory-of-the-websocket-buffers)).
 - **MP-166** (Low, done): **Start from a saved canvas.** The start replays the whole log, 0.24 µs an event. Saving the canvas with the id of its last event every so often and replaying only what came after keeps the start under a second however long the log is. Only needed after weeks of heavy use.

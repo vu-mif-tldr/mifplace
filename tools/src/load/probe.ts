@@ -16,6 +16,14 @@ export interface Sample {
   // Resident memory and the V8 heap in use, bytes
   rss: number;
   heapUsed: number;
+  // Memory of C++ objects tied to JS ones, Buffers included, and of the Buffers alone, bytes
+  external: number;
+  arrayBuffers: number;
+  // The bytes queued for the WebSocket clients and not yet written to their sockets, summed
+  // over the clients, and the memory they take, a batch the clients share counted once
+  // (registry.ts), when the probe is given the live server's stats
+  wsBuffered: number;
+  wsMemory: number;
   // The database file with its WAL, bytes
   dbBytes: number;
 }
@@ -41,7 +49,11 @@ const RESOLUTION_MS = 10;
 export function startProbe(
   dbPath: string,
   emit: (sample: Sample) => void,
-  intervalMs = 1000
+  intervalMs = 1000,
+  ws: () => { buffered: number; bufferedMemory: number } = () => ({
+    buffered: 0,
+    bufferedMemory: 0,
+  })
 ): () => void {
   const delay = monitorEventLoopDelay({ resolution: RESOLUTION_MS });
   delay.enable();
@@ -52,6 +64,7 @@ export function startProbe(
     const now = performance.now();
     const used = process.cpuUsage(cpu);
     const memory = process.memoryUsage();
+    const queues = ws();
     // The histogram holds the whole interval of its timer: an idle loop shows RESOLUTION_MS
     const ms = (ns: number) => Math.max(0, Math.round(ns / 1e4 - RESOLUTION_MS * 100) / 100);
     emit({
@@ -62,6 +75,10 @@ export function startProbe(
       cpu: Math.round(((used.user + used.system) / 1000 / (now - at)) * 1000) / 10,
       rss: memory.rss,
       heapUsed: memory.heapUsed,
+      external: memory.external,
+      arrayBuffers: memory.arrayBuffers,
+      wsBuffered: queues.buffered,
+      wsMemory: queues.bufferedMemory,
       dbBytes: dbBytes(dbPath),
     });
     delay.reset();

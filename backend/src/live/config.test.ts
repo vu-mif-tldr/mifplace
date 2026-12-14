@@ -12,6 +12,7 @@ describe('liveOptionsFromEnv', () => {
       maxConnectionsPerUser: 10,
       maxBacklog: 10000,
       maxBufferedBytes: 262144,
+      maxBufferedTotal: 67108864,
       allowedOrigins: [],
       liveness: { idleMs: 15000, pongTimeoutMs: 10000, intervalMs: 5000 },
     });
@@ -36,6 +37,7 @@ describe('liveOptionsFromEnv', () => {
         WS_MAX_CONNECTIONS_PER_USER: '3',
         WS_MAX_BACKLOG: '500',
         WS_MAX_BUFFERED_BYTES: '4096',
+        WS_MAX_BUFFERED_TOTAL: '65536',
         WS_ALLOWED_ORIGINS: ' https://vu.place, http://localhost:5173 ,',
       })
     ).toEqual({
@@ -47,6 +49,7 @@ describe('liveOptionsFromEnv', () => {
       maxConnectionsPerUser: 3,
       maxBacklog: 500,
       maxBufferedBytes: 4096,
+      maxBufferedTotal: 65536,
       allowedOrigins: ['https://vu.place', 'http://localhost:5173'],
       liveness: { idleMs: 1000, pongTimeoutMs: 2000, intervalMs: 500 },
     });

@@ -28,6 +28,20 @@ describe('dbBytes', () => {
 });
 
 describe('startProbe', () => {
+  test('the bytes queued for WebSockets from the given function', async () => {
+    const samples: Sample[] = [];
+    const stop = startProbe(
+      path.join(dir, 'x.db'),
+      (s) => samples.push(s),
+      20,
+      () => ({ buffered: 4096, bufferedMemory: 1024 })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    stop();
+    expect(samples[0].wsBuffered).toBe(4096);
+    expect(samples[0].wsMemory).toBe(1024);
+  });
+
   test('a sample every interval until stopped', async () => {
     const file = path.join(dir, 'x.db');
     fs.writeFileSync(file, Buffer.alloc(10));
@@ -41,6 +55,10 @@ describe('startProbe', () => {
     expect(first.dbBytes).toBe(10);
     expect(first.rss).toBeGreaterThan(0);
     expect(first.heapUsed).toBeGreaterThan(0);
+    expect(first.external).toBeGreaterThan(0);
+    expect(first.arrayBuffers).toBeGreaterThanOrEqual(0);
+    expect(first.wsBuffered).toBe(0);
+    expect(first.wsMemory).toBe(0);
     expect(first.cpu).toBeGreaterThanOrEqual(0);
     expect(first.lagP99).toBeGreaterThanOrEqual(0);
     expect(first.lagMax).toBeGreaterThanOrEqual(first.lagP50);

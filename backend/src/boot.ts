@@ -21,7 +21,7 @@ import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { liveOptionsFromEnv } from './live/config.js';
 import { rateLimitsFromEnv } from './rate-limits.js';
 import type { TrustProxy } from './live/gateway.js';
-import { startLiveServer } from './live/live-server.js';
+import { startLiveServer, type LiveStats } from './live/live-server.js';
 
 // The whole server: settings, database, canvas, HTTP and live updates. server.ts starts it with
 // the real Clerk; the load test (tools/src/load/server.ts, docs/load-test.md) with accounts of
@@ -45,6 +45,8 @@ export interface BootResult {
   canvasSavedUpTo: number | null;
   // Events read from the log on top of it (or all of them)
   canvasReplayedEvents: number;
+  // What GET /health reports under WS, for the load test's probe (tools/src/load/server.ts)
+  liveStats: () => LiveStats;
 }
 
 export async function startServer({ clerk: givenClerk }: BootOptions = {}): Promise<BootResult> {
@@ -303,6 +305,7 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     lastEventId: canvas.checkpoint.eventId,
     canvasSavedUpTo,
     canvasReplayedEvents,
+    liveStats: () => live.stats(),
   };
 }
 

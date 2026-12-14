@@ -21,6 +21,10 @@ export function liveOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): LiveSe
     maxBacklog: positiveInt(env, 'WS_MAX_BACKLOG', 10000),
     // A client that cannot keep up with this many unsent bytes is dropped (ADR-0003)
     maxBufferedBytes: positiveInt(env, 'WS_MAX_BUFFERED_BYTES', 256 * 1024),
+    // The memory of all the clients' unsent bytes together, a shared batch counted once; above it
+    // the furthest behind are dropped (MP-164). A wave of reconnecting clients, each with a
+    // catch-up of its own of up to WS_MAX_BACKLOG events (some 200 KB), stops at about 300.
+    maxBufferedTotal: positiveInt(env, 'WS_MAX_BUFFERED_TOTAL', 64 * 1024 * 1024),
     // The page's own host is always allowed; this is for other origins, comma-separated
     allowedOrigins: (env.WS_ALLOWED_ORIGINS ?? '')
       .split(',')

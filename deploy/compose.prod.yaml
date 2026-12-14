@@ -37,8 +37,11 @@ services:
       - app.env
     volumes:
       - data:/data
-    # The canvas is kept in memory and every open page holds a WebSocket.
-    mem_limit: 1024m
+    # The canvas is kept in memory and every open page holds a WebSocket. The load tests peaked at
+    # 340 MiB (docs/load-test.md, MP-164); the rest is room for the kernel's TCP buffers of slow
+    # clients, which the WebSocket budget does not see. Still a ceiling: a leak restarts the app
+    # instead of pushing the VM (8 GB, Caddy on it too) into swap.
+    mem_limit: 2048m
     # Hardening: if the app is ever taken over, the attacker can do little inside the container.
     # The image's files cannot be changed, the app writes only to /data (the volume above).
     read_only: true
