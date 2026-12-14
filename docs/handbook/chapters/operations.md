@@ -1,8 +1,8 @@
-# Operations and security
+# Eksploatavimas ir saugumas
 
 VU/place runs as one Docker container on one virtual machine, behind Caddy and the Cloudflare proxy, with its data in one SQLite file. This chapter is for the person who runs it: how the parts fit, which settings exist, how a release, a rollback and a restore go, what to watch, how the service is protected and what it stores about people. The commands step by step are in the [Deployment runbook](../../../deploy/README.md) (Appendix C).
 
-## Production setup
+## Produkcinė aplinka
 
 A request passes three hops before it reaches the app: Cloudflare, Caddy on the host, and the app container, which keeps the canvas in memory and the data in SQLite.
 
@@ -33,7 +33,7 @@ flowchart LR
 
 **One process, one file.** The design is one Node process with the canvas in memory (ADR-0005), so only one container may use a database file: never start two on the same volume. An update therefore stops the old container before it starts the new one, and the site is down for a few seconds.
 
-## Configuration
+## Konfigūracija
 
 All settings are environment variables. On the server they are in `/srv/mifplace-prod/app.env` (mode `600`, not in git); the image sets the defaults for the rest. `.env.example` in the repository lists every setting with its default and an explanation; this table names them. Secrets are marked; their values are only in `app.env` and the Clerk Dashboard.
 
@@ -60,24 +60,24 @@ All settings are environment variables. On the server they are in `/srv/mifplace
 | WS_MAX_BUFFERED_TOTAL        | 64 MiB       | Memory of all send queues together; above it the clients furthest behind are dropped                       |
 | WS_MAX_BACKLOG               | 10 000       | A page more events behind reloads the snapshot instead of catching up                                      |
 | WS_ALLOWED_ORIGINS           | none         | Origins allowed besides the page's own (development only)                                                  |
-| RATE_LIMIT_…                 | per endpoint | Requests a minute, see [Rate limits](#rate-limits)                                                         |
+| RATE_LIMIT_…                 | per endpoint | Requests a minute, see [Rate limits](#užklausų-ribos)                                                      |
 | APP_COMMIT                   | `dev`        | The commit shown by `GET /health`, set by the image build                                                  |
 | MIFPLACE_TAG                 | `main`       | In `.env` next to `compose.yaml`, not in `app.env`: the image tag that runs; a version pins it             |
 
 A change in `app.env` takes effect with `sudo docker compose up -d`, which re-creates the container.
 
-## Releases, updates and rollback
+## Versijos, atnaujinimai ir grąžinimas
 
 The server never builds anything: CI builds the image, the server pulls it. A release is a tag on an image that has already run as `main`.
 
 1. **Build.** Every merge to `main` runs `docker.yml`, which builds the image for `linux/amd64` and publishes it as `main` and `sha-<commit>` (7 characters).
 2. **Release.** By hand: GitHub → Actions → "Release" → Run workflow on `main`, choosing patch, minor or major. `release.yml` adds the tags `X.Y.Z` and `X.Y` to the image of the head of `main` without rebuilding it, and creates the git tag `vX.Y.Z` with a GitHub release that lists the merged pull requests. The current version is v0.4.1.
 3. **Update.** On the server, in `/srv/mifplace-prod`: copy the database with SQLite's online backup (always before a version that brings a migration), then `sudo docker compose pull` and `sudo docker compose up -d`. The new container applies pending migrations at start. `curl -s http://127.0.0.1:3002/health` then shows the new commit.
-4. **Rollback.** Pin the previous version in `.env` (`MIFPLACE_TAG=0.4.0`) and run `sudo docker compose up -d`. Migrations only go forward: if the newer version has already applied one, the older image refuses to start ("Database schema version N is newer than the code supports") and the copy made before the update must be restored first ([Backups and restore](#backups-and-restore)).
+4. **Rollback.** Pin the previous version in `.env` (`MIFPLACE_TAG=0.4.0`) and run `sudo docker compose up -d`. Migrations only go forward: if the newer version has already applied one, the older image refuses to start ("Database schema version N is newer than the code supports") and the copy made before the update must be restored first ([Backups and restore](#atsarginės-kopijos-ir-atkūrimas)).
 
 Deploying is not automatic yet (MP-45): someone with `sudo` on the server runs step 3.
 
-## Backups and restore
+## Atsarginės kopijos ir atkūrimas
 
 The database is copied by hand before every update; there is no regular backup. A daily backup (MP-73) is not planned for now, and if it comes it will stay on the same VM: it would help against a bad update or a mistake, not against losing the VM. The copy is made while the app runs, with the online backup of SQLite through `better-sqlite3` inside the container, so it is consistent even while pixels are written. It goes to `/srv/mifplace-prod/backups/pre-update-<time>.db`, on the same VM.
 
@@ -87,7 +87,7 @@ The database is copied by hand before every update; there is no regular backup. 
 
 So the event log, and with it the whole history of the canvas, exists in one place. This is the main risk of the service and the reason NFR-5 is not met.
 
-## Health checks, logs and monitoring
+## Būsenos patikra, žurnalai ir stebėsena
 
 `GET /health` tells whether the app and its database answer. It has no rate limit and needs no session.
 
@@ -124,11 +124,11 @@ Caddy writes no access log for `vu.place` (the site block has no `log` directive
 
 **Monitoring.** Beyond the health check and the logs there is no alerting: nobody is told when the site goes down. An outside check of `https://vu.place/health` every few minutes, with an alert to the team, is planned as MP-169. Until then, Cloudflare's dashboard shows traffic and the requests it blocked or challenged (Security → Events).
 
-## Security
+## Saugumas
 
 Every layer refuses what it can before the next one sees it: Cloudflare filters attacks, Caddy accepts only Cloudflare's view of the client, and the app checks the session, the origin, the limits and the size of every request.
 
-### HTTPS everywhere
+### Visur HTTPS
 
 Browsers talk HTTPS to Cloudflare, and Cloudflare talks HTTPS to Caddy with certificate checking (**Full (strict)**); Caddy's certificates come from Let's Encrypt. Caddy redirects HTTP to HTTPS itself, except for the certificate challenge. Every response carries:
 
@@ -139,7 +139,7 @@ Browsers talk HTTPS to Cloudflare, and Cloudflare talks HTTPS to Caddy with cert
 
 The app port listens on `127.0.0.1` only: Docker bypasses `ufw`, and a port published on every interface would be reachable without TLS and without Cloudflare.
 
-### Sign-in and who may play
+### Prisijungimas ir kas gali žaisti
 
 We store no passwords. Accounts are Clerk's: signing up through Clerk's waitlist (an administrator approves each person in the Clerk Dashboard), signing in with a password or an e-mail code, sessions and every e-mail. Every `/api` route except `/health`, `/api/auth/me`, `/api/auth/config` and the webhook needs a valid Clerk session; Clerk's middleware verifies the session token's signature locally. Routes are closed by default: a route added later needs a session without saying so.
 
@@ -150,11 +150,11 @@ On top of Clerk the app requires:
 
 **Roles.** There are two: `user` and `admin`. Administrators are exactly the verified accounts whose addresses are in `ADMIN_EMAILS`; the role is read from the database on every request, so a role taken away stops working at once. Only administrators may use `/api/admin` (block and unblock accounts, end their sessions, set the cooldown, lock and restore areas); every action is written to `admin_log`.
 
-### Same-origin check
+### Kilmės (Origin) patikra
 
 A request that changes something must come from our own page. For every request other than `GET` and `HEAD`, and for every WebSocket upgrade, the server compares the `Origin` header with the host; a foreign origin gets `403 forbidden_origin`. A browser always sends `Origin` with such requests and a page of another site cannot fake it, so another site cannot use a signed-in visitor's session (CSRF). The Clerk webhook is the one exception: Clerk signs it (Svix signature, at most 5 minutes old), and the server checks the signature before it parses the body.
 
-### Rate limits
+### Užklausų ribos
 
 Every endpoint has its own limit per minute; above it the answer is `429`. A request with a verified session counts for its user, one without for its IP address (MP-167), so a lecture hall behind one campus address is not limited together. The limits only stop a script that floods the API; the cooldown of 60 s between pixels is a rule of the game, checked separately.
 
@@ -176,7 +176,7 @@ Every endpoint has its own limit per minute; above it the answer is `429`. A req
 
 `GET /health` has no limit. The WebSocket has `WS_MAX_CONNECTIONS` (2000) and `WS_MAX_CONNECTIONS_PER_USER` (10) instead. An IPv6 address is counted by its /56 prefix, so changing the end of the address does not give a fresh count. The defaults are in `backend/src/rate-limits.ts`; `rate-limit.test.ts` checks that 1000 signed-in users behind one address can open the page and place a pixel in one minute while one script is still refused.
 
-### Request size limits
+### Užklausų dydžio ribos
 
 A request larger than its route takes is refused before it is read to the end, so a client cannot make the server hold a large body in memory (`backend/src/request-limits.ts`):
 
@@ -190,11 +190,11 @@ A request larger than its route takes is refused before it is read to the end, s
 
 A body that is not valid JSON gets `400`, a charset other than UTF-8 gets `415`. An unexpected error is a `500` with a generic message; the stack trace goes only to the log.
 
-### Secrets
+### Slaptieji duomenys
 
 The production secrets are the Clerk secret key and the webhook signing secret. They exist only in the Clerk Dashboard and in `app.env` on the server (owner root, mode `600`); they are not in git, not in the image and not in CI. The image is public and holds nothing secret. CI needs no secret of ours for the build: it pushes images with GitHub's built-in token and uploads coverage to Codecov with GitHub's OIDC identity. The automatic code review uses one repository secret, its Claude Code token. Local development uses a separate Clerk development instance; its secret key is given on request and never committed (see [Development](../../development.md)).
 
-### Dependencies and code scanning
+### Priklausomybės ir kodo skenavimas
 
 - `npm audit --audit-level=high` runs in CI on every pull request and fails on a known vulnerability of high or critical severity.
 - Dependabot alerts are on for the repository: GitHub reports a vulnerable dependency.
@@ -204,7 +204,7 @@ The production secrets are the Clerk secret key and the webhook signing secret. 
 
 Dependabot security updates (automatic pull requests) and GitHub secret scanning are off.
 
-## Privacy
+## Privatumas
 
 VU/place stores as little about a person as the game needs: an address to know who may play, and an id on each pixel to enforce the cooldown and to undo vandalism. Nobody else sees who placed a pixel.
 
@@ -227,18 +227,18 @@ No names, no IP addresses, no device data are stored. Clerk keeps the account it
 
 **Open: GDPR.** Keeping the address of a deleted account has to be checked against GDPR: on which legal basis, for how long, and who is named as the data controller. The team will consult a lawyer; the answer goes into the privacy policy (FR-26, MP-168), which is not on the site yet. A request to erase a person's data is handled by hand until then. Note that a person cannot simply start again under another address: a student has only one `@vu.lt` address, so signing up again always returns to the old account, block included.
 
-## Incident checklist
+## Veiksmai incidento metu
 
-### The site is down
+### Svetainė neveikia
 
 1. `curl -sI https://vu.place` from outside. A Cloudflare error page tells where: **521** Caddy refused the connection, **522** the VM did not answer, **525/526** TLS between Cloudflare and Caddy failed, **502** Caddy could not reach the app.
 2. On the server, `cd /srv/mifplace-prod`, then `curl -s http://127.0.0.1:3002/health`. `"DB":{"status":"down"}` points to the volume or the disk (`df -h`).
 3. `sudo docker compose ps` and `sudo docker compose logs --tail 100 app`. A container that keeps restarting shows why at the end of its log, for example a migration error or an invalid `ALLOWED_EMAIL_DOMAINS`.
 4. `sudo systemctl status caddy` and `sudo journalctl -u caddy -n 50` for Caddy and its certificates.
-5. If the last update caused it: roll back ([Releases, updates and rollback](#releases-updates-and-rollback)). Otherwise `sudo docker compose up -d` starts the container again.
+5. If the last update caused it: roll back ([Releases, updates and rollback](#versijos-atnaujinimai-ir-grąžinimas)). Otherwise `sudo docker compose up -d` starts the container again.
 6. Never run `sudo docker compose down -v`: it deletes the production database.
 
-### Abuse or vandalism
+### Piktnaudžiavimas ar vandalizmas
 
 1. Find the account: `sudo docker compose logs app | grep Refused` shows who hits the limits or a locked area; `GET /api/admin/users?query=` finds an account by address.
 2. Block it: `POST /api/admin/users/:id/block` with a reason. The block holds at once and closes its connections.
@@ -249,7 +249,7 @@ No names, no IP addresses, no device data are stored. Clerk keeps the account it
 
 The [Administrator guide](admin-guide.md) explains each of these calls.
 
-### Clerk outage
+### Clerk sutrikimas
 
 Check <https://status.clerk.com>. While Clerk is down:
 

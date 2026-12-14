@@ -1,23 +1,23 @@
-# The project
+# Projektas
 
 VU/place was built by six first-year students of the Faculty of Mathematics and Informatics in 76 days: from the first commit on 2026-10-03 to the hand-in on 2026-12-18. It went live at https://vu.place on 2026-12-12. This chapter covers who did what, the timeline, how the team worked, the numbers, what was left out and what the team learned.
 
-## Team and roles
+## Komanda ir vaidmenys
 
-Six people built VU/place. The table gives the main area of each person.
+Six people built VU/place. The table gives the main area of each person and what they answered for.
 
-| Member              | Role                                            |
-| ------------------- | ----------------------------------------------- |
-| Titas Mockevičius   | Product Owner, frontend                         |
-| Renatas Podberiozko | Frontend                                        |
-| Lukas Vielius       | Backend                                         |
-| Rokas Petronis      | Backend                                         |
-| Lukas Petkevicius   | Backend, documentation                          |
-| Dmitrij Kosmakov    | Full stack, infrastructure, whatever was needed |
+| Member              | Role                            | Responsible for                                              |
+| ------------------- | ------------------------------- | ------------------------------------------------------------ |
+| Titas Mockevičius   | Product Owner, frontend         | The requirements, and that what is built meets them          |
+| Renatas Podberiozko | Frontend                        | That the frontend and the backend work together              |
+| Lukas Vielius       | Backend                         | Programming and ideas for the product                        |
+| Rokas Petronis      | Backend                         | Programming and ideas for the product                        |
+| Lukas Petkevičius   | Backend, documentation          | Documenting the project                                      |
+| Dmitrij Kosmakov    | Project coordinator, full stack | Communication in the team, the deadlines, the infrastructure |
 
-Two AI assistants are also listed in the README; they are described in [How we worked](#how-we-worked).
+Two AI assistants are also listed in the README; they are described in [How we worked](#kaip-dirbome).
 
-## Timeline
+## Laiko juosta
 
 Work ran from a requirements draft on 2026-10-03 to a public launch on 2026-12-12, then a load test and documentation until the hand-in on 2026-12-18. The table and the chart are built from the merge dates of the pull requests on GitHub, the Jira sprints and the dates on the Confluence pages.
 
@@ -77,7 +77,7 @@ gantt
   Hand-in                           :milestone, m2, 2026-12-18, 0d
 ```
 
-### Plan and actual
+### Planas ir tikrovė
 
 The plan existed in three places: the requirements draft, the Confluence home page of the project and the Jira sprints. The table compares them with what happened.
 
@@ -95,7 +95,7 @@ The plan existed in three places: the requirements draft, the Confluence home pa
 
 Sprints lasted one week. Sprint 3 is the outlier: its goal, live updates, took a snapshot with a checkpoint, a gateway, broadcast, catch-up and reconnect (pull requests #56, #57, #61 and #67), merged over three weeks. It stayed open five weeks because the team had to pause the project for other university work. Sprint 4 started on the day Sprint 3 closed, and no sprint was started after it.
 
-## How we worked
+## Kaip dirbome
 
 Every change started as a Jira task, went through a branch and a reviewed pull request, and reached the server as a Docker image built from `main`.
 
@@ -142,11 +142,11 @@ Confluence held what had to be decided and kept: the course task, the tech stack
 - **Automated code review.** Since 2026-10-21 (#23) every pull request also gets a review by Claude through `anthropics/claude-code-action`, posted as comments.
 - **Images and releases.** Every merge to `main` publishes the image `ghcr.io/vu-mif-tldr/mifplace:main`. A version is released by hand from the Actions tab. The server only pulls images; the update steps are in the [Deployment runbook](../../../deploy/README.md).
 
-### Communication
+### Komunikacija
 
 The team met in person and talked in the university's Microsoft Teams. Tasks, their discussion and their state lived in Jira; decisions and requirements in Confluence; code discussions in the pull requests on GitHub.
 
-### AI assistants
+### DI asistentai
 
 The README lists two more team members: Klaudija Antropikienė and Gėpėtė Openaitytė. These are the team's names for Claude (Anthropic) and ChatGPT (OpenAI). They were tools, not members.
 
@@ -156,7 +156,7 @@ The README lists two more team members: Klaudija Antropikienė and Gėpėtė Ope
 
 Beyond the code, the team used assistants for consultations, for learning and advice, and to automate routine tasks. The models came from OpenAI (ChatGPT), GitHub Copilot, Anthropic (Claude) and Hermes. Whatever an assistant wrote went through the same pull request, review and CI checks as any other change.
 
-## In numbers
+## Skaičiais
 
 The numbers are for the whole team and were taken on 2026-12-14, on `main` at commit `44d7021` unless stated otherwise.
 
@@ -186,7 +186,7 @@ Lines of code by workspace: files `.ts`, `.vue`, `.css`, `.sql`, `.js`, `.mjs` a
 
 The backend has more lines of tests than of code. The prototypes of the transport research (`prototypes/`, 3 030 lines) are not counted: they are not part of the product.
 
-## What we did not do
+## Ko nepadarėme
 
 Five Must and Should requirements of the draft are not in the product, nor are two non-functional ones. The requirement IDs are those of [Requirements](requirements.md).
 
@@ -203,7 +203,7 @@ Five Must and Should requirements of the draft are not in the product, nor are t
 > [!TODO]
 > FR-26 (MP-168) is being finished before the hand-in: update its row when it is merged.
 
-### What comes next
+### Kas toliau
 
 1. An outside uptime check with alerts to the team (MP-169), then automatic deploys on merge to `main` (MP-45).
 2. An admin page on top of the existing admin API (MP-152).
@@ -212,7 +212,7 @@ Five Must and Should requirements of the draft are not in the product, nor are t
 5. English texts (NFR-14) and the rules and privacy pages (FR-26, MP-168), after a consultation on GDPR.
 6. The open part of MP-163: how many addresses eduroam uses, and the polling fallback measured through Cloudflare.
 
-## Lessons learned
+## Ko išmokome
 
 > [!TODO]
 > These lessons are drawn from the commits, Jira and Confluence. The team should review them, add its own words and say which of them it agrees with.

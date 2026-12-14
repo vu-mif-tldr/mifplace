@@ -1,10 +1,10 @@
-# Requirements and traceability
+# Reikalavimai ir atsekamumas
 
 VU/place delivers 10 of its 11 Must requirements still in force. The one it does not deliver is the rules and privacy policy pages (FR-26); the third original Must, sign-in through the university's Microsoft account (FR-1), was cancelled when VU IT refused to connect student projects to it. Of all 26 functional requirements, 15 are delivered, 2 partly, 3 not, and 6 were cancelled. Of the 15 non-functional ones, 10 are met by a test, a measurement, a check by hand or the bills, and 1 is not met: the daily backup outside the server (NFR-5). 2 have not been measured yet.
 
 All statuses here were checked on 2026-12-14 against the code on `main`, its tests, the merged pull requests and the Jira project MP.
 
-## How requirements are identified
+## Kaip žymimi reikalavimai
 
 - **IDs.** `FR-n` is a functional requirement, `NFR-n` a non-functional one. An ID is never changed or reused. A cancelled requirement stays in the list with its reason. Each requirement states one thing that can be checked.
 - **Priority** follows MoSCoW: **M** Must, **S** Should, **C** Could, **W** Won't have this semester.
@@ -18,15 +18,15 @@ All statuses here were checked on 2026-12-14 against the code on `main`, its tes
 
 Administrators have no screens in the page. Every administrator action is a route under `/api/admin/*`, called with an administrator's session, for example from the browser console. The [Administrator guide](admin-guide.md) shows how.
 
-## Functional requirements
+## Funkciniai reikalavimai
 
 Pr. is the MoSCoW priority.
 
-### Sign-in and access
+### Prisijungimas ir prieiga
 
 | ID   | Requirement                                                     | Pr. | Status    | Delivered by                                                                                                                        | Verified by                                                                                                        |
 | ---- | --------------------------------------------------------------- | --- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| FR‑1 | Sign in with the VU account (Microsoft Entra ID)                | M   | Cancelled | Replaced by FR-2: see [Changes](#changes-to-the-original-requirements)                                                              | —                                                                                                                  |
+| FR‑1 | Sign in with the VU account (Microsoft Entra ID)                | M   | Cancelled | Replaced by FR-2: see [Changes](#pradinių-reikalavimų-pakeitimai)                                                                   | —                                                                                                                  |
 | FR‑2 | Simple registration; the allowed email domains are configurable | M   | Delivered | [#77](https://github.com/vu-mif-tldr/mifplace/pull/77) MP-39, [#99](https://github.com/vu-mif-tldr/mifplace/pull/99)                | [clerk.test.ts](../../../backend/src/auth/clerk.test.ts), [units.test.ts](../../../backend/src/auth/units.test.ts) |
 | FR‑3 | A visitor who is not signed in can view the canvas, read-only   | S   | Cancelled | Closed instead: [#79](https://github.com/vu-mif-tldr/mifplace/pull/79) MP-147                                                       | [guard.test.ts](../../../backend/src/auth/guard.test.ts)                                                           |
 | FR‑4 | The user can sign out                                           | S   | Delivered | [#77](https://github.com/vu-mif-tldr/mifplace/pull/77), [#99](https://github.com/vu-mif-tldr/mifplace/pull/99) (Clerk account menu) | [CanvasPage.test.ts](../../../frontend/src/CanvasPage.test.ts)                                                     |
@@ -34,7 +34,7 @@ Pr. is the MoSCoW priority.
 - **FR-2.** A person may use the canvas with a verified address in a domain of `ALLOWED_EMAIL_DOMAINS` or one of its subdomains. The default is `vu.lt`, so `@mif.stud.vu.lt` passes too. Addresses with `+` before the `@` are refused, because they reach the same mailbox. In production, Clerk runs in waitlist mode: an administrator approves every new account in the Clerk Dashboard ([#101](https://github.com/vu-mif-tldr/mifplace/pull/101)).
 - **FR-3.** ADR-0007 cancelled it: the canvas routes and the WebSocket need a session, so a visitor sees only the sign-in screen. The moving pixels behind that screen are decoration, not the canvas.
 
-### Canvas
+### Drobė
 
 | ID    | Requirement                                                          | Pr. | Status    | Delivered by                                                                                                                         | Verified by                                                                                                                         |
 | ----- | -------------------------------------------------------------------- | --- | --------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,7 +52,7 @@ Pr. is the MoSCoW priority.
 - **FR-8.** v0.2 changed the unit from minutes to seconds. The default is 60 s (`PIXEL_COOLDOWN_SECONDS`).
 - **FR-9.** Pixels arrive over a WebSocket in batches of 100 ms. A page whose WebSocket is refused asks `GET /api/events` every 2 to 4 s instead. Measured delivery: see NFR-1.
 
-### Moderation
+### Moderavimas
 
 | ID    | Requirement                                                      | Pr. | Status        | Delivered by                                                                                                                       | Verified by                                                                                                                  |
 | ----- | ---------------------------------------------------------------- | --- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +68,7 @@ Pr. is the MoSCoW priority.
 - **FR-15.** At most 4096 cells (64×64) per request. A dry run shows the changes and who made them. A restore deletes nothing, so it can be undone.
 - **FR-17.** Missing: the page itself (MP-152, To Do). Block, restore and lock are routes under `/api/admin/*`.
 
-### Log and timelapse
+### Žurnalas ir timelapse
 
 | ID    | Requirement                                                        | Pr. | Status    | Delivered by                                                                                                                | Verified by                                                                                                                                                                                                                                                            |
 | ----- | ------------------------------------------------------------------ | --- | --------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -79,11 +79,11 @@ Pr. is the MoSCoW priority.
 | FR‑23 | The final canvas and the timelapse can be downloaded from the site | C   | Cancelled | Cancelled in Confluence on 2026-12-14; MP-115                                                                               | —                                                                                                                                                                                                                                                                      |
 
 - **FR-19.** The log is append-only: no row is ever updated or deleted (ADR-0001). The canvas in memory is rebuilt from it at start.
-- **FR-20.** The History mode plays the canvas back on the same page, from the event log, for any period between "Nuo" (from) and "Iki" (to). The page reads the log page by page from `GET /api/history`, which leaves out who placed each pixel (NFR-11), and keeps a copy in the browser (IndexedDB), so the next visit asks only for what is new. On a log of 1 000 000 events the 20 pages are 4.4 MB compressed, and the longest frame of the playback takes under 0.5 ms. The [User guide](user-guide.md#watching-the-history) shows how to use it.
+- **FR-20.** The History mode plays the canvas back on the same page, from the event log, for any period between "Nuo" (from) and "Iki" (to). The page reads the log page by page from `GET /api/history`, which leaves out who placed each pixel (NFR-11), and keeps a copy in the browser (IndexedDB), so the next visit asks only for what is new. On a log of 1 000 000 events the 20 pages are 4.4 MB compressed, and the longest frame of the playback takes under 0.5 ms. The [User guide](user-guide.md#istorijos-peržiūra) shows how to use it.
 - **FR-23.** Cancelled on 2026-12-14: the timelapse is watched on the site (FR-20), and making a video file in the browser would cost more than it gives.
 - **FR-22.** Missing: the freeze on a set day. An administrator can freeze the canvas by hand with one lock over the whole canvas, `(0, 0)–(127, 127)`. Users then get `423`; administrators can still place.
 
-### Extra features
+### Papildomos funkcijos
 
 | ID    | Requirement                                                             | Pr. | Status        | Delivered by                    | Verified by |
 | ----- | ----------------------------------------------------------------------- | --- | ------------- | ------------------------------- | ----------- |
@@ -92,7 +92,7 @@ Pr. is the MoSCoW priority.
 
 - **FR-24.** The page shows only live figures: the number of open pages, and a ticker of new pixels counted by colour ([#73](https://github.com/vu-mif-tldr/mifplace/pull/73), [#96](https://github.com/vu-mif-tldr/mifplace/pull/96)). Neither names a person.
 
-### Other
+### Kita
 
 | ID    | Requirement                                             | Pr. | Status        | Delivered by | Verified by |
 | ----- | ------------------------------------------------------- | --- | ------------- | ------------ | ----------- |
@@ -105,7 +105,7 @@ The pages are planned as MP-168. They must also say what is kept after an accoun
 > [!TODO]
 > FR-26 (MP-168) is being finished before the hand-in on 2026-12-18. Update its row and the counts when it is merged, or move it to W in Confluence.
 
-## Non-functional requirements
+## Nefunkciniai reikalavimai
 
 p95 is the time that 95 % of the cases stay under. "Load test" is the [Load test report](../../load-test.md) (2026-12-13 and 2026-12-14): 2000 test users, the server in Docker with 1 CPU unless stated otherwise. Status: **Met**, **Partly met**, **Not met**, or **Not verified** (no measurement yet).
 
@@ -133,7 +133,7 @@ p95 is the time that 95 % of the cases stay under. "Load test" is the [Load test
 > [!TODO]
 > NFR-2 still needs a measurement: load vu.place on a phone over mobile data with an empty cache. How many seconds until the canvas shows?
 
-## Traceability summary
+## Atsekamumo suvestinė
 
 | Functional (FR) | Delivered | Partly | Not delivered | Cancelled |  Total |
 | --------------- | --------: | -----: | ------------: | --------: | -----: |
@@ -148,7 +148,7 @@ p95 is the time that 95 % of the cases stay under. "Load test" is the [Load test
 
 Every delivered functional requirement has at least one automated test behind it. Of the non-functional ones, NFR-1 and NFR-3 rest on the load test, NFR-9 on a check of the live site, NFR-13 on a check by hand, and NFR-11 only on a review of the API.
 
-## Changes to the original requirements
+## Pradinių reikalavimų pakeitimai
 
 - **FR-1: Entra ID was replaced by a verified VU address.** By 2026-10-12, VU IT had refused to connect the project to the university's single sign-on (request ITPC-174048): student projects are not connected to it. The team first built its own sign-in with an email address and a password (ADR-0007, [#77](https://github.com/vu-mif-tldr/mifplace/pull/77), 2026-11-23). On 2026-12-12 it moved accounts to Clerk ([#99](https://github.com/vu-mif-tldr/mifplace/pull/99)). People sign in with an email code, a password or a passkey. The server lets in only accounts with a verified address under `vu.lt` (FR-2).
 - **FR-2: registration goes through a waitlist.** Since the launch on 2026-12-12, Clerk runs in waitlist mode ([#101](https://github.com/vu-mif-tldr/mifplace/pull/101)). A person leaves an address, an administrator approves it, and Clerk sends the invitation.
@@ -163,7 +163,7 @@ Every delivered functional requirement has at least one automated test behind it
 - **Launch date: mid-November became mid-December** (v0.2). vu.place opened on 2026-12-12 ([#103](https://github.com/vu-mif-tldr/mifplace/pull/103)).
 - **Account deletion keeps the row.** ADR-0007 planned to empty a deleted account's row. With Clerk ([#109](https://github.com/vu-mif-tldr/mifplace/pull/109)), the row is only marked deleted, so that a block survives a new sign-up.
 
-## Open questions of the draft
+## Juodraščio atviri klausimai
 
 1. **Canvas size W×H and palette size K; can the layout change (FR-5)?** 128×128 cells and 16 colours. The size is one row of the `canvas` table, read at start. It can change only on a new database, because a position is stored as `y × width + x` ([development guide](../../development.md#another-canvas-size)). Larger canvases are MP-63 (To Do).
 2. **The starting cooldown N (FR-8)?** 60 s, the default of `PIXEL_COOLDOWN_SECONDS`. An administrator can change it at any time (`POST /api/admin/cooldown`).

@@ -1,4 +1,4 @@
-# Administrator guide
+# Administratoriaus vadovas
 
 This chapter is for the people who look after the canvas: they let new people in, stop vandals, repair the picture and set the pace of the game. VU/place has no administration screens. Administrators work in two places:
 
@@ -7,7 +7,7 @@ This chapter is for the people who look after the canvas: they let new people in
 
 Every request and answer is described in the [API reference](../../api.md#administrators-apiadmin). This chapter gives the recipes.
 
-## Who is an administrator
+## Kas yra administratorius
 
 An administrator is a VU/place account whose verified e-mail address is in the setting `ADMIN_EMAILS`, a comma-separated list. On https://vu.place the list is in `app.env` on the server.
 
@@ -29,9 +29,9 @@ The last command shows a line such as `Administrators: 2 in ADMIN_EMAILS, 1 give
 
 A Clerk Dashboard account is separate from this role. To approve sign-ups, a person needs access to the application "VU Place" in the Clerk Dashboard, given by its owner.
 
-## Approving people from the waitlist
+## Laukiančiųjų patvirtinimas
 
-Production is in Clerk's waitlist mode: nobody can sign up without an invitation. A person who presses **Užsirašyti į laukimo sąrašą** on the site lands on the waitlist (see the [User guide](user-guide.md#joining-the-waitlist)).
+Production is in Clerk's waitlist mode: nobody can sign up without an invitation. A person who presses **Užsirašyti į laukimo sąrašą** on the site lands on the waitlist (see the [User guide](user-guide.md#įsirašymas-į-laukiančiųjų-sąrašą)).
 
 1. Open the [Clerk Dashboard](https://dashboard.clerk.com), the application **VU Place**, the **Production** instance.
 2. Open the **Waitlist** page. It lists the addresses waiting.
@@ -42,7 +42,7 @@ Clerk e-mails the invitation **Tavo vieta VU Place drobėje jau laukia**. Its li
 
 An invited person with an address outside VU gets an account, but the canvas asks them to add and verify a VU address first. An address with `+` is refused by Clerk itself.
 
-## Calling the API
+## API kvietimas
 
 Every call needs the Clerk session token of an administrator. The token is valid for one minute.
 
@@ -67,7 +67,7 @@ Requests with a body also need `-H 'Content-Type: application/json'`. A request 
 
 For several steps in a row, calling the API from the console of the same page is easier: the browser sends the session by itself, and no token expires on the way. The [API reference](../../api.md#an-administrators-session-step-by-step) has a ready helper and a complete repair session.
 
-### Answers
+### Atsakymai
 
 A successful call answers `"success": true`. A refusal answers `"success": false` with a `code` and a sentence in `error`:
 
@@ -77,13 +77,13 @@ A successful call answers `"success": true`. A refusal answers `"success": false
 | `401 unauthenticated`   | No token, or it expired: take a new one                                                                                 |
 | `403 forbidden`         | The account is not an administrator: `This is for administrators.`                                                      |
 | `404 not_found`         | No account or lock with that id: `There is no such account.`                                                            |
-| `502 clerk_unavailable` | Clerk did not answer within 5 s while revoking sessions; see [Blocking a user](#blocking-a-user)                        |
+| `502 clerk_unavailable` | Clerk did not answer within 5 s while revoking sessions; see [Blocking a user](#naudotojo-blokavimas)                   |
 
 By default, all administration requests of one administrator together are limited to 120 a minute.
 
 The answers below come from a test run on a development copy; ids and times will differ.
 
-## Finding a user
+## Naudotojo paieška
 
 The other account recipes need the `id` of the account. Search by a part of the address:
 
@@ -109,7 +109,7 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://vu.place/api/admin/users?quer
 - `sessions` is the number of browsers signed in now, from Clerk; `null` means unknown (Clerk did not answer).
 - `bannedAt` and `deletedAt` are set for a blocked account and for one its owner deleted in Clerk. Times are Unix milliseconds.
 
-## Blocking a user
+## Naudotojo blokavimas
 
 Purpose: stop a person from using the canvas, for example after vandalism or a script that floods the canvas.
 
@@ -134,13 +134,13 @@ What happens:
 
 - Every request of the account is refused with `403 banned` from now on, whatever its session.
 - Clerk ends all its sessions, and its live connections are closed. Its open pages show **Ši paskyra užblokuota.** ("This account is blocked.") within a few seconds.
-- Its pixels stay on the canvas. To remove them, [restore the area](#restoring-an-area).
+- Its pixels stay on the canvas. To remove them, [restore the area](#srities-atkūrimas).
 
 Caveats:
 
 - `reason` is required. It is kept with the block and in the admin log; the user does not see it.
 - An administrator cannot be blocked (`400`).
-- If Clerk does not answer, the call ends with `502 clerk_unavailable`. The block is in force anyway and the pages are disconnected; only Clerk sessions may be left. [End the sessions](#ending-a-users-sessions) again.
+- If Clerk does not answer, the call ends with `502 clerk_unavailable`. The block is in force anyway and the pages are disconnected; only Clerk sessions may be left. [End the sessions](#naudotojo-sesijų-užbaigimas) again.
 - A block survives deleting the account: if the person signs up again with the same address, the block is still there.
 
 **Unblocking** lifts the block. The answer is the account with `bannedAt` and `banReason` back to `null`. The person signs in again to use the canvas.
@@ -149,7 +149,7 @@ Caveats:
 curl -s -H "Authorization: Bearer $TOKEN" -X POST https://vu.place/api/admin/users/1/unblock
 ```
 
-## Ending a user's sessions
+## Naudotojo sesijų užbaigimas
 
 Purpose: sign a person out of every browser without blocking them, for example after a stolen laptop. They can sign in again at once.
 
@@ -172,7 +172,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST https://vu.place/api/admin/use
 
 `ended` is the number of sessions Clerk revoked. The live connections of the account are closed at once; its open pages return to the sign-in screen within about a minute, when the last session token they hold runs out. On `502 clerk_unavailable`, repeat the call: it revokes whatever is still active.
 
-## Placing pixels without a cooldown
+## Pikselių dėjimas be pauzės
 
 Purpose: draw or repair by hand. An administrator places pixels on the canvas page like everybody else, but the place button never counts down, and locked areas accept the pixels.
 
@@ -194,9 +194,9 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST -H 'Content-Type: application/
 Caveats:
 
 - The pixels are stored under your account, like anybody's.
-- To put back many cells, [restoring an area](#restoring-an-area) is quicker and exact.
+- To put back many cells, [restoring an area](#srities-atkūrimas) is quicker and exact.
 
-## Locking an area
+## Srities užrakinimas
 
 Purpose: stop everybody but the administrators from painting a rectangle, for example while you repair it.
 
@@ -253,7 +253,7 @@ Caveats:
 - Locking exactly the same cells again answers `200` with the existing lock. Overlapping areas are separate locks: lift each.
 - A lock does not stop a restore.
 
-## Restoring an area
+## Srities atkūrimas
 
 Purpose: put an area back the way it was at an earlier moment, for example after vandalism. The restore deletes nothing: it places new pixels of yours over the cells that changed, and the history keeps both.
 
@@ -261,7 +261,7 @@ Purpose: put an area back the way it was at an earlier moment, for example after
 
 The [API reference](../../api.md#restoring-an-area) describes every field. The safe order:
 
-1. **Lock the area**, so that the vandal cannot paint over it again while you work ([Locking an area](#locking-an-area)).
+1. **Lock the area**, so that the vandal cannot paint over it again while you work ([Locking an area](#srities-užrakinimas)).
 2. **See who painted there**, from the empty canvas on (`eventId` `0`), without writing anything (`dryRun`):
 
    ```sh
@@ -293,7 +293,7 @@ The [API reference](../../api.md#restoring-an-area) describes every field. The s
    }
    ```
 
-   `changedBy` lists everybody who placed pixels in the area, most pixels first. Here user `1` is the vandal: 62 pixels, the first one event `16348`. [Find the user](#finding-a-user) with `query=1` to see the account.
+   `changedBy` lists everybody who placed pixels in the area, most pixels first. Here user `1` is the vandal: 62 pixels, the first one event `16348`. [Find the user](#naudotojo-paieška) with `query=1` to see the account.
 
 3. **Try the moment just before the vandal's first pixel**, `firstEventId - 1`:
 
@@ -353,7 +353,7 @@ Caveats:
 - **A misspelt field** (for example `dry_run`) is refused with `400`, so it never runs a real restore by mistake.
 - **Undo** a restore by restoring the same area to `firstEventId - 1` of its answer (here `16415`).
 
-## Changing the cooldown
+## Pauzės keitimas
 
 Purpose: change the wait between two pixels while the site runs, for example a shorter one for an event. The cooldown is in milliseconds.
 
@@ -389,7 +389,7 @@ Caveats:
 - It applies from the next pixel. Every pixel is measured against the length in force when it is placed, so a shorter cooldown frees waiting users at once.
 - An open page shows the new length after its next pixel, a reload, or when its tab comes back to the front. Until then its button may count down the old wait, but the server already accepts the pixel.
 
-## The admin log
+## Administratoriaus veiksmų žurnalas
 
 Every administration action is written to the table `admin_log` of the database: who, what, to whom, when. Blocks keep their reason, a cooldown change its new value (none for "back to the default"), locks and restores their details as JSON. There is no API route to read it. On the production server, the owner of the server runs:
 
@@ -400,7 +400,7 @@ sudo docker compose exec app node -e "
   console.table(db.prepare(\"SELECT id, admin_id, action, target_user_id, details, datetime(timestamp / 1000, 'unixepoch') AS at FROM admin_log ORDER BY id DESC LIMIT 20\").all());"
 ```
 
-It prints the 20 newest actions. The times are UTC. `admin_id` and `target_user_id` are account ids, as in [Finding a user](#finding-a-user). Reading is safe while the site runs.
+It prints the 20 newest actions. The times are UTC. `admin_id` and `target_user_id` are account ids, as in [Finding a user](#naudotojo-paieška). Reading is safe while the site runs.
 
 | `action`       | `target_user_id` | `details`                                                                                     |
 | -------------- | ---------------- | --------------------------------------------------------------------------------------------- |
@@ -421,6 +421,6 @@ sudo docker compose logs app | grep 'Admin '
 
 The container keeps at most 30 MB of logs; the table keeps everything.
 
-## Deleting an account
+## Paskyros ištrynimas
 
-A user deletes their own account in the account window (see the [User guide](user-guide.md#deleting-the-account)). An administrator deletes one in the Clerk Dashboard: **Users** → the user → **Delete user**. Either way VU/place marks its own record of the account deleted, keeps the pixels, and closes the open pages of the account. Signing up again with the same address brings the old record back, with its block if it had one. To keep someone out, block them: deleting alone does not.
+A user deletes their own account in the account window (see the [User guide](user-guide.md#paskyros-ištrynimas)). An administrator deletes one in the Clerk Dashboard: **Users** → the user → **Delete user**. Either way VU/place marks its own record of the account deleted, keeps the pixels, and closes the open pages of the account. Signing up again with the same address brings the old record back, with its block if it had one. To keep someone out, block them: deleting alone does not.

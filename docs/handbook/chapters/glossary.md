@@ -1,6 +1,6 @@
-# Glossary
+# Terminų žodynas
 
-## The product
+## Produktas
 
 | Term          | Meaning                                                                                                                       |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -24,7 +24,7 @@
 | Timelapse     | The canvas growing, played back fast from the event log; in VU/place, the History mode (FR-20)                                |
 | Waitlist      | The list of people who asked to join; an administrator approves them in Clerk, so the launch can let people in group by group |
 
-## How it works
+## Kaip tai veikia
 
 | Term                  | Meaning                                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -43,7 +43,7 @@
 | Webhook               | A request that Clerk sends to the server when something happens, here when a person deletes their account (`user.deleted`)   |
 | WebSocket             | A connection that stays open, so the server can push new pixels to the page as they happen                                   |
 
-## Tools and services
+## Įrankiai ir paslaugos
 
 | Term                | Meaning                                                                                                     |
 | ------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -60,7 +60,7 @@
 | MCP server          | A small program that lets an AI assistant read the canvas database of a developer's checkout, read-only     |
 | SQLite              | The database: one file on the server, no separate database server                                           |
 
-## Process and measures
+## Procesas ir matai
 
 | Term               | Meaning                                                                                                   |
 | ------------------ | --------------------------------------------------------------------------------------------------------- |

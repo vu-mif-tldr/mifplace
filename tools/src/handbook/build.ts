@@ -47,6 +47,36 @@ interface Manifest {
   repository: string;
   team: string[];
   parts: PartEntry[];
+  /** The language of the book, as in <html lang> */
+  lang: string;
+  /** The book's own words; {n} stands for a number */
+  words: {
+    contents: string;
+    part: string;
+    chapter: string;
+    appendix: string;
+    toWrite: string;
+    header: string;
+    version: string;
+  };
+}
+
+/** The book's words where the stylesheet needs them: running headers, chapter labels */
+function wordsCss(words: Manifest['words']): string {
+  const css = (text: string): string => JSON.stringify(text);
+  const [chapterBefore, chapterAfter = ''] = words.chapter.split('{n}');
+  const [appendixBefore, appendixAfter = ''] = words.appendix.split('{n}');
+  return `@page { @top-left { content: ${css(words.header)}; } }
+@page contents { @top-right { content: ${css(words.contents)}; } }
+h1.chapter-title .num::before { content: ${css(chapterBefore)}; }
+h1.chapter-title .num::after { content: ${css(chapterAfter)}; }
+.appendix h1.chapter-title .num::before { content: ${css(appendixBefore)}; }
+.appendix h1.chapter-title .num::after { content: ${css(appendixAfter)}; }`;
+}
+
+/** Where words.part etc. put the number: "Part {n}" → "Part II" */
+function fill(template: string, n: string): string {
+  return template.replace('{n}', n);
 }
 
 /** A heading of the book, with what the renderer needs */
@@ -100,6 +130,7 @@ const manualNumber = /^\d+(\.\d+)*\.?\s+/;
 
 /** Reads every chapter and gives each heading its id and number in the book */
 async function readBook(manifest: Manifest): Promise<Part[]> {
+  const words = manifest.words;
   const parts: Part[] = [];
   const usedIds = new Set<string>();
   const unique = (id: string): string => {
@@ -113,7 +144,7 @@ async function readBook(manifest: Manifest): Promise<Part[]> {
   for (const [index, partEntry] of manifest.parts.entries()) {
     const part: Part = {
       title: partEntry.title,
-      label: partEntry.appendix ? '' : `Part ${roman[index]}`,
+      label: partEntry.appendix ? '' : fill(words.part, roman[index]),
       appendix: Boolean(partEntry.appendix),
       chapters: [],
     };
@@ -245,7 +276,8 @@ function renderChapters(manifest: Manifest, parts: Part[]): string {
         const alert = /^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|TODO)\]\s*/.exec(body);
         if (!alert) return `<blockquote>\n${body}</blockquote>\n`;
         const kind = alert[1].toLowerCase();
-        const title = kind === 'todo' ? 'To write' : kind[0].toUpperCase() + kind.slice(1);
+        const title =
+          kind === 'todo' ? manifest.words.toWrite : kind[0].toUpperCase() + kind.slice(1);
         return `<aside class="callout callout-${kind}"><p class="callout-title">${title}</p><p>${body.slice(alert[0].length)}</aside>\n`;
       },
     },
@@ -263,7 +295,7 @@ function renderChapters(manifest: Manifest, parts: Part[]): string {
     .join('');
 }
 
-function renderContents(parts: Part[]): string {
+function renderContents(manifest: Manifest, parts: Part[]): string {
   const items = parts.map((part) => {
     const chapters = part.chapters.map((chapter) => {
       const sections = chapter.sections
@@ -277,7 +309,7 @@ function renderContents(parts: Part[]): string {
     const label = part.label ? `${part.label} · ` : '';
     return `<li class="toc-part"><p>${label}${escapeHtml(part.title)}</p><ol>${chapters.join('')}</ol></li>`;
   });
-  return `<section class="contents"><h2 class="contents-title">Contents</h2><ol>${items.join('')}</ol></section>\n`;
+  return `<section class="contents"><h2 class="contents-title">${escapeHtml(manifest.words.contents)}</h2><ol>${items.join('')}</ol></section>\n`;
 }
 
 /** The logo, as frontend/public/logo.svg */
@@ -347,7 +379,7 @@ function renderCover(manifest: Manifest): string {
   <p class="cover-tagline">${escapeHtml(manifest.tagline)}</p>
   <div class="cover-foot">
     <ul class="cover-team">${team}</ul>
-    <p class="cover-meta">${escapeHtml(manifest.place)}, ${escapeHtml(manifest.date)}<br><a href="${manifest.site}">${manifest.site.replace('https://', '')}</a><br>Version ${escapeHtml(version())}, built ${built}</p>
+    <p class="cover-meta">${escapeHtml(manifest.place)}, ${escapeHtml(manifest.date)}<br><a href="${manifest.site}">${manifest.site.replace('https://', '')}</a><br>${escapeHtml(fill(manifest.words.version, version()).replace('{date}', built))}</p>
   </div>
 </section>\n`;
 }
@@ -379,16 +411,17 @@ async function buildHtml(): Promise<string> {
   ) as Manifest;
   const parts = await readBook(manifest);
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${manifest.lang}">
 <head>
 <meta charset="utf-8">
 <link rel="icon" href="/frontend/public/favicon.svg">
 <title>${escapeHtml(manifest.title)}: ${escapeHtml(manifest.subtitle)}</title>
 <style>${await fontFaces()}</style>
 <link rel="stylesheet" href="/docs/handbook/theme/handbook.css">
+<style>${wordsCss(manifest.words)}</style>
 </head>
 <body>
-${renderCover(manifest)}${renderContents(parts)}${renderChapters(manifest, parts)}
+${renderCover(manifest)}${renderContents(manifest, parts)}${renderChapters(manifest, parts)}
 <script>window.PagedConfig = { auto: false };</script>
 <script src="/node_modules/mermaid/dist/mermaid.min.js"></script>
 <script src="/node_modules/pagedjs/dist/paged.polyfill.js"></script>

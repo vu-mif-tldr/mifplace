@@ -1,8 +1,8 @@
-# User guide
+# Naudotojo vadovas
 
 This chapter is for the people who paint: students and staff of Vilnius University. It shows how to get an account, how the canvas works, and what to do when something is refused. The interface is in Lithuanian; this guide quotes its labels with an English gloss.
 
-## Who can join
+## Kas gali prisijungti
 
 VU/place is open to the VU community. To use the canvas you need:
 
@@ -12,7 +12,7 @@ VU/place is open to the VU community. To use the canvas you need:
 
 Signing in and the accounts are handled by Clerk, an external sign-in service. Clerk keeps your address, your password and your sessions, and it sends every e-mail. VU/place itself sends no mail.
 
-## Joining the waitlist
+## Įsirašymas į laukiančiųjų sąrašą
 
 1. Open https://vu.place. You see the sign-in screen.
 2. Press **Užsirašyti į laukimo sąrašą** ("Join the waitlist").
@@ -25,9 +25,9 @@ Signing in and the accounts are handled by Clerk, an external sign-in service. C
 
 The pictures in this chapter come from the development copy of the site. On https://vu.place the line under the sign-in form reads **Dar neturi prieigos? Užsirašyti į laukimo sąrašą** ("No access yet? Join the waitlist") instead of a link to register.
 
-You can put any address on the waitlist, but the canvas opens only for a verified VU address. If you joined with another address, see [Adding a VU address](#adding-a-vu-address).
+You can put any address on the waitlist, but the canvas opens only for a verified VU address. If you joined with another address, see [Adding a VU address](#vu-adreso-pridėjimas).
 
-## Accepting the invitation
+## Kvietimo priėmimas
 
 When the team approves you, Clerk sends the e-mail **Tavo vieta VU Place drobėje jau laukia** ("Your place on the VU Place canvas is waiting"). The e-mail says for how many days the invitation is valid.
 
@@ -40,7 +40,7 @@ When the team approves you, Clerk sends the e-mail **Tavo vieta VU Place drobėj
 
 If the form says **Ši nuoroda nebegalioja arba jau panaudota** ("This link has expired or was already used"), the invitation was used or expired. If you already have an account, sign in. Otherwise join the waitlist again.
 
-## Signing in
+## Prisijungimas
 
 1. On https://vu.place press **Prisijungti** ("Sign in").
 2. Enter your e-mail address and press **Tęsti** ("Continue").
@@ -48,7 +48,7 @@ If the form says **Ši nuoroda nebegalioja arba jau panaudota** ("This link has 
 
 You stay signed in on this device for up to 7 days. After that you sign in again.
 
-### Adding a VU address
+### VU adreso pridėjimas
 
 If your Clerk account has no verified VU address, the page shows **Patvirtink VU el. paštą** ("Verify your VU e-mail") instead of the canvas.
 
@@ -60,12 +60,12 @@ If your Clerk account has no verified VU address, the page shows **Patvirtink VU
 
 **Siųsti kodą dar kartą** sends the code again; **Keisti el. pašto adresą** lets you type another address. The round account button under the form opens the account menu, for example to sign out.
 
-## The screen
+## Ekranas
 
 ![The canvas page. The numbers are explained below](../assets/guides/canvas-overview.png)
 
 1. **The sign of VU/place.** The strip of coloured pixels along the top is decoration.
-2. **The live state and the number of open pages.** A green dot means that new pixels arrive live. The number counts open pages, not people: one person with two tabs counts twice. When the live connection is down, a text takes its place (see [Connection problems](#connection-problems)).
+2. **The live state and the number of open pages.** A green dot means that new pixels arrive live. The number counts open pages, not people: one person with two tabs counts twice. When the live connection is down, a text takes its place (see [Connection problems](#ryšio-problemos)).
 3. **The account button.** It opens the account menu: managing the account and signing out.
 4. **The canvas.** A square grid of cells. Every cell has one colour of the palette; a cell nobody painted is white.
 5. **The selected cell**, the cell your next pixel goes to. While cells are small, a round loupe magnifies the cells around it and shows its coordinates.
@@ -76,7 +76,7 @@ If your Clerk account has no verified VU address, the page shows **Patvirtink VU
 
 The coordinates are `x, y`, counted from 0 at the top left cell: `x` grows to the right, `y` grows downwards.
 
-## Moving and zooming
+## Slinkimas ir mastelis
 
 The canvas first shows whole. You can zoom from 1× (the whole canvas) to 20×.
 
@@ -93,7 +93,7 @@ A drag or a pinch never picks a cell: only a click or tap that does not move doe
 
 While the cells on the screen are small (under 12 screen pixels), the selected cell is shown in the loupe (number 5 in the picture of the screen). The loupe works like the canvas: click a cell in it to select that cell instead; click the middle cell to place the pixel. Once you zoom in far enough, the loupe closes and the selected cell gets a frame.
 
-## Placing a pixel
+## Pikselio padėjimas
 
 1. Pick a colour in the palette.
 2. Pick a cell on the canvas. The button now says **Dėti pikselį į (x, y)**.
@@ -106,7 +106,7 @@ The pixel appears when the server has stored it. Then the cell is let go and the
 
 Every pixel you place stays in the history of the canvas, also after others paint over it. Nobody else sees who placed a pixel: the page shows colours and places, never names.
 
-## The cooldown
+## Pauzė
 
 After a pixel you wait before the next one. The wait is one minute by default; the administrators can change it while the site runs. During the wait:
 
@@ -118,7 +118,7 @@ After a pixel you wait before the next one. The wait is one minute by default; t
 
 The server keeps the cooldown, not the page. Reloading the page, opening a second tab or another device does not shorten it: every page shows the same wait.
 
-## Seeing other people's pixels
+## Kitų žmonių pikseliai
 
 Pixels placed by others appear on your canvas as they are placed, without reloading. Each new pixel flashes with rings where it lands, and a light in its colour comes from the top of the page.
 
@@ -130,7 +130,7 @@ The activity ticker at the bottom shows them too: **+3** with a dot of the colou
 
 Your own pixels come back through the same stream, so the other open pages and devices see them at once.
 
-## Watching the history
+## Istorijos peržiūra
 
 The canvas keeps every pixel ever placed, so it can be played back like a film: the History mode (**Istorija**).
 
@@ -145,7 +145,7 @@ You can zoom and move the canvas while it plays. You cannot place a pixel in the
 
 The page keeps the history it loaded in the browser, so the next time it loads only what is new.
 
-## Locked areas
+## Užrakintos sritys
 
 An administrator can lock an area of the canvas, for example to repair it after vandalism. The canvas does not mark locked areas. You find one when you try to place a pixel in it:
 
@@ -153,7 +153,7 @@ An administrator can lock an area of the canvas, for example to repair it after 
 
 The message **Sritis (100, 86)–(120, 104) užrakinta. Pasirink kitą langelį.** ("The area (100, 86)–(120, 104) is locked. Pick another cell.") names the corners of the area. Nothing is stored and no cooldown starts, so you can place the pixel elsewhere at once. While the page stays open, picking another cell in that area brings a reminder: **Sritis … buvo užrakinta. Gali bandyti dar kartą.** ("The area … was locked. You can try again.") The lock may have been lifted since.
 
-## Using it on a phone
+## Naudojimas telefone
 
 The site works in the browser of a phone; there is no app to install.
 
@@ -165,7 +165,7 @@ The site works in the browser of a phone; there is no app to install.
 
 ![Held sideways: the palette right of the canvas](../assets/guides/phone-landscape.png)
 
-## Connection problems
+## Ryšio problemos
 
 The page keeps a live connection to the server. When it is not up, the place of the green dot shows its state:
 
@@ -183,7 +183,7 @@ You do not need to reload. A pixel is sent apart from the live connection: when 
 
 If the canvas cannot load at all, the page says **Nepavyko užkrauti drobės** ("The canvas could not be loaded") with **Bandyti dar kartą** ("Try again").
 
-## Your account
+## Jūsų paskyra
 
 The account button at the top right opens the menu with your address, **Tvarkyti paskyrą** ("Manage account") and **Atsijungti** ("Sign out").
 
@@ -193,11 +193,11 @@ The account button at the top right opens the menu with your address, **Tvarkyti
 
 ![The account window](../assets/guides/profile.png)
 
-### Signing out
+### Atsijungimas
 
 Open the account menu and press **Atsijungti**. The sign-in screen appears. To sign out another device, open **Tvarkyti paskyrą** → **Saugumas** → **Aktyvūs įrenginiai** ("Active devices") and choose **Atsijungti įrenginyje** ("Sign out of the device") at that device.
 
-### Deleting the account
+### Paskyros ištrynimas
 
 1. Open **Tvarkyti paskyrą** → **Saugumas**.
 2. Under **Ištrinti paskyrą** ("Delete account") press **Ištrinti paskyrą**.
@@ -209,14 +209,14 @@ Clerk deletes the account at once, and you are signed out. The pixels you placed
 
 What is stored about you and for how long is in [Operations and security](operations.md).
 
-## Troubleshooting
+## Problemų sprendimas
 
 What the page shows when something is refused or fails, the answer of the server behind it, and what to do.
 
 | What you see                                                                                                   | Why                                                                                                                                                   | What to do                                                    |
 | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | The sign-in screen, although you were signed in                                                                | The server answered `401 unauthenticated`: the session expired (after 7 days), you signed out on another tab, or an administrator ended your sessions | Sign in again                                                 |
-| **Patvirtink VU el. paštą** ("Verify your VU e-mail")                                                          | `403 email_not_allowed` or `email_not_verified`: the account has no verified VU address                                                               | [Add and verify a VU address](#adding-a-vu-address)           |
+| **Patvirtink VU el. paštą** ("Verify your VU e-mail")                                                          | `403 email_not_allowed` or `email_not_verified`: the account has no verified VU address                                                               | [Add and verify a VU address](#vu-adreso-pridėjimas)          |
 | **Tinka tik @vu.lt arba @\*.vu.lt adresai … be „+“ ženklo** ("Only @vu.lt or @*.vu.lt addresses, without „+“") | The address you typed is not a VU address, or it has a `+`                                                                                            | Type your VU address without the `+` part                     |
 | **Ši paskyra užblokuota.** ("This account is blocked.")                                                        | `403 banned`: an administrator blocked the account                                                                                                    | Contact the VU/place team                                     |
 | The button counts down **Kitas pikselis po …**                                                                 | `429` with code `cooldown`: your cooldown still runs, also when the last pixel came from another tab or device                                        | Wait; the button offers the cell again by itself              |

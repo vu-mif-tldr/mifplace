@@ -1,8 +1,8 @@
-# Architecture
+# Architektūra
 
 VU/place is one Node.js process on one virtual machine. It keeps the whole canvas in memory, writes every pixel to an append-only event log in SQLite before it answers, and sends every change to every open page in batches of 100 ms. Clerk signs people in; Cloudflare and Caddy stand in front of the process. The design was chosen for a faculty-sized event of 2000 people and was measured against it: one CPU core serves 2000 users placing a pixel a minute with `POST /api/pixels` p95 at 2.5 ms, a fortieth of the 100 ms allowed ([Load test report](../../load-test.md#in-short)).
 
-## At a glance
+## Trumpai
 
 Everything a visitor does goes through Cloudflare and Caddy to the one Node process; only the sign-in itself goes to Clerk.
 
@@ -53,7 +53,7 @@ The numbers that size the system:
 | Open live connections | at most 2000, 10 per user                 | `WS_MAX_CONNECTIONS`, `WS_MAX_CONNECTIONS_PER_USER`                       |
 | Event log growth      | about 51 bytes per event with indexes     | [Load test](../../load-test.md#in-short)                                  |
 
-## Components of the server
+## Serverio komponentai
 
 The server is one Express app and one WebSocket server on the same HTTP server, wired together in [`boot.ts`](../../../backend/src/boot.ts). Every module below gets what it needs as plain values or functions, so each one is tested without a database or a network.
 
@@ -117,7 +117,7 @@ flowchart TB
 
 The requests pass the guards in a fixed order ([`app.ts`](../../../backend/src/app.ts)): the Clerk webhook first (it has no session, its signature is the proof), then Clerk's middleware, `identify`, the `/api/auth` routes, one shared limit for all session routes, `requireSession`, `sameOrigin`, the admin routes, and the public routes with their own limits. Everything under `/api` added below the session check is closed without saying so.
 
-## The life of a pixel
+## Pikselio kelias
 
 A pixel is checked, stored, applied to memory and queued for every page in one synchronous step of the event loop, so nothing can read the canvas or connect between those three.
 
@@ -163,7 +163,7 @@ The refusals come from the same transaction and change nothing: `423` for a [loc
 
 **Retries.** When no answer comes, or a `5xx`, the page cannot know whether the pixel was placed. It sends the same body again after 0.5 s and after 1.5 s, with the same `requestId` (MP-71, [api.md](../../api.md#retries-requestid)). The transaction finds the first event by the unique index `(user_id, request_id)` and answers `201` with its `eventId`; nothing is stored or broadcast twice, and no cooldown is charged for the repeat. The id is kept in the log, so this holds across a restart of the server.
 
-## State: the log, memory and the saved canvas
+## Būsena: žurnalas, atmintis ir išsaugota drobė
 
 The event log is the only source of truth; everything else is a copy that can be thrown away and rebuilt from it (ADR-0001).
 
@@ -216,7 +216,7 @@ Source: [Start and snapshot](../../load-test.md#start-and-snapshot). The last ro
 
 **The single writer.** While the server runs, it is the only process that writes to the database (ADR-0005). That is what makes memory trustworthy: no row can appear that the canvas, the live stream and the cooldown did not see. The MCP server opens its database read-only; the development scripts write only while the server is stopped. The price is that the server cannot run as two instances without a redesign.
 
-## Live updates
+## Realaus laiko atnaujinimai
 
 The page learns about other people's pixels over one WebSocket, `/api/ws`, and falls back to asking `GET /api/events` every few seconds when the socket is refused. Both carry the same messages ([API reference, section 2](../../api.md#2-websocket--apiws)).
 
@@ -275,7 +275,7 @@ A `reset`, in any state, closes the connection for good: the page loads `GET /ap
 
 Source: [`live/config.ts`](../../../backend/src/live/config.ts), [`rate-limits.ts`](../../../backend/src/rate-limits.ts).
 
-## Sign-in and authorisation
+## Prisijungimas ir teisės
 
 Clerk proves who a person is; the server decides what that person may do, on every request, from its own `users` table.
 
@@ -318,7 +318,7 @@ sequenceDiagram
 - **Deleted accounts.** When a person deletes their Clerk account, Clerk calls `POST /api/webhooks/clerk` (event `user.deleted`, signed with the endpoint's secret). The server marks the local row deleted (`deleted_at`) and erases nothing: the pixels keep their author. Deletions whose webhook never arrived are found at the next start, when the server asks Clerk which of its linked users still exist ([`clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts)).
 - **Same origin.** Every request other than `GET` must come from the page itself (the `Origin` header), and so must every WebSocket upgrade, because browsers apply no CORS to WebSockets.
 
-## Data model
+## Duomenų modelis
 
 The schema is the result of 16 forward-only migrations in [`db/migrations/`](../../../db/migrations/README.md), each applied in its own transaction and recorded with a checksum. The diagrams show the tables as they are after migration 016; the waitlist (006, dropped in 013) and the password sessions (007, dropped in 014) are gone.
 
@@ -461,7 +461,7 @@ flowchart TB
 
 **The History mode** (FR-20, MP-49). The clock button turns the same canvas into a player of the event log. [`timelapse.ts`](../../../frontend/src/timelapse.ts) reads the log from `GET /api/history` page by page and keeps it as typed arrays, 16 bytes an event; [`HistoryDock.vue`](../../../frontend/src/components/HistoryDock.vue) is the player: play and pause, the slider, the speed, the period. Events are applied in id order, as the server replays them, so the last frame is the canvas as it was, administrators' restores included. Each frame is drawn as one image. [`historyCache.ts`](../../../frontend/src/historyCache.ts) keeps a copy of the log in IndexedDB in chunks of 50 000 events, so the next visit asks the server only from the copy's checkpoint; a `409` (a restored backup issued the ids again) replaces the copy. On 1 000 000 events the page parses the 20 pages in about 25 ms, the longest frame takes under 0.5 ms, and going back with the slider 2 ms.
 
-## Deployment
+## Diegimas
 
 Production is one container on one VM behind Caddy and Cloudflare; the image is built by GitHub Actions and only pulled on the server.
 
@@ -504,7 +504,7 @@ An update stops the old container before the new one starts: the site is down fo
 
 There is no regular backup. The only copies are the ones made before an update, on the same VM. A daily backup (MP-73) is unlikely to come soon, and if it comes it will also stay on this VM, so it will not protect against losing the VM itself.
 
-## Key decisions
+## Svarbiausi sprendimai
 
 The decisions below shaped the system; the ADRs are in the team's Confluence space MP, under "Architecture decisions".
 

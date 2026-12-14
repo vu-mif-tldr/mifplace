@@ -1,10 +1,10 @@
-# Quality
+# Kokybė
 
 Quality in VU/place rests on five things: 886 automated tests that run on every pull request, coverage measured on every run, static checks on every pull request, a review of every pull request before it is merged into `main`, and a load test that measured the limits of the one-process design instead of guessing them. This chapter gives the numbers behind each, and the defects that are still open.
 
 The numbers below were measured on 2026-12-14 on the code of `main` at commit `44d7021` (an Apple M5 Pro, Node 26.13.1; CI uses Node 24 from `.nvmrc`).
 
-## Tests
+## Testai
 
 All tests use [Vitest](https://vitest.dev/) and live next to the code they test (`src/**/*.test.ts`). `npm test` in the repository root runs the tests of every workspace one after the other. All 886 tests in 78 files passed. The whole run took 6 s on the wall clock.
 
@@ -18,7 +18,7 @@ All tests use [Vitest](https://vitest.dev/) and live next to the code they test 
 | `tools`    | Load test, seed and icon scripts, this book |          6 |      44 |           0.3 s |
 | **Total**  |                                             |     **78** | **886** |                 |
 
-### Kinds of tests
+### Testų rūšys
 
 The tests are small and fast on purpose: no test needs a network service, a browser or a running database server. SQLite runs in memory (`:memory:`). Clerk is replaced by a small fake account provider.
 
@@ -46,9 +46,9 @@ test('POST /api/pixels - a fractional position returns 400', async () => {
 });
 ```
 
-There are no end-to-end tests in a real browser, and no test signs in through the real Clerk: both would need Clerk test accounts and a browser in CI. Testing on real phones is still open (MP-144, see [Known limitations](#known-limitations)).
+There are no end-to-end tests in a real browser, and no test signs in through the real Clerk: both would need Clerk test accounts and a browser in CI. Testing on real phones is still open (MP-144, see [Known limitations](#žinomi-apribojimai)).
 
-## Coverage
+## Padengimas
 
 Line coverage is 94.6 % in the product code that Codecov counts, and every workspace reports it on every CI run. `npm run test:coverage` runs the same tests with V8 coverage and writes `<workspace>/coverage/lcov.info`; CI uploads one report per workspace to [Codecov](https://codecov.io/gh/vu-mif-tldr/mifplace), each with its own flag. The badge in `README.md` shows the total.
 
@@ -65,7 +65,7 @@ Line coverage is 94.6 % in the product code that Codecov counts, and every works
 
 Codecov also splits the coverage by part of the system (`component_management` in `codecov.yml`: HTTP API, live updates, storage, accounts, canvas UI, API client, MCP server, dev tools). It comments on every pull request with the coverage of the changed lines; the target for them is 70 %. The Codecov checks are informational: they do not block a merge. CI also uploads JUnit reports to Codecov Test Analytics, which lists failed, flaky and slow tests.
 
-## Continuous integration
+## Nuolatinė integracija
 
 Every pull request runs the same checks as a developer's `npm run check`, plus the build, the coverage, a dependency audit, a code scan and an automatic code review. Four GitHub Actions workflows are in `.github/workflows/`; CodeQL runs as GitHub's default setup.
 
@@ -94,7 +94,7 @@ flowchart LR
 
 The ten CI runs on `main` before 2026-12-14 took between 1.5 and 2.3 minutes each; a Docker image build took about 1 minute.
 
-## Code review and branching
+## Kodo peržiūra ir šakos
 
 No change reaches `main` without a pull request and an approving review. `main` is protected on GitHub with these rules:
 
@@ -105,7 +105,7 @@ No change reaches `main` without a pull request and an approving review. `main` 
 
 Every task gets its own short-lived branch (`feature/…`, `fix/…`, `docs/…`, usually with its Jira key, such as `…/MP-164-ws-buffer-memory`) and one pull request; the branch is deleted after the merge. By 2026-12-14, 122 pull requests had been merged. The reviewer sees the result of CI, the Codecov comment and the inline comments of the automatic review in the pull request. The workflow for developers is in [Development](../../development.md#pull-requests-and-ci).
 
-## Static checks
+## Statinės patikros
 
 Three tools check the code before any test runs. Each runs for every workspace, and CI fails if any of them fails.
 
@@ -117,7 +117,7 @@ Three tools check the code before any test runs. Each runs for every workspace, 
 
 On 2026-12-14 all three passed with no error and no warning. Typecheck of all six workspaces took 4 s.
 
-## Performance
+## Našumas
 
 The load test showed that one Node process on one CPU serves 2000 users with a wide margin. It found one bottleneck, the page load of all users at once, which was then halved (MP-165). The full report is [Load test report](../../load-test.md) (Appendix B); this section is its summary.
 
@@ -164,13 +164,13 @@ The bars are the page load p95, the line is how long the event loop was blocked.
 
 **Cloudflare's limit and the polling fallback (MP-163).** On the VM, Cloudflare accepted only about 1300 to 1480 WebSockets from one client address and answered the rest with `503` itself. A lecture hall behind one campus NAT address could meet that. Since MP-163 a page whose socket is refused three times polls `GET /api/events` every 2 to 4 s instead and tries the socket again every 30 to 60 s. In a local test with 600 of 2000 users refused, every user was served and no event was missed; the oldest polled event was at most 4.0 s old, within the 5 s of NFR-1.
 
-## Known limitations
+## Žinomi apribojimai
 
 These defects and gaps are known and not yet fixed. Each has a ticket in Jira (project MP); GitHub Issues are not used, and none is open there.
 
 | Ticket | Limitation                                                                                                                                                    | Effect                                                                                 |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| MP‑73  | No regular backup outside the server. The database is copied by hand before every update ([Operations](operations.md#backups-and-restore))                    | NFR-5 (a daily backup kept off the server) is not met                                  |
+| MP‑73  | No regular backup outside the server. The database is copied by hand before every update ([Operations](operations.md#atsarginės-kopijos-ir-atkūrimas))        | NFR-5 (a daily backup kept off the server) is not met                                  |
 | MP‑163 | How many public addresses eduroam at VU uses, and whether it gives IPv6, is not known. The polling fallback has not been run through Cloudflare on the VM yet | A full lecture hall may be served by polling (up to 4 s late) instead of the WebSocket |
 | MP‑159 | The canvas cannot be reached and used with the keyboard alone                                                                                                 | Not accessible without a pointer                                                       |
 | MP‑157 | On small phones the loupe covers the chosen cell; a second tap picks a neighbouring cell instead of placing                                                   | A pixel can land one cell off on small screens                                         |

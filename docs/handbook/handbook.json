@@ -1,10 +1,10 @@
 {
   "title": "VU/place",
-  "subtitle": "Product documentation",
-  "tagline": "A shared canvas for the VU community, painted one pixel at a time.",
-  "organisation": ["Vilnius University", "Faculty of Mathematics and Informatics"],
+  "subtitle": "Produkto dokumentacija",
+  "tagline": "Bendra VU bendruomenės drobė, piešiama po vieną pikselį.",
+  "organisation": ["Vilniaus universitetas", "Matematikos ir informatikos fakultetas"],
   "place": "Vilnius",
-  "date": "December 2026",
+  "date": "2026 m. gruodis",
   "site": "https://vu.place",
   "repository": "https://github.com/vu-mif-tldr/mifplace",
   "team": [
@@ -12,41 +12,83 @@
     "Rokas Petronis",
     "Lukas Vielius",
     "Renatas Podberiozko",
-    "Lukas Petkevicius",
+    "Lukas Petkevičius",
     "Titas Mockevičius"
   ],
   "parts": [
     {
-      "title": "The product",
+      "title": "Produktas",
       "chapters": [
-        { "file": "chapters/overview.md" },
-        { "file": "chapters/user-guide.md" },
-        { "file": "chapters/admin-guide.md" }
+        {
+          "file": "chapters/overview.md"
+        },
+        {
+          "file": "chapters/user-guide.md"
+        },
+        {
+          "file": "chapters/admin-guide.md"
+        }
       ]
     },
     {
-      "title": "Engineering",
+      "title": "Inžinerija",
       "chapters": [
-        { "file": "chapters/requirements.md" },
-        { "file": "chapters/architecture.md" },
-        { "file": "chapters/quality.md" },
-        { "file": "chapters/operations.md" },
-        { "file": "../development.md" }
+        {
+          "file": "chapters/requirements.md"
+        },
+        {
+          "file": "chapters/architecture.md"
+        },
+        {
+          "file": "chapters/quality.md"
+        },
+        {
+          "file": "chapters/operations.md"
+        }
       ]
     },
     {
-      "title": "The project",
-      "chapters": [{ "file": "chapters/project.md" }]
+      "title": "Projektas",
+      "chapters": [
+        {
+          "file": "chapters/project.md"
+        }
+      ]
     },
     {
-      "title": "Appendices",
+      "title": "Priedai",
       "appendix": true,
       "chapters": [
-        { "file": "../api.md", "title": "API reference" },
-        { "file": "../load-test.md", "title": "Load test report" },
-        { "file": "../../deploy/README.md", "title": "Deployment runbook" },
-        { "file": "chapters/glossary.md" }
+        {
+          "file": "chapters/glossary.md"
+        },
+        {
+          "file": "../development.md",
+          "title": "Kūrėjo vadovas (anglų kalba)"
+        },
+        {
+          "file": "../api.md",
+          "title": "API aprašas (anglų kalba)"
+        },
+        {
+          "file": "../load-test.md",
+          "title": "Apkrovos testo ataskaita (anglų kalba)"
+        },
+        {
+          "file": "../../deploy/README.md",
+          "title": "Diegimo instrukcija (anglų kalba)"
+        }
       ]
     }
-  ]
+  ],
+  "lang": "lt",
+  "words": {
+    "contents": "Turinys",
+    "part": "{n} dalis",
+    "chapter": "{n} skyrius",
+    "appendix": "{n} priedas",
+    "toWrite": "Dar parašyti",
+    "header": "VU/place · Produkto dokumentacija",
+    "version": "Versija {n}, sugeneruota {date}"
+  }
 }
