@@ -32,6 +32,8 @@ type FakeContext = {
   clearRect: ReturnType<typeof vi.fn>;
   fillRect: ReturnType<typeof vi.fn>;
   drawImage: ReturnType<typeof vi.fn>;
+  createImageData: ReturnType<typeof vi.fn>;
+  putImageData: ReturnType<typeof vi.fn>;
 };
 let contexts = new Map<HTMLCanvasElement, FakeContext>();
 
@@ -45,6 +47,10 @@ function fakeGetContext(this: HTMLCanvasElement) {
       clearRect: vi.fn(),
       fillRect: vi.fn(),
       drawImage: vi.fn(),
+      createImageData: vi.fn((width: number, height: number) => ({
+        data: new Uint8ClampedArray(width * height * 4),
+      })),
+      putImageData: vi.fn(),
     });
   }
   return contexts.get(this);
@@ -513,5 +519,53 @@ describe('CanvasView', () => {
     expect(cells.fillStyle).toBe('#0000ff');
     expect(cells.fillRect).toHaveBeenLastCalledWith(1, 0, 1, 1);
     expect(page.drawImage).toHaveBeenCalledTimes(1);
+  });
+
+  describe('in the History mode', () => {
+    const tiny = { width: 2, height: 1 };
+    const colors = [{ id: 3, color: '#00ff00' }];
+
+    async function history() {
+      const view = canvasView({ size: tiny });
+      resize(640, 640);
+      view.wrapper.vm.draw(tiny, { pixels: [3, -1], eventId: 0, timestamp: 0 }, colors);
+      await view.wrapper.vm.$nextTick();
+      const page = contexts.get(view.canvas.element as HTMLCanvasElement)!;
+      const live = page.drawImage.mock.lastCall![0];
+      return { ...view, page, live };
+    }
+
+    it('keeps the live canvas in view until the first frame, then shows the frames', async () => {
+      const { wrapper, page, live } = await history();
+      await wrapper.setProps({ history: true });
+      expect(page.drawImage).toHaveBeenLastCalledWith(live, 0, 0);
+
+      wrapper.vm.drawFrame(tiny, Int32Array.of(-1, 3), colors);
+      await wrapper.vm.$nextTick();
+      const frame = page.drawImage.mock.lastCall![0];
+      expect(frame).not.toBe(live);
+      const [, frameContext] = [...contexts].find(([element]) => element === frame)!;
+      expect(frameContext.putImageData).toHaveBeenCalledTimes(1);
+
+      // Live pixels go to the live canvas, out of sight
+      wrapper.vm.paint({ x: 1, y: 0 }, '#0000ff');
+      await wrapper.vm.$nextTick();
+      expect(page.drawImage).toHaveBeenLastCalledWith(frame, 0, 0);
+
+      // Back to live: the live canvas at once; opened again, no old frame until a new one
+      await wrapper.setProps({ history: false });
+      expect(page.drawImage).toHaveBeenLastCalledWith(live, 0, 0);
+      await wrapper.setProps({ history: true });
+      expect(page.drawImage).toHaveBeenLastCalledWith(live, 0, 0);
+    });
+
+    it('picks nothing on a click', async () => {
+      const { wrapper, canvas } = await history();
+      await wrapper.setProps({ history: true });
+      await canvas.trigger('click', { clientX: 100, clientY: 320 });
+      expect(wrapper.emitted('pick')).toBeUndefined();
+      expect(wrapper.emitted('release')).toBeUndefined();
+      expect(wrapper.get('.viewport').classes()).toContain('history');
+    });
   });
 });

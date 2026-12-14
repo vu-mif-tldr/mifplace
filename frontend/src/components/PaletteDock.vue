@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PaletteColor } from '@mifplace/shared';
 import { readableOn } from '../glow';
-import { colorName } from '../texts';
+import { colorName, texts } from '../texts';
 import type { CooldownRun } from '../useCooldown';
 import ConfirmButton from './ConfirmButton.vue';
 
@@ -10,7 +10,8 @@ import ConfirmButton from './ConfirmButton.vue';
 // cell first, place it at x, y, or how long until the next pixel) and fills up while the
 // cooldown runs; screen readers hear only its start and end. A refusal of the last pixel is
 // said over the canvas (CanvasNotice), not here. On a narrow screen the palette wraps into two
-// rows and the button goes under it.
+// rows and the button goes under it. Beside the button, a small one opens the History mode
+// (MP-49): the timelapse of the canvas.
 defineProps<{
   palette: PaletteColor[];
   selectedId: number | undefined;
@@ -22,7 +23,7 @@ defineProps<{
   announcement: string;
 }>();
 
-defineEmits<{ select: [color: PaletteColor]; place: [] }>();
+defineEmits<{ select: [color: PaletteColor]; place: []; history: [] }>();
 </script>
 
 <template>
@@ -56,13 +57,36 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
             </svg>
           </button>
         </div>
-        <ConfirmButton
-          class="place"
-          :label="placeLabel"
-          :disabled="!canPlace"
-          :progress="cooldown"
-          @press="$emit('place')"
-        />
+        <div class="actions">
+          <ConfirmButton
+            class="place"
+            :label="placeLabel"
+            :disabled="!canPlace"
+            :progress="cooldown"
+            @press="$emit('place')"
+          />
+          <button
+            type="button"
+            class="history"
+            :aria-label="texts.openHistory"
+            :title="texts.openHistory"
+            @click="$emit('history')"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" />
+              <path d="M3 4v4h4" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+          </button>
+        </div>
       </div>
     </section>
   </footer>
@@ -150,7 +174,13 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   height: 18px;
 }
 
-/* The button beside the palette: as wide as its label */
+/* The buttons beside the palette: placing as wide as its label, the history a square */
+.actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 .controls .place {
   flex: none;
   width: auto;
@@ -158,6 +188,37 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   padding: 0 22px;
   border-radius: 14px;
   font-size: 15px;
+}
+
+.history {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 14%);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.history:hover {
+  background: rgb(255 255 255 / 22%);
+}
+
+.history:active {
+  transform: scale(0.94);
+}
+
+.history svg {
+  width: 22px;
+  height: 22px;
 }
 
 /* Too narrow for one row: the palette in two rows, the button under it */
@@ -179,7 +240,13 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
   }
 
   .controls .place {
-    width: 100%;
+    flex: 1;
+    width: auto;
+    height: 50px;
+  }
+
+  .history {
+    width: 50px;
     height: 50px;
   }
 }
@@ -232,10 +299,17 @@ defineEmits<{ select: [color: PaletteColor]; place: [] }>();
 
   /* A countdown of an hour or more (1:02:04) stays on one line in a 240 px button */
   .controls .place {
-    width: 100%;
+    flex: 1;
+    width: auto;
+    min-width: 0;
     height: 44px;
     padding: 0 12px;
     white-space: nowrap;
+  }
+
+  .history {
+    width: 44px;
+    height: 44px;
   }
 }
 </style>

@@ -1,4 +1,4 @@
-import { drawCanvas, paintCell, showCanvas } from './canvas';
+import { drawCanvas, drawCells, paintCell, showCanvas } from './canvas';
 
 // Ids have a gap on purpose: colors must be looked up by id, not by index
 const palette = [
@@ -166,5 +166,63 @@ describe('drawCanvas', () => {
     expect(() =>
       drawCanvas(noContextCanvas(), size, snapshot(Array(12).fill(3)), palette)
     ).not.toThrow();
+  });
+});
+
+describe('drawCells', () => {
+  // A canvas whose context hands out plain image data and keeps what is put back
+  function imageCanvas() {
+    const ctx = {
+      createImageData: vi.fn((width: number, height: number) => ({
+        width,
+        height,
+        data: new Uint8ClampedArray(width * height * 4),
+      })),
+      putImageData: vi.fn(),
+    };
+    const canvas = { width: 0, height: 0, getContext: vi.fn(() => ctx) };
+    return { canvas: canvas as unknown as HTMLCanvasElement, ctx };
+  }
+  const rgbaOf = (ctx: ReturnType<typeof imageCanvas>['ctx']) =>
+    Array.from(ctx.putImageData.mock.calls[0][0].data as Uint8ClampedArray);
+
+  it('draws every cell by its color id as one image, white for unpainted and unknown ids', () => {
+    const { canvas, ctx } = imageCanvas();
+
+    drawCells(canvas, { width: 2, height: 2 }, [3, -1, 7, 5], palette);
+
+    expect(canvas.width).toBe(2);
+    expect(canvas.height).toBe(2);
+    expect(ctx.putImageData).toHaveBeenCalledWith(expect.anything(), 0, 0);
+    expect(rgbaOf(ctx)).toEqual([
+      ...[255, 0, 0, 255],
+      ...[255, 255, 255, 255],
+      ...[0, 255, 0, 255],
+      ...[255, 255, 255, 255],
+    ]);
+  });
+
+  it('leaves the cells the pixels do not reach white', () => {
+    const { canvas, ctx } = imageCanvas();
+
+    drawCells(canvas, { width: 2, height: 1 }, [7], palette);
+
+    expect(rgbaOf(ctx)).toEqual([0, 255, 0, 255, 255, 255, 255, 255]);
+  });
+
+  it('does not set the size again while it is the same, so the canvas is not cleared', () => {
+    const { canvas } = imageCanvas();
+    drawCells(canvas, { width: 2, height: 2 }, [], palette);
+    const widthSetter = vi.fn();
+    Object.defineProperty(canvas, 'width', { get: () => 2, set: widthSetter });
+
+    drawCells(canvas, { width: 2, height: 2 }, [], palette);
+
+    expect(widthSetter).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the canvas has no 2d context', () => {
+    const canvas = { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement;
+    expect(() => drawCells(canvas, { width: 1, height: 1 }, [3], palette)).not.toThrow();
   });
 });

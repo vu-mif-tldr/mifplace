@@ -78,4 +78,13 @@ describe('PaletteDock', () => {
     expect(region.attributes('aria-live')).toBe('polite');
     expect(region.text()).toBe('Jau gali dėti kitą pikselį.');
   });
+
+  it('opens the History mode from the button beside the place button', async () => {
+    const wrapper = dock();
+    const button = wrapper.get('.actions button.history');
+    expect(button.attributes('aria-label')).toBe('Žiūrėti drobės istoriją');
+    await button.trigger('click');
+    expect(wrapper.emitted('history')).toHaveLength(1);
+    expect(wrapper.emitted('place')).toBeUndefined();
+  });
 });

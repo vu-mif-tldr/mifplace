@@ -25,6 +25,7 @@ import type { NewBloom } from './blooms';
 import { glowColor } from './glow';
 import { connectLive, type LiveConnection, type LivePixel, type LiveState } from './live';
 import { texts } from './texts';
+import { HistoryLog } from './timelapse';
 import { useActivity } from './useActivity';
 import { useBlooms } from './useBlooms';
 import { useCooldown } from './useCooldown';
@@ -33,6 +34,7 @@ import { clickAction, type Cell } from './view';
 import ActivityTicker from './components/ActivityTicker.vue';
 import CanvasNotice from './components/CanvasNotice.vue';
 import CanvasView from './components/CanvasView.vue';
+import HistoryDock from './components/HistoryDock.vue';
 import LoadState from './components/LoadState.vue';
 import PaletteDock from './components/PaletteDock.vue';
 import TopBar from './components/TopBar.vue';
@@ -139,6 +141,29 @@ const { lights: topLights, add: addTopLights } = useTopLights();
 // How busy the canvas is, for the light of the page
 const { summary: activity, record: recordActivity } = useActivity();
 
+// The History mode (MP-49, FR-20): the same canvas plays its history back, the bar under it is
+// the player instead of the palette. Nothing is placed meanwhile and the live pixels are drawn
+// out of sight, without blooms, lights or the ticker; leaving it shows the live canvas at once.
+// The log read stays with the page, so opening the mode again reads only what is new.
+const historyOpen = ref(false);
+const historyLog = new HistoryLog();
+
+function openHistory() {
+  letGo();
+  pixelError.value = '';
+  historyOpen.value = true;
+}
+
+function closeHistory() {
+  historyOpen.value = false;
+}
+
+// One frame of the timelapse on the canvas
+function drawHistoryFrame(pixels: Int32Array) {
+  const size = canvasSize.value;
+  if (size) canvasView.value?.drawFrame(size, pixels, palette.value);
+}
+
 // The live connection to /api/ws: other people's pixels arrive here (docs/api.md, section 3).
 // While it is reconnecting the updates are paused, and the page says so.
 let live: LiveConnection | null = null;
@@ -225,6 +250,8 @@ function paintLivePixels(pixels: LivePixel[]) {
     canvasView.value?.paint(cell, color);
     if (colorId >= 0) arrived.push({ ...cell, color });
   }
+  // The History mode shows the past: nothing lights up for the pixels of now
+  if (historyOpen.value) return;
   // Blooms and top lights are light: a dark pixel shines in the neutral light. The ticker shows
   // the real colour.
   const lights = arrived.map((pixel) => ({ ...pixel, color: glowColor(pixel.color) }));
@@ -237,6 +264,7 @@ function paintLivePixels(pixels: LivePixel[]) {
 // A click picks the cell; a second click on the picked cell places the pixel (not while the
 // cooldown runs: place() waits, the cell stays picked)
 function onPick(cell: Cell) {
+  if (historyOpen.value) return;
   if (clickAction(selectedCell.value, cell) === 'place') {
     void place();
   } else {
@@ -252,6 +280,7 @@ async function place() {
   const cell = selectedCell.value;
   const color = selectedColor.value;
   if (!size || !cell || !color || placing.value || cooldown.waiting.value) return;
+  if (historyOpen.value) return;
 
   placing.value = true;
   // A new try: the last refusal goes, so the same one is said again if it comes back
@@ -293,8 +322,13 @@ async function place() {
   }
 }
 
-// Enter places the pixel, Escape lets go of the cell. A focused button handles Enter itself.
+// Enter places the pixel, Escape lets go of the cell; in the History mode Escape goes back to
+// the live canvas. A focused button handles Enter itself.
 function onKeyDown(event: KeyboardEvent) {
+  if (historyOpen.value) {
+    if (event.key === 'Escape') closeHistory();
+    return;
+  }
   if (event.target instanceof HTMLButtonElement || event.target instanceof HTMLInputElement) {
     return;
   }
@@ -341,7 +375,7 @@ const placeLabel = computed(() => {
 <template>
   <div
     class="page"
-    :class="{ loaded: ready }"
+    :class="{ loaded: ready, history: historyOpen }"
     :style="{
       '--glow': glowColor(selectedColor?.color),
       '--energy': activity.energy,
@@ -361,13 +395,14 @@ const placeLabel = computed(() => {
         :size="canvasSize"
         :selected-cell="selectedCell"
         :selected-color="selectedColor?.color"
-        :blooms="blooms"
-        :paused="liveState === 'reconnecting'"
+        :blooms="historyOpen ? [] : blooms"
+        :paused="liveState === 'reconnecting' && !historyOpen"
+        :history="historyOpen"
         @pick="onPick"
         @release="letGo"
       />
       <CanvasNotice
-        v-if="ready"
+        v-if="ready && !historyOpen"
         :message="notice.message"
         :alert="notice.alert"
         :stamp="notice.stamp"
@@ -375,7 +410,7 @@ const placeLabel = computed(() => {
     </main>
 
     <PaletteDock
-      v-show="ready"
+      v-show="ready && !historyOpen"
       :palette="palette"
       :selected-id="selectedColor?.id"
       :place-label="placeLabel"
@@ -384,9 +419,19 @@ const placeLabel = computed(() => {
       :announcement="cooldownAnnouncement"
       @select="selectedColor = $event"
       @place="place"
+      @history="openHistory"
     />
 
-    <ActivityTicker v-show="ready" ref="ticker" />
+    <HistoryDock
+      v-if="ready && historyOpen && canvasSize"
+      :log="historyLog"
+      :size="canvasSize"
+      :draw="drawHistoryFrame"
+      @close="closeHistory"
+      @signed-out="emit('signedOut')"
+    />
+
+    <ActivityTicker v-show="ready && !historyOpen" ref="ticker" />
   </div>
 </template>
 
@@ -466,6 +511,11 @@ const placeLabel = computed(() => {
     grid-area: dock;
     min-height: 0;
     overflow-y: auto;
+  }
+
+  /* The History mode has no ticker: the player has the whole column */
+  .page.history .dock {
+    grid-row: 2 / 4;
   }
 
   /* It starts at the canvas column: a rounded corner there, so it reads as the bar's tray and
