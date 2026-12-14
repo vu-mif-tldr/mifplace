@@ -33,6 +33,9 @@ class FakeSocket extends EventEmitter {
   }
 }
 
+// A budget for all the queues together that no test outside its own describe reaches
+const NO_BUDGET = 1 << 30;
+
 function addFakeSocket(registry: ConnectionRegistry, ip = '127.0.0.1') {
   const socket = new FakeSocket();
   const connection = registry.add(socket as unknown as WebSocket, ip);
@@ -42,7 +45,10 @@ function addFakeSocket(registry: ConnectionRegistry, ip = '127.0.0.1') {
 
 describe('ConnectionRegistry', () => {
   it('registers connections with unique IDs', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
 
     const first = addFakeSocket(registry);
     const second = addFakeSocket(registry);
@@ -54,7 +60,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('counts the connections of one user until they have closed', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const owner = (userId: number) => ({ userId, session: 's' });
     const sockets = [7, 7, 8].map((userId) => {
       const socket = new FakeSocket();
@@ -71,7 +80,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('sends text to one connection', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
 
     const first = addFakeSocket(registry);
     const second = addFakeSocket(registry);
@@ -83,7 +95,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('broadcasts one Buffer of the text to every open connection, as a text frame', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
 
     const first = addFakeSocket(registry);
     const second = addFakeSocket(registry);
@@ -94,12 +109,15 @@ describe('ConnectionRegistry', () => {
     expect(frame).toEqual(Buffer.from('pixels'));
     expect(options).toEqual({ binary: false });
     // The same bytes for both, not a copy each (MP-164)
-    expect(second.socket.send).toHaveBeenCalledWith(frame, { binary: false });
+    expect(second.socket.send).toHaveBeenCalledWith(frame, { binary: false }, expect.any(Function));
     expect(second.socket.send.mock.calls[0][0]).toBe(frame);
   });
 
   it('does not send to a socket that is not open', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const { socket, connection } = addFakeSocket(registry);
 
     socket.readyState = WebSocket.CLOSING;
@@ -112,7 +130,7 @@ describe('ConnectionRegistry', () => {
   });
 
   it('drops a slow client and updates statistics', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 100 });
+    const registry = new ConnectionRegistry({ maxBufferedBytes: 100, maxBufferedTotal: NO_BUDGET });
     const { socket, connection } = addFakeSocket(registry);
 
     socket.bufferedAmount = 101;
@@ -124,13 +142,15 @@ describe('ConnectionRegistry', () => {
     expect(registry.stats()).toEqual({
       open: 0,
       buffered: 0,
+      bufferedMemory: 0,
       slowDropped: 1,
+      overBudgetDropped: 0,
       terminated: 1,
     });
   });
 
   it('sums the bytes queued for the open connections', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 100 });
+    const registry = new ConnectionRegistry({ maxBufferedBytes: 100, maxBufferedTotal: NO_BUDGET });
     const first = addFakeSocket(registry);
     const second = addFakeSocket(registry);
     const closing = addFakeSocket(registry);
@@ -145,7 +165,7 @@ describe('ConnectionRegistry', () => {
   });
 
   it('allows sending at the buffer limit', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 100 });
+    const registry = new ConnectionRegistry({ maxBufferedBytes: 100, maxBufferedTotal: NO_BUDGET });
     const { socket, connection } = addFakeSocket(registry);
 
     socket.bufferedAmount = 100;
@@ -160,7 +180,10 @@ describe('ConnectionRegistry', () => {
     const onMessage = vi.fn();
     const onActivity = vi.fn();
 
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 }, { onMessage, onActivity });
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024, maxBufferedTotal: NO_BUDGET },
+      { onMessage, onActivity }
+    );
 
     const { socket, connection } = addFakeSocket(registry);
 
@@ -172,7 +195,10 @@ describe('ConnectionRegistry', () => {
 
   it('calls the activity hook when a pong arrives', () => {
     const onActivity = vi.fn();
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 }, { onActivity });
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024, maxBufferedTotal: NO_BUDGET },
+      { onActivity }
+    );
 
     const { socket, connection } = addFakeSocket(registry);
 
@@ -183,7 +209,10 @@ describe('ConnectionRegistry', () => {
 
   it('closes binary messages with code 1003', () => {
     const onMessage = vi.fn();
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 }, { onMessage });
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024, maxBufferedTotal: NO_BUDGET },
+      { onMessage }
+    );
 
     const { socket } = addFakeSocket(registry);
 
@@ -194,7 +223,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('terminates a socket when an error occurs', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const { socket } = addFakeSocket(registry);
 
     socket.emit('error', new Error('Socket failure'));
@@ -205,7 +237,10 @@ describe('ConnectionRegistry', () => {
 
   it('removes closed connections and calls onClose', () => {
     const onClose = vi.fn();
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 }, { onClose });
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024, maxBufferedTotal: NO_BUDGET },
+      { onClose }
+    );
 
     const { socket, connection } = addFakeSocket(registry);
 
@@ -216,7 +251,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('pings and closes an open connection', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const { socket, connection } = addFakeSocket(registry);
 
     registry.ping(connection);
@@ -227,7 +265,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('closes all connections', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const first = addFakeSocket(registry);
     const second = addFakeSocket(registry);
 
@@ -239,7 +280,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('does not terminate the same connection twice', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const { socket, connection } = addFakeSocket(registry);
 
     socket.autoClose = false;
@@ -258,7 +302,7 @@ describe('ConnectionRegistry', () => {
   });
 
   it('does not drop a slow client more than once', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 100 });
+    const registry = new ConnectionRegistry({ maxBufferedBytes: 100, maxBufferedTotal: NO_BUDGET });
     const { socket, connection } = addFakeSocket(registry);
 
     socket.autoClose = false;
@@ -276,7 +320,10 @@ describe('ConnectionRegistry', () => {
     const onMessage = vi.fn();
     const onActivity = vi.fn();
 
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 }, { onMessage, onActivity });
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024, maxBufferedTotal: NO_BUDGET },
+      { onMessage, onActivity }
+    );
 
     const { socket, connection } = addFakeSocket(registry);
 
@@ -294,7 +341,10 @@ describe('ConnectionRegistry', () => {
     const onMessage = vi.fn();
     const onActivity = vi.fn();
 
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 }, { onMessage, onActivity });
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024, maxBufferedTotal: NO_BUDGET },
+      { onMessage, onActivity }
+    );
 
     const { socket } = addFakeSocket(registry);
 
@@ -309,7 +359,10 @@ describe('ConnectionRegistry', () => {
   });
 
   it('does not send or ping while a connection is closing', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const { socket, connection } = addFakeSocket(registry);
 
     socket.autoClose = false;
@@ -330,7 +383,10 @@ describe('ConnectionRegistry', () => {
 
 describe('ConnectionRegistry.closeWhere', () => {
   it('closes only the connections the test picks and counts them', () => {
-    const registry = new ConnectionRegistry({ maxBufferedBytes: 1024 });
+    const registry = new ConnectionRegistry({
+      maxBufferedBytes: 1024,
+      maxBufferedTotal: NO_BUDGET,
+    });
     const mine = new FakeSocket();
     const theirs = new FakeSocket();
     const nobody = new FakeSocket();
@@ -360,5 +416,186 @@ describe('ConnectionRegistry.closeWhere', () => {
     expect(registry.closeWhere(isSlow, 4401, 'Signed out')).toBe(1);
     expect(registry.closeWhere(isSlow, 4401, 'Signed out')).toBe(0);
     expect(slow.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ConnectionRegistry budget for all the queues together', () => {
+  function withQueues(maxBufferedTotal: number, bytes: number[]) {
+    const onOverBudget = vi.fn();
+    const registry = new ConnectionRegistry(
+      { maxBufferedBytes: 1024 * 1024, maxBufferedTotal },
+      { onOverBudget }
+    );
+    const added = bytes.map((amount) => {
+      const fake = addFakeSocket(registry);
+      fake.socket.bufferedAmount = amount;
+      return fake;
+    });
+    return {
+      registry,
+      sockets: added.map(({ socket }) => socket),
+      connections: added.map(({ connection }) => connection),
+      onOverBudget,
+    };
+  }
+
+  // What ws does once a socket has taken the batch: the callback of the n-th send
+  const written = (socket: FakeSocket, n = 0) => (socket.send.mock.calls[n][2] as () => void)();
+
+  it('counts a batch the clients share once', () => {
+    const { registry, sockets } = withQueues(150, [0, 0, 0]);
+
+    for (let i = 0; i < 3; i++) registry.broadcast('x'.repeat(40));
+    // Each client is three batches behind
+    for (const socket of sockets) socket.bufferedAmount = 120;
+    registry.enforceBudget();
+
+    for (const socket of sockets) expect(socket.terminate).not.toHaveBeenCalled();
+    expect(registry.stats()).toMatchObject({ buffered: 360, bufferedMemory: 120 });
+  });
+
+  it('frees a batch when the last queue has written it out', () => {
+    const { registry, sockets } = withQueues(NO_BUDGET, [0, 0]);
+
+    registry.broadcast('x'.repeat(40));
+    expect(registry.stats().bufferedMemory).toBe(40);
+
+    written(sockets[0]);
+    expect(registry.stats().bufferedMemory).toBe(40);
+    written(sockets[1]);
+    expect(registry.stats().bufferedMemory).toBe(0);
+    // A second callback changes nothing
+    written(sockets[1]);
+    expect(registry.stats().bufferedMemory).toBe(0);
+  });
+
+  it('counts what a queue holds of its own beside the batches', () => {
+    const { registry, sockets } = withQueues(NO_BUDGET, [150, 0]);
+    expect(registry.stats().bufferedMemory).toBe(150);
+
+    registry.broadcast('x'.repeat(40));
+    sockets[0].bufferedAmount = 190;
+    sockets[1].bufferedAmount = 40;
+
+    expect(registry.stats().bufferedMemory).toBe(190);
+  });
+
+  it('frees the batches of a connection that closed without writing them out', () => {
+    const { registry, sockets } = withQueues(NO_BUDGET, [0, 0]);
+
+    registry.broadcast('x'.repeat(40));
+    sockets[0].finishClose(1006);
+    expect(registry.stats().bufferedMemory).toBe(40);
+    sockets[1].finishClose(1006);
+    expect(registry.stats().bufferedMemory).toBe(0);
+    // ws calling back afterwards changes nothing
+    written(sockets[0]);
+    expect(registry.stats().bufferedMemory).toBe(0);
+  });
+
+  it('drops the client furthest behind, which alone holds the oldest batch', () => {
+    const { registry, sockets, onOverBudget } = withQueues(100, [0, 0]);
+
+    registry.broadcast('a'.repeat(60));
+    written(sockets[1]);
+    sockets[0].bufferedAmount = 60;
+    // The second batch puts both batches in memory: 120
+    registry.broadcast('b'.repeat(60));
+
+    expect(sockets[0].terminate).toHaveBeenCalledOnce();
+    expect(sockets[1].terminate).not.toHaveBeenCalled();
+    expect(onOverBudget).toHaveBeenCalledWith(1, 120, 60);
+    expect(registry.stats()).toMatchObject({ open: 1, bufferedMemory: 60, overBudgetDropped: 1 });
+  });
+
+  it('drops nobody while the queues fit', () => {
+    const { registry, sockets, onOverBudget } = withQueues(100, [40, 60, 0]);
+
+    registry.enforceBudget();
+
+    for (const socket of sockets) expect(socket.terminate).not.toHaveBeenCalled();
+    expect(onOverBudget).not.toHaveBeenCalled();
+    expect(registry.stats()).toMatchObject({ open: 3, buffered: 100, overBudgetDropped: 0 });
+  });
+
+  it('drops the longest queues first until the rest fit', () => {
+    const { registry, sockets, onOverBudget } = withQueues(100, [30, 80, 10, 50, 0]);
+
+    registry.enforceBudget();
+
+    // 170 queued: without 80 there are 90 left
+    expect(sockets[1].terminate).toHaveBeenCalledOnce();
+    for (const i of [0, 2, 3, 4]) expect(sockets[i].terminate).not.toHaveBeenCalled();
+    expect(onOverBudget).toHaveBeenCalledWith(1, 170, 90);
+    expect(registry.stats()).toMatchObject({
+      open: 4,
+      buffered: 90,
+      slowDropped: 0,
+      overBudgetDropped: 1,
+      terminated: 1,
+    });
+  });
+
+  it('drops as many as it takes', () => {
+    const { registry, sockets, onOverBudget } = withQueues(50, [40, 40, 40, 10]);
+
+    registry.enforceBudget();
+
+    const dropped = sockets.filter((socket) => socket.terminate.mock.calls.length > 0);
+    expect(dropped).toHaveLength(2);
+    expect(sockets[3].terminate).not.toHaveBeenCalled();
+    expect(onOverBudget).toHaveBeenCalledWith(2, 130, 50);
+    expect(registry.stats().overBudgetDropped).toBe(2);
+  });
+
+  it('does not count connections that are already closing', () => {
+    const { registry, sockets } = withQueues(100, [90, 20]);
+    sockets[0].autoClose = false;
+    sockets[0].terminate.mockImplementation(() => {
+      sockets[0].readyState = WebSocket.CLOSING;
+    });
+    registry.enforceBudget();
+    expect(sockets[0].terminate).toHaveBeenCalledOnce();
+
+    // Its queue is no longer counted, and it is not dropped a second time
+    sockets[1].bufferedAmount = 90;
+    registry.enforceBudget();
+    expect(sockets[0].terminate).toHaveBeenCalledOnce();
+    expect(sockets[1].terminate).not.toHaveBeenCalled();
+    expect(registry.stats()).toMatchObject({ open: 1, buffered: 90, overBudgetDropped: 1 });
+  });
+
+  it('checks the budget after every broadcast', () => {
+    const { registry, sockets } = withQueues(100, [70, 50]);
+
+    registry.broadcast('pixels');
+
+    // Both got the batch, then the longer queue was dropped
+    expect(sockets[0].send).toHaveBeenCalledOnce();
+    expect(sockets[1].send).toHaveBeenCalledOnce();
+    expect(sockets[0].terminate).toHaveBeenCalledOnce();
+    expect(sockets[1].terminate).not.toHaveBeenCalled();
+  });
+
+  it('leaves small single messages to the timer', () => {
+    const { registry, sockets, connections } = withQueues(100, [70, 50]);
+
+    registry.send(connections[0], 'online');
+
+    expect(sockets[0].send).toHaveBeenCalledOnce();
+    expect(sockets[0].terminate).not.toHaveBeenCalled();
+  });
+
+  it('checks the budget after a large single message, a catch-up', () => {
+    const { registry, sockets, connections } = withQueues(30_000, [20_000, 0]);
+
+    const catchUp = 'x'.repeat(16 * 1024);
+    registry.send(connections[1], catchUp);
+    // ws counts it in the queue at once
+    sockets[1].bufferedAmount = catchUp.length;
+    registry.send(connections[1], catchUp);
+
+    expect(sockets[0].terminate).toHaveBeenCalledOnce();
+    expect(sockets[1].terminate).not.toHaveBeenCalled();
   });
 });

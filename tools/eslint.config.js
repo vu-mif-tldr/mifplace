@@ -25,9 +25,8 @@ export default tseslint.config(
   },
   {
     // MP-164's memory test of the WebSocket buffers: plain Node scripts run in the load image
-    files: ['load/ws-memory/**/*.cjs'],
+    files: ['load/ws-memory/**/*.{cjs,mjs}'],
     languageOptions: {
-      sourceType: 'commonjs',
       globals: {
         require: 'readonly',
         process: 'readonly',
@@ -39,6 +38,10 @@ export default tseslint.config(
       },
     },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['load/ws-memory/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
   },
   {
     ignores,

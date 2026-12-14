@@ -25,6 +25,7 @@ async function createServer(
     allowedOrigins: [],
     maxPayload: 1024,
     maxBufferedBytes: 1024 * 1024,
+    maxBufferedTotal: 64 * 1024 * 1024,
     liveness,
   });
 
@@ -272,6 +273,39 @@ describe('Live WebSocket transport integration', () => {
     });
 
     expect(transport.registry.stats().terminated).toBe(1);
+  });
+
+  it('frees a batch from memory once the socket has written it out', async () => {
+    const { address, transport } = await createServer();
+    const ws = await connect(`${address}/api/ws`);
+    const received = new Promise<string>((resolve) =>
+      ws.once('message', (data) => resolve(data.toString()))
+    );
+    await vi.waitFor(() => expect(transport.registry.size).toBe(1));
+
+    transport.registry.broadcast('x'.repeat(100_000));
+
+    expect(await received).toHaveLength(100_000);
+    await vi.waitFor(() => expect(transport.registry.stats().bufferedMemory).toBe(0));
+  });
+
+  it('checks the budget of all the queues on the liveness interval', async () => {
+    const { transport } = await createServer(10, {
+      idleMs: 1000,
+      pongTimeoutMs: 1000,
+      intervalMs: 10,
+    });
+    const enforceBudget = vi.spyOn(transport.registry, 'enforceBudget');
+
+    await vi.waitFor(() => expect(enforceBudget.mock.calls.length).toBeGreaterThanOrEqual(2), {
+      timeout: 1000,
+      interval: 10,
+    });
+
+    transport.close();
+    const calls = enforceBudget.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(enforceBudget).toHaveBeenCalledTimes(calls);
   });
 
   it('terminates an oversized message exactly once', async () => {

@@ -44,6 +44,7 @@ export interface ServerStats {
   externalMax: number;
   arrayBuffersMax: number;
   wsBufferedMax: number;
+  wsMemoryMax: number;
   // The database with its WAL at the first and the last sample
   dbFirst: number;
   dbLast: number;
@@ -220,6 +221,7 @@ export function serverStats(samples: readonly Sample[]): ServerStats {
     externalMax: max((s) => s.external),
     arrayBuffersMax: max((s) => s.arrayBuffers),
     wsBufferedMax: max((s) => s.wsBuffered),
+    wsMemoryMax: max((s) => s.wsMemory),
     dbFirst: samples[0]?.dbBytes ?? 0,
     dbLast: samples[samples.length - 1]?.dbBytes ?? 0,
   };
@@ -385,6 +387,7 @@ export function renderMarkdown(result: Result): string {
           'RSS MiB',
           'Buffers MiB',
           'WS queued MiB',
+          'WS memory MiB',
         ],
         result.stress.map((s) => [
           s.rate,
@@ -399,6 +402,7 @@ export function renderMarkdown(result: Result): string {
           mib(s.server.rssMax),
           mib(s.server.arrayBuffersMax),
           mib(s.server.wsBufferedMax),
+          mib(s.server.wsMemoryMax),
         ])
       ),
       ''
@@ -421,7 +425,7 @@ export function renderMarkdown(result: Result): string {
   facts.push(
     `server CPU ${s.cpuAvg} % avg, ${s.cpuMax} % max of one core`,
     `event loop lag p99 ≤ ${s.lagP99} ms, max ${s.lagMax} ms`,
-    `memory RSS ≤ ${mb(s.rssMax)}, heap ≤ ${mb(s.heapMax)}, external ≤ ${mb(s.externalMax)} (Buffers ${mb(s.arrayBuffersMax)}), queued for WebSockets ≤ ${mb(s.wsBufferedMax)} summed over the clients`,
+    `memory RSS ≤ ${mb(s.rssMax)}, heap ≤ ${mb(s.heapMax)}, external ≤ ${mb(s.externalMax)} (Buffers ${mb(s.arrayBuffersMax)}), queued for WebSockets ≤ ${mb(s.wsBufferedMax)} summed over the clients, ≤ ${mb(s.wsMemoryMax)} in memory`,
     `database ${mb(s.dbFirst)} → ${mb(s.dbLast)} (with WAL)`
   );
   out.push(...facts.map((f) => `- ${f}`), '');

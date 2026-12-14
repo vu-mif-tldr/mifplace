@@ -69,7 +69,7 @@ startProbe(
     report('sample', sample);
   },
   1000,
-  () => liveStats().buffered
+  () => liveStats()
 );
 
 const probePort = Number(process.env.LOAD_PROBE_PORT);

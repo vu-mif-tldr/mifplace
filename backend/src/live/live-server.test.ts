@@ -64,6 +64,7 @@ async function start(options: Partial<LiveServerOptions> = {}) {
       allowedOrigins: [],
       maxPayload: 1024,
       maxBufferedBytes: 1024 * 1024,
+      maxBufferedTotal: 64 * 1024 * 1024,
       batchMs: 20,
       maxBacklog: 100,
       onlineMs: 20,
@@ -461,7 +462,14 @@ describe('live server', () => {
     await connect(ws);
 
     const health = (await (await fetch(`${http}/health`)).json()) as { WS: unknown };
-    expect(health.WS).toEqual({ open: 2, buffered: 0, slowDropped: 0, terminated: 0 });
+    expect(health.WS).toEqual({
+      open: 2,
+      buffered: 0,
+      bufferedMemory: 0,
+      slowDropped: 0,
+      overBudgetDropped: 0,
+      terminated: 0,
+    });
   });
 
   it('closes every client with 1001 on shutdown and sends no pending batch', async () => {

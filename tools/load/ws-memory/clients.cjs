@@ -1,4 +1,4 @@
-// MP-164: the clients for server.cjs. They read normally for a few seconds, then only in a short
+// MP-164: the clients for server.mjs. They read normally for a few seconds, then only in a short
 // burst every few seconds, so their queues on the server grow and are written out in pieces: a
 // page on a bad network, or k6 falling behind. Runs in the load image; run.sh starts it.
 //

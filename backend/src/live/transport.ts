@@ -7,10 +7,9 @@ import {
   startLivenessCheck,
 } from './liveness.js';
 import { attachGateway, type GatewayOptions } from './gateway.js';
-import { ConnectionRegistry, type Connection } from './registry.js';
+import { ConnectionRegistry, type Connection, type RegistryOptions } from './registry.js';
 
-export interface LiveTransportOptions extends GatewayOptions {
-  maxBufferedBytes: number;
+export interface LiveTransportOptions extends GatewayOptions, RegistryOptions {
   liveness?: {
     idleMs: number;
     pongTimeoutMs: number;
@@ -46,7 +45,7 @@ export function attachLiveTransport(
   });
 
   const registry = new ConnectionRegistry(
-    { maxBufferedBytes: options.maxBufferedBytes },
+    { maxBufferedBytes: options.maxBufferedBytes, maxBufferedTotal: options.maxBufferedTotal },
     {
       onActivity(connection) {
         tracker.touch(connection.id, Date.now());
@@ -60,6 +59,13 @@ export function attachLiveTransport(
         tracker.forget(connection.id);
         connections.delete(connection.id);
         options.onDisconnect?.(connection);
+      },
+
+      onOverBudget(dropped, before, after) {
+        const mib = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+        console.warn(
+          `WebSocket queues above WS_MAX_BUFFERED_TOTAL: dropped ${dropped} furthest behind, ${mib(before)} → ${mib(after)} MiB in memory`
+        );
       },
     }
   );
@@ -84,6 +90,10 @@ export function attachLiveTransport(
       }
     },
   });
+
+  // Between the batches too: a wave of reconnecting clients gets its catch-ups with send
+  const budgetCheck = setInterval(() => registry.enforceBudget(), liveness.intervalMs);
+  budgetCheck.unref();
 
   let closed = false;
 
@@ -115,6 +125,7 @@ export function attachLiveTransport(
 
       gateway.close();
       livenessCheck.stop();
+      clearInterval(budgetCheck);
 
       registry.closeAll(1001, 'Server shutting down');
 

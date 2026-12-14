@@ -58,6 +58,7 @@ const sample = (t: number, extra: Partial<Sample> = {}): Sample => ({
   external: 20,
   arrayBuffers: 10,
   wsBuffered: 0,
+  wsMemory: 0,
   dbBytes: 1000,
   ...extra,
 });
@@ -129,7 +130,7 @@ describe('serverStats', () => {
   test('the worst second and the average CPU', () => {
     const stats = serverStats([
       sample(1, { cpu: 20, lagP99: 5, dbBytes: 1000 }),
-      sample(2, { cpu: 40, lagMax: 30, rss: 300, wsBuffered: 4096, dbBytes: 2000 }),
+      sample(2, { cpu: 40, lagMax: 30, rss: 300, wsBuffered: 4096, wsMemory: 512, dbBytes: 2000 }),
     ]);
     expect(stats).toEqual({
       samples: 2,
@@ -142,6 +143,7 @@ describe('serverStats', () => {
       externalMax: 20,
       arrayBuffersMax: 10,
       wsBufferedMax: 4096,
+      wsMemoryMax: 512,
       dbFirst: 1000,
       dbLast: 2000,
     });
@@ -202,7 +204,7 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('snapshot 38.1 KiB (11.2 KiB gzip, 11.7 KiB zstd)');
     expect(markdown).toContain('memory RSS ≤ 200 MiB');
     expect(markdown).toContain('queued for WebSockets ≤ 3 MiB summed over the clients');
-    expect(markdown).toContain('| RSS MiB | Buffers MiB | WS queued MiB |');
+    expect(markdown).toContain('| RSS MiB | Buffers MiB | WS queued MiB | WS memory MiB |');
   });
 
   test('startup: the start on the whole log and the restart from the saved canvas', () => {

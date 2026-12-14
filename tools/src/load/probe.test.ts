@@ -34,11 +34,12 @@ describe('startProbe', () => {
       path.join(dir, 'x.db'),
       (s) => samples.push(s),
       20,
-      () => 4096
+      () => ({ buffered: 4096, bufferedMemory: 1024 })
     );
     await new Promise((resolve) => setTimeout(resolve, 60));
     stop();
     expect(samples[0].wsBuffered).toBe(4096);
+    expect(samples[0].wsMemory).toBe(1024);
   });
 
   test('a sample every interval until stopped', async () => {
@@ -57,6 +58,7 @@ describe('startProbe', () => {
     expect(first.external).toBeGreaterThan(0);
     expect(first.arrayBuffers).toBeGreaterThanOrEqual(0);
     expect(first.wsBuffered).toBe(0);
+    expect(first.wsMemory).toBe(0);
     expect(first.cpu).toBeGreaterThanOrEqual(0);
     expect(first.lagP99).toBeGreaterThanOrEqual(0);
     expect(first.lagMax).toBeGreaterThanOrEqual(first.lagP50);
