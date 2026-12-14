@@ -1,5 +1,7 @@
 import type { CanvasArea, CanvasSize } from '@mifplace/shared';
+import * as os from 'node:os';
 import type {
+  CanvasSnapshotRow,
   EventRow,
   MifDb,
   NewEvent,
@@ -9,16 +11,79 @@ import type {
   RestoredArea,
 } from '@mifplace/db';
 import { CanvasStore, type CanvasEvent } from './canvas-state.js';
+import type { Checkpoint } from './live/protocol.js';
 
 // The canvas in memory and the event log together: the log is the source of truth,
 // memory is a copy of it that GET /api/canvas reads.
 
-// Builds the canvas from the whole log, once at start. The size is passed in:
-// it is read once at start, so this does not ask the database for it.
+// Builds the canvas from the whole log. The size is passed in: it is read once at start, so
+// this does not ask the database for it. The start uses restoreCanvas, which begins from the
+// saved canvas when it can; this is the reference it must always agree with.
 export function loadCanvas(mifDb: MifDb, size: CanvasSize): CanvasStore {
   const canvas = new CanvasStore(size);
-  for (const row of mifDb.iterateEvents(0)) canvas.apply(toCanvasEvent(row));
+  replay(mifDb, canvas, 0);
   return canvas;
+}
+
+// What restoreCanvas did, for the log of the start and the load test
+export interface RestoredCanvas {
+  canvas: CanvasStore;
+  // The last event of the saved canvas it started from; null when it replayed the whole log
+  saved: Checkpoint | null;
+  // Why the saved canvas was not used; undefined when it was
+  skipped?: string;
+  // Events applied from the log on top of the saved canvas (or all of them)
+  replayed: number;
+}
+
+// The canvas at start (MP-166): the saved canvas plus the events after it, so the start does
+// not grow with the log. The saved canvas is only a copy of the log: if there is none, or it
+// does not match the log or the size, the whole log is replayed as before.
+export function restoreCanvas(mifDb: MifDb, size: CanvasSize): RestoredCanvas {
+  const saved = mifDb.getCanvasSnapshot();
+  const skipped = whySkip(mifDb, size, saved);
+  if (skipped !== undefined || !saved) {
+    const canvas = new CanvasStore(size);
+    return { canvas, saved: null, skipped, replayed: replay(mifDb, canvas, 0) };
+  }
+  const checkpoint = { eventId: saved.last_event_id, timestamp: saved.last_event_at };
+  const canvas = CanvasStore.fromSaved(size, saved.pixels, checkpoint);
+  return { canvas, saved: checkpoint, replayed: replay(mifDb, canvas, checkpoint.eventId) };
+}
+
+// Why the saved canvas cannot be the start, undefined when it can
+function whySkip(
+  mifDb: MifDb,
+  { width, height }: CanvasSize,
+  saved: CanvasSnapshotRow | undefined
+): string | undefined {
+  if (!saved) return 'no saved canvas';
+  // The bytes are Int32Array's, in the machine's order; the format is little-endian
+  if (os.endianness() !== 'LE') return 'a big-endian machine cannot read the saved canvas';
+  if (saved.width !== width || saved.height !== height) {
+    return `the saved canvas is ${saved.width}x${saved.height}, the canvas ${width}x${height}`;
+  }
+  if (saved.pixels.byteLength !== width * height * 4) {
+    return `the saved canvas has ${saved.pixels.byteLength} bytes instead of ${width * height * 4}`;
+  }
+  // Both the id and its time: a database restored from a backup can give an old id to a new
+  // event (ADR-0003), and a log without that event is not the one the canvas was saved from
+  const at = mifDb.getEventTimestamp(saved.last_event_id);
+  if (at === undefined) return `its last event ${saved.last_event_id} is not in the log`;
+  if (at !== saved.last_event_at) {
+    return `its last event ${saved.last_event_id} has another time in the log`;
+  }
+  return undefined;
+}
+
+// Applies the events after afterId to the canvas and returns how many
+function replay(mifDb: MifDb, canvas: CanvasStore, afterId: number): number {
+  let count = 0;
+  for (const row of mifDb.iterateEvents(afterId)) {
+    canvas.apply(toCanvasEvent(row));
+    count += 1;
+  }
+  return count;
 }
 
 // Saves a new pixel and returns it as stored: with its event id and the one timestamp that

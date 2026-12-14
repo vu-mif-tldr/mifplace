@@ -13,6 +13,11 @@
 #   CLERK_SECRET_KEY=sk_live_...
 #   CLERK_WEBHOOK_SIGNING_SECRET=whsec_...   # Webhooks → the endpoint of /api/webhooks/clerk, see README.md
 #   ADMIN_EMAILS=...        # who may block accounts (/api/admin), comma-separated addresses
+#
+# Optional, the image has the defaults (Dockerfile, .env.example):
+#
+#   CANVAS_SNAPSHOT_EVENTS=10000   # save the canvas for the next start after this many events,
+#   CANVAS_SNAPSHOT_SECONDS=300    # or this often if anything changed (MP-166); 0 turns one off
 
 name: mifplace-prod
 

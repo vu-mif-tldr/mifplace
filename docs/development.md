@@ -82,15 +82,19 @@ The picture of a link to the site in chats (`frontend/public/og-image.png`, 1200
 
 There is one `.env` in the root (copy of `.env.example`). The backend, `db:setup`, the tools and the MCP server all read it. Variables from the shell, Docker or `.mcp.json` win over the file.
 
-| Variable                 | Default     | Meaning                                                                  |
-| ------------------------ | ----------- | ------------------------------------------------------------------------ |
-| `DB_PATH`                | none        | SQLite file, required. A relative path is taken from the repository root |
-| `PORT`                   | `3000`      | Backend port                                                             |
-| `HOST`                   | `127.0.0.1` | Backend address; `0.0.0.0` in Docker                                     |
-| `PIXEL_COOLDOWN_SECONDS` | `60`        | One pixel per person per this many seconds; `0` turns the cooldown off   |
-| `WS_*`                   | see below   | Live updates over WebSocket                                              |
+| Variable                  | Default     | Meaning                                                                        |
+| ------------------------- | ----------- | ------------------------------------------------------------------------------ |
+| `DB_PATH`                 | none        | SQLite file, required. A relative path is taken from the repository root       |
+| `PORT`                    | `3000`      | Backend port                                                                   |
+| `HOST`                    | `127.0.0.1` | Backend address; `0.0.0.0` in Docker                                           |
+| `PIXEL_COOLDOWN_SECONDS`  | `60`        | One pixel per person per this many seconds; `0` turns the cooldown off         |
+| `CANVAS_SNAPSHOT_EVENTS`  | `10000`     | Save the canvas for the next start after this many events; `0`: never by count |
+| `CANVAS_SNAPSHOT_SECONDS` | `300`       | ...or this often if anything changed; `0`: never by time                       |
+| `WS_*`                    | see below   | Live updates over WebSocket                                                    |
 
 The WebSocket settings (`WS_BATCH_MS`, `WS_IDLE_PING_MS`, `WS_PONG_TIMEOUT_MS`, `WS_LIVENESS_CHECK_MS`, `WS_MAX_CONNECTIONS`, `WS_MAX_CONNECTIONS_PER_USER`, `WS_MAX_BACKLOG`, `WS_MAX_BUFFERED_BYTES`, `WS_ALLOWED_ORIGINS`) are described in `.env.example`; the defaults are those of [api.md](api.md). A value that is not a positive integer stops the server at start. `PIXEL_COOLDOWN_SECONDS` takes a whole number from 0 to 86400; anything else stops the server too. It is the cooldown until an administrator sets another one (`POST /api/admin/cooldown` in [api.md](api.md)), which is stored in the database and wins from then on. `TRUST_PROXY`, `ALLOWED_EMAIL_DOMAINS`, `ADMIN_EMAILS` and the Clerk keys are described there too.
+
+**The canvas at start** (MP-166). The server keeps the canvas in memory and builds it at start from the saved canvas in the table `canvas_snapshot` (migration 016) plus the events after it, so the start does not grow with the log. It saves the canvas after `CANVAS_SNAPSHOT_EVENTS` events or every `CANVAS_SNAPSHOT_SECONDS` if anything changed, and also at start and at shutdown (`backend/src/canvas-snapshot.ts`). Both take a whole number, `0` turns that trigger off, the seconds at most 86400. The saved canvas is only a copy of the log (ADR-0001): if there is none, its size is not the canvas's, or its last event is not in the log with the same time (a restored backup, ADR-0003), the start replays the whole log as before and says why in the log line `Canvas loaded up to event … from …` (`restoreCanvas` in `backend/src/canvas-log.ts`). Deleting the row is always safe.
 
 **Limits.** The `RATE_LIMIT_*` settings count requests per IP and, for the routes with a session, per user (`*_PER_USER_*`); the table is in [api.md](api.md). The body size limits are fixed in `backend/src/request-limits.ts`. A refused request (`429`, `413`, a refused live connection) leaves one line in the backend log, `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 1`, at most once a minute per client and limit (`backend/src/rejections.ts`). A new limit gets its setting name as the first argument of `limiter()` or `perUser()` in `rate-limits.ts`, which is what the log line shows.
 

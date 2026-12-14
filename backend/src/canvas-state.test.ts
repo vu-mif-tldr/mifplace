@@ -94,3 +94,41 @@ describe('CanvasStore.serialized', () => {
     assert.equal(canvas.serialized().eventId, 2);
   });
 });
+
+describe('CanvasStore saved (MP-166)', () => {
+  it('comes back from its pixel bytes with the same pixels and checkpoint', () => {
+    const canvas = new CanvasStore(size);
+    canvas.apply({ eventId: 1, pos: 5, colorId: 7, timestamp: 1000 });
+    canvas.apply({ eventId: 2, pos: 11, colorId: 4, timestamp: 2000 });
+    const bytes = new Uint8Array(canvas.pixelBytes());
+
+    const restored = CanvasStore.fromSaved(size, bytes, canvas.checkpoint);
+    assert.deepEqual(restored.snapshot(), canvas.snapshot());
+    assert.deepEqual(restored.size, size);
+  });
+
+  it('reads bytes that do not start at a multiple of 4', () => {
+    const canvas = new CanvasStore(size);
+    canvas.apply({ eventId: 1, pos: 0, colorId: 3, timestamp: 1000 });
+    const padded = new Uint8Array(1 + 48);
+    padded.set(canvas.pixelBytes(), 1);
+
+    const restored = CanvasStore.fromSaved(size, padded.subarray(1), canvas.checkpoint);
+    assert.deepEqual(restored.snapshot(), canvas.snapshot());
+  });
+
+  it('pixelBytes is a view: 4 bytes per cell, following later applies', () => {
+    const canvas = new CanvasStore(size);
+    const bytes = canvas.pixelBytes();
+    assert.equal(bytes.byteLength, 48);
+    canvas.apply({ eventId: 1, pos: 2, colorId: 9, timestamp: 1000 });
+    assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getInt32(2 * 4, true), 9);
+  });
+
+  it('refuses bytes of another size', () => {
+    assert.throws(
+      () => CanvasStore.fromSaved(size, new Uint8Array(44), { eventId: 1, timestamp: 1 }),
+      /44 bytes, 4x3 needs 48/
+    );
+  });
+});

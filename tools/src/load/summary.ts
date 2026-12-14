@@ -69,13 +69,38 @@ export interface SpikeStats {
   networkErrors: number;
 }
 
+// One start of the server: how it built the canvas in memory (BootResult of backend/src/boot.ts)
+export interface StartStats {
+  canvasLoadMs: number;
+  // The last event of the canvas, where the live stream starts
+  lastEventId: number;
+  // The last event of the saved canvas it started from; null: it replayed the whole log
+  canvasSavedUpTo: number | null;
+  // Events read from the log on top of the saved canvas, or all of them
+  canvasReplayedEvents: number;
+}
+
+// "from the whole log, 1000000 events, in 240 ms" or "from the canvas saved at event 1000000
+// and 0 events after it in 1 ms"
+export function describeStart(
+  start: Partial<StartStats> & Pick<StartStats, 'canvasLoadMs' | 'lastEventId'>
+): string {
+  // A start from the saved canvas takes well under a millisecond: one decimal below 10 ms
+  const ms = `${start.canvasLoadMs < 10 ? round(start.canvasLoadMs) : Math.round(start.canvasLoadMs)} ms`;
+  if (start.canvasSavedUpTo === undefined || start.canvasSavedUpTo === null) {
+    return `canvas from the whole log, ${start.canvasReplayedEvents ?? start.lastEventId} events, in ${ms}`;
+  }
+  return `canvas from the one saved at event ${start.canvasSavedUpTo} and ${start.canvasReplayedEvents ?? 0} events after it in ${ms}`;
+}
+
 export interface Result {
   scenario: string;
   date: string;
   settings: Record<string, string | number | boolean>;
   machine: Record<string, string | number>;
-  // Reading the log into memory at start, up to its last event
-  startup?: { canvasLoadMs: number; lastEventId: number };
+  // Building the canvas in memory at start; restart: the second start of the startup
+  // scenario, on the same database, from the canvas the first one saved (MP-166)
+  startup?: StartStats & { restart?: StartStats };
   snapshot?: { bytes: number; gzipBytes: number; zstdBytes?: number; ms: number };
   // k6 exit code: 0 all thresholds met, 99 some crossed
   k6Exit?: number;
@@ -296,9 +321,8 @@ export function renderMarkdown(result: Result): string {
   const s = result.server;
   const facts: string[] = [];
   if (result.startup) {
-    facts.push(
-      `canvas restored at start from ${result.startup.lastEventId} events in ${Math.round(result.startup.canvasLoadMs)} ms`
-    );
+    facts.push(`start: ${describeStart(result.startup)}`);
+    if (result.startup.restart) facts.push(`restart: ${describeStart(result.startup.restart)}`);
   }
   if (result.snapshot) {
     const z =

@@ -11,7 +11,8 @@
 //    server.log) and prints the Markdown.
 //
 // Scenarios: steady, spike, live, stress (see mifplace.js) and startup (only the start and
-// the snapshot, no k6). Options:
+// the snapshot, no k6: the server starts on the seeded log, which it replays whole, then stops
+// and starts again on the same database, from the canvas it saved, MP-166). Options:
 //   --users 2000         users in the database and in the scenario
 //   --share 1            share of the users placing pixels (steady, live)
 //   --duration 3m        length of steady and live
@@ -40,8 +41,10 @@ import {
   endpointsOf,
   liveOf,
   renderMarkdown,
+  describeStart,
   spikeOf,
   serverStats,
+  type StartStats,
   stressOf,
   type K6Summary,
   type Result,
@@ -51,7 +54,6 @@ const SCENARIOS = ['steady', 'spike', 'live', 'stress', 'startup'];
 const TOOLS = path.join(REPO_ROOT, 'tools');
 const LOAD_DIR = path.join(REPO_ROOT, 'data', 'load');
 const K6_SCRIPT = path.join(TOOLS, 'load', 'mifplace.js');
-const IMAGE = 'mifplace-load';
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -86,6 +88,9 @@ const events = Number(opts.events);
 const [width, height] = opts.size.split('x').map(Number);
 const port = Number(opts.port);
 const target = opts.target?.replace(/\/+$/, '');
+// Image and container of --docker, one per port, so runs from other worktrees on other ports
+// neither replace each other's image nor remove each other's container
+const IMAGE = `mifplace-load-${port}`;
 const base = target ?? `http://127.0.0.1:${port}`;
 if (![users, events, width, height, port].every((n) => Number.isInteger(n) && n > 0)) {
   console.error('--users, --events, --size and --port must be positive whole numbers');
@@ -126,12 +131,17 @@ const outDir = path.join(LOAD_DIR, 'results', `${stamp}-${scenario}${where}`);
 fs.mkdirSync(outDir, { recursive: true });
 const serverLog = fs.createWriteStream(path.join(outDir, 'server.log'));
 
-type Startup = NonNullable<Result['startup']> & { node?: string };
+// What server.ts reports: the BootResult of the backend and its Node
+type Startup = Pick<StartStats, 'canvasLoadMs' | 'lastEventId'> &
+  Partial<Pick<StartStats, 'canvasSavedUpTo' | 'canvasReplayedEvents'>> & { node?: string };
 
 // The load server of the run, wherever it runs
 interface LoadServer {
   // Resolves once it answers /health and has reported its start
   ready(): Promise<Startup>;
+  // Stops a server this run started and starts it again on the same database; resolves like
+  // ready. Undefined for a server it did not start (--target).
+  restart?(): Promise<Startup>;
   // The samples taken after this Unix ms (its own clock)
   samples(since: number): Promise<Sample[]>;
   // Its clock minus ours, ms (0 when it runs here)
@@ -175,16 +185,10 @@ function startLocal(): LoadServer {
     ALLOWED_EMAIL_DOMAINS: 'vu.lt',
   };
 
-  let child: ChildProcess;
+  const runDb = path.join(LOAD_DIR, 'run.db');
   if (!opts.docker) {
-    const runDb = path.join(LOAD_DIR, 'run.db');
     for (const suffix of ['', '-wal', '-shm']) fs.rmSync(runDb + suffix, { force: true });
     fs.copyFileSync(template, runDb);
-    child = spawn(process.execPath, ['--import', 'tsx', path.join(TOOLS, 'src/load/server.ts')], {
-      cwd: TOOLS,
-      env: { PATH: process.env.PATH ?? '', ...serverEnv, HOST: '127.0.0.1', DB_PATH: runDb },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
   } else {
     console.log(`Building the Docker image ${IMAGE}…`);
     const build = spawnSync(
@@ -194,14 +198,31 @@ function startLocal(): LoadServer {
     );
     if (build.status !== 0) throw new Error('docker build failed');
     spawnSync('docker', ['rm', '-f', IMAGE], { stdio: 'ignore' });
+  }
+
+  // The first start creates the process or container, a restart starts it again: the same
+  // database, the container's own file system kept between docker stop and docker start
+  let started = false;
+  function spawnServer(): ChildProcess {
+    const first = !started;
+    started = true;
+    if (!opts.docker) {
+      return spawn(process.execPath, ['--import', 'tsx', path.join(TOOLS, 'src/load/server.ts')], {
+        cwd: TOOLS,
+        env: { PATH: process.env.PATH ?? '', ...serverEnv, HOST: '127.0.0.1', DB_PATH: runDb },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    }
+    if (!first)
+      return spawn('docker', ['start', '-a', IMAGE], { stdio: ['ignore', 'pipe', 'pipe'] });
     const env = { ...serverEnv, HOST: '0.0.0.0', DB_PATH: '/tmp/run.db' };
     // The database goes into the container's own file system: WAL does not work on a bind
-    // mount from macOS (configureDb in db/src/db.ts)
-    child = spawn(
+    // mount from macOS (configureDb in db/src/db.ts). Copied only on the first start. No --rm,
+    // so a restart finds it; stop() removes the container.
+    return spawn(
       'docker',
       [
         'run',
-        '--rm',
         '--name',
         IMAGE,
         `--cpus=${opts.cpus}`,
@@ -214,7 +235,7 @@ function startLocal(): LoadServer {
         IMAGE,
         'sh',
         '-c',
-        `cp /load/${path.basename(template)} /tmp/run.db && exec node --import tsx src/load/server.ts`,
+        `[ -f /tmp/run.db ] || cp /load/${path.basename(template)} /tmp/run.db; exec node --import tsx src/load/server.ts`,
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] }
     );
@@ -222,40 +243,67 @@ function startLocal(): LoadServer {
 
   const samples: Sample[] = [];
   let startup: Startup | undefined;
-  const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
-  let lineBuffer = '';
-  child.stdout!.on('data', (chunk: Buffer) => {
-    lineBuffer += chunk.toString();
-    let newline: number;
-    while ((newline = lineBuffer.indexOf('\n')) >= 0) {
-      const line = lineBuffer.slice(0, newline);
-      lineBuffer = lineBuffer.slice(newline + 1);
-      if (line.startsWith('@load ')) {
-        const { type, ...data } = JSON.parse(line.slice(6));
-        if (type === 'sample') samples.push(data as Sample);
-        if (type === 'startup') startup = data as Startup;
-      } else {
-        serverLog.write(`${line}\n`);
+  let child: ChildProcess;
+  let exited: Promise<number | null>;
+  function attach(started: ChildProcess) {
+    child = started;
+    startup = undefined;
+    exited = new Promise((resolve) => started.on('exit', (code) => resolve(code)));
+    let lineBuffer = '';
+    started.stdout!.on('data', (chunk: Buffer) => {
+      lineBuffer += chunk.toString();
+      let newline: number;
+      while ((newline = lineBuffer.indexOf('\n')) >= 0) {
+        const line = lineBuffer.slice(0, newline);
+        lineBuffer = lineBuffer.slice(newline + 1);
+        if (line.startsWith('@load ')) {
+          const { type, ...data } = JSON.parse(line.slice(6));
+          if (type === 'sample') samples.push(data as Sample);
+          if (type === 'startup') startup = data as Startup;
+        } else {
+          serverLog.write(`${line}\n`);
+        }
       }
+    });
+    started.stderr!.on('data', (chunk: Buffer) => {
+      serverLog.write(chunk);
+      process.stderr.write(`[server] ${chunk}`);
+    });
+  }
+  attach(spawnServer());
+
+  async function ready(): Promise<Startup> {
+    const deadline = Date.now() + 300_000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) {
+        throw new Error(`The server stopped (exit ${child.exitCode}), see ${outDir}/server.log`);
+      }
+      if (startup && (await healthy())) return startup;
+      await sleep(200);
     }
-  });
-  child.stderr!.on('data', (chunk: Buffer) => {
-    serverLog.write(chunk);
-    process.stderr.write(`[server] ${chunk}`);
-  });
+    throw new Error('The server did not answer /health within 5 minutes');
+  }
+
+  // SIGTERM, as docker stop sends it: the server saves the canvas and closes the database
+  async function halt(): Promise<number | null> {
+    if (child.exitCode !== null) return child.exitCode;
+    if (opts.docker) spawnSync('docker', ['stop', '-t', '20', IMAGE], { stdio: 'ignore' });
+    else child.kill('SIGTERM');
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 30_000);
+    const code = await exited;
+    clearTimeout(timeout);
+    return code;
+  }
 
   return {
     dbBytesBefore: fileBytes(template),
-    async ready() {
-      const deadline = Date.now() + 300_000;
-      while (Date.now() < deadline) {
-        if (child.exitCode !== null) {
-          throw new Error(`The server stopped (exit ${child.exitCode}), see ${outDir}/server.log`);
-        }
-        if (startup && (await healthy())) return startup;
-        await sleep(200);
-      }
-      throw new Error('The server did not answer /health within 5 minutes');
+    ready,
+    async restart() {
+      const code = await halt();
+      if (code !== 0) throw new Error(`The server exited with ${code} before the restart`);
+      serverLog.write('--- restart on the same database ---\n');
+      attach(spawnServer());
+      return ready();
     },
     async samples(since) {
       return samples.filter((s) => s.t > since);
@@ -264,12 +312,8 @@ function startLocal(): LoadServer {
       return 0;
     },
     async stop() {
-      if (child.exitCode !== null) return child.exitCode;
-      if (opts.docker) spawnSync('docker', ['stop', '-t', '20', IMAGE], { stdio: 'ignore' });
-      else child.kill('SIGTERM');
-      const timeout = setTimeout(() => child.kill('SIGKILL'), 30_000);
-      const code = await exited;
-      clearTimeout(timeout);
+      const code = await halt();
+      if (opts.docker) spawnSync('docker', ['rm', '-f', IMAGE], { stdio: 'ignore' });
       return code;
     },
   };
@@ -373,6 +417,16 @@ function runK6(
   );
 }
 
+// What the result keeps of a start. A server built before MP-166 reports neither field.
+function startOf(start: Startup): StartStats {
+  return {
+    canvasLoadMs: start.canvasLoadMs,
+    lastEventId: start.lastEventId,
+    canvasSavedUpTo: start.canvasSavedUpTo ?? null,
+    canvasReplayedEvents: start.canvasReplayedEvents ?? start.lastEventId,
+  };
+}
+
 const server = target ? attachRemote() : startLocal();
 process.on('SIGINT', () => {
   void server.stop().then(() => process.exit(130));
@@ -381,10 +435,15 @@ process.on('SIGINT', () => {
 let result: Result | undefined;
 let samples: Sample[] = [];
 try {
-  const startup = await server.ready();
-  console.log(
-    `Server up: ${startup.lastEventId} events restored in ${Math.round(startup.canvasLoadMs)} ms`
-  );
+  let startup = await server.ready();
+  console.log(`Server up: ${describeStart(startup)}`);
+  // startup: the second start, from the canvas the first one saved (MP-166)
+  let firstStart: Startup | undefined;
+  if (scenario === 'startup' && server.restart) {
+    firstStart = startup;
+    startup = await server.restart();
+    console.log(`Server up again: ${describeStart(startup)}`);
+  }
   const clockOffset = await server.clockOffset();
   const snapshot = await measureSnapshot();
   const quietFrom = Date.now();
@@ -459,7 +518,10 @@ try {
           node: startup.node ?? 'unknown',
           k6,
         },
-    startup: { canvasLoadMs: startup.canvasLoadMs, lastEventId: startup.lastEventId },
+    startup: {
+      ...startOf(firstStart ?? startup),
+      ...(firstStart ? { restart: startOf(startup) } : {}),
+    },
     snapshot,
     k6Exit,
     endpoints: endpointsOf(summary),

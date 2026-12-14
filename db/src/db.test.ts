@@ -1112,3 +1112,73 @@ describe('MifDb locked areas and restore (MP-153)', () => {
     assert.throws(() => log('repaint', null), /CHECK constraint/);
   });
 });
+
+describe('MifDb saved canvas (MP-166)', () => {
+  function openMif() {
+    const db = new Database(':memory:');
+    migrate(db, loadMigrations(MIGRATIONS_DIR));
+    return new MifDb(db);
+  }
+
+  // A 2x1 canvas: cell 0 color 5, cell 1 unpainted (-1), as little-endian Int32
+  const pixels = new Uint8Array(new Int32Array([5, -1]).buffer);
+  const snapshot = {
+    last_event_id: 7,
+    last_event_at: 7000,
+    width: 2,
+    height: 1,
+    pixels,
+    saved_at: 8000,
+  };
+
+  it('has none until one is saved, then gives back what was saved', () => {
+    const mif = openMif();
+    assert.equal(mif.getCanvasSnapshot(), undefined);
+
+    mif.saveCanvasSnapshot(snapshot);
+    const read = mif.getCanvasSnapshot();
+    assert.deepEqual(read, snapshot);
+    assert.ok(read && read.pixels instanceof Uint8Array && read.pixels.byteOffset === 0);
+    assert.deepEqual([...new Int32Array(read.pixels.buffer)], [5, -1]);
+    mif.close();
+  });
+
+  it('keeps only the newest one', () => {
+    const mif = openMif();
+    mif.saveCanvasSnapshot(snapshot);
+    const newer = new Uint8Array(new Int32Array([5, 3]).buffer);
+    mif.saveCanvasSnapshot({ ...snapshot, last_event_id: 9, last_event_at: 9000, pixels: newer });
+
+    assert.deepEqual(mif.getCanvasSnapshot(), {
+      ...snapshot,
+      last_event_id: 9,
+      last_event_at: 9000,
+      pixels: newer,
+    });
+    mif.close();
+  });
+
+  it('saves the bytes of a view, not of the whole buffer under it', () => {
+    const mif = openMif();
+    const big = new Int32Array([99, 5, -1, 99]);
+    const view = new Uint8Array(big.buffer, 4, 8);
+    mif.saveCanvasSnapshot({ ...snapshot, pixels: view });
+
+    assert.deepEqual(mif.getCanvasSnapshot()?.pixels, pixels);
+    mif.close();
+  });
+
+  it('refuses pixels of the wrong length for the size and an empty canvas', () => {
+    const mif = openMif();
+    assert.throws(
+      () => mif.saveCanvasSnapshot({ ...snapshot, width: 3 }),
+      /CHECK constraint failed/
+    );
+    assert.throws(
+      () => mif.saveCanvasSnapshot({ ...snapshot, last_event_id: 0 }),
+      /CHECK constraint failed/
+    );
+    assert.equal(mif.getCanvasSnapshot(), undefined);
+    mif.close();
+  });
+});

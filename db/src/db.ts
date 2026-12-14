@@ -169,6 +169,18 @@ export interface EventRow {
   timestamp: number;
 }
 
+// The saved canvas (migration 016, MP-166): the color id of every cell as the bytes of an
+// Int32Array (little-endian, 4 per cell) and the last event in it. A copy of the log up to
+// last_event_id, never a source of truth: the backend checks it against the log at start.
+export interface CanvasSnapshotRow {
+  last_event_id: number;
+  last_event_at: number;
+  width: number;
+  height: number;
+  pixels: Uint8Array;
+  saved_at: number;
+}
+
 export interface NewEvent {
   user_id: number;
   color_id: number;
@@ -241,6 +253,8 @@ export class MifDb {
   private readonly selectPixelHistory;
   private readonly selectLastEventId;
   private readonly selectCanvasSize;
+  private readonly selectCanvasSnapshot;
+  private readonly upsertCanvasSnapshot;
   private readonly selectPalette;
   private readonly healthQuery;
   private readonly appendTx;
@@ -284,6 +298,15 @@ export class MifDb {
     );
     this.selectLastEventId = db.prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM events`);
     this.selectCanvasSize = db.prepare('SELECT width, height FROM canvas');
+    this.selectCanvasSnapshot = db.prepare(
+      `SELECT last_event_id, last_event_at, width, height, pixels, saved_at
+         FROM canvas_snapshot WHERE id = 0`
+    );
+    this.upsertCanvasSnapshot = db.prepare(
+      `INSERT OR REPLACE INTO canvas_snapshot
+         (id, last_event_id, last_event_at, width, height, pixels, saved_at)
+         VALUES (0, @last_event_id, @last_event_at, @width, @height, @pixels, @saved_at)`
+    );
     this.selectPalette = db.prepare('SELECT color_id AS id, text AS color FROM palette');
     this.healthQuery = db.prepare('SELECT 1');
 
@@ -689,6 +712,25 @@ export class MifDb {
     const wh = this.selectCanvasSize.get() as CanvasSize | undefined;
     if (!wh) throw new Error('getCanvasSize: canvas size is not set');
     return wh;
+  }
+
+  // The saved canvas, undefined if none was saved yet (MP-166)
+  getCanvasSnapshot(): CanvasSnapshotRow | undefined {
+    const row = this.selectCanvasSnapshot.get() as
+      (Omit<CanvasSnapshotRow, 'pixels'> & { pixels: Buffer }) | undefined;
+    if (!row) return undefined;
+    // better-sqlite3 gives a BLOB as a Buffer, a view on a pool it may share: keep a copy of
+    // our own bytes, so an Int32Array can be laid over them at offset 0
+    return { ...row, pixels: new Uint8Array(row.pixels) };
+  }
+
+  // Replaces the saved canvas with this one. The database refuses pixels of the wrong length
+  // for the size (CHECK of migration 016) and an empty canvas (last_event_id 0).
+  saveCanvasSnapshot(snapshot: CanvasSnapshotRow): void {
+    const { pixels } = snapshot;
+    // A Buffer over the same bytes, not a copy: better-sqlite3 binds only Buffers as BLOBs
+    const blob = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+    this.upsertCanvasSnapshot.run({ ...snapshot, pixels: blob });
   }
 
   getPalette(): PaletteColor[] {
