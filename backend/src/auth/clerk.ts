@@ -18,7 +18,7 @@ import {
   type UserRole,
 } from '@mifplace/shared';
 import type { CooldownStore } from '../cooldown.js';
-import { limiter, type RateLimits } from '../rate-limits.js';
+import { limiter, perClient, type RateLimits } from '../rate-limits.js';
 import type { AdminStore } from './admin.js';
 import type { ClerkDeletionStore, ClerkUserDirectory } from './clerk-deleted.js';
 
@@ -331,11 +331,21 @@ export async function authenticateExpressRequest(
   return resolveSessionUser(identity, options);
 }
 
+// The Clerk user id of a verified session of the request, without looking up the local user:
+// what the limits per user count before the session check (identify(), guard.ts).
+export async function requestIdentity(
+  req: Request,
+  options: Pick<AuthOptions, 'authenticate' | 'clerk'>
+): Promise<string | undefined> {
+  if (options.authenticate) return (await options.authenticate(req))?.clerkUserId;
+  return options.clerk?.getIdentity(req)?.userId;
+}
+
 // Public auth endpoint: GET /api/auth/me lets the frontend inspect the resolved local account
 // (email, role) and surfaces domain/ban errors cleanly.
 export function createAuthRouter(
   options: AuthOptions,
-  limits: Pick<RateLimits, 'authPerMinute'>
+  limits: Pick<RateLimits, 'authPerMinute' | 'authPerUserPerMinute'>
 ): Router {
   const router = Router();
   router.use((_req, res, next) => {
@@ -358,9 +368,13 @@ export function createAuthRouter(
     }
   );
 
+  // /config is asked before the page signs in, so only per IP; /me per user once signed in
   router.get(
     '/me',
-    limiter('RATE_LIMIT_AUTH_PER_MINUTE', limits.authPerMinute),
+    perClient(
+      { name: 'RATE_LIMIT_AUTH_PER_MINUTE', limit: limits.authPerMinute },
+      { name: 'RATE_LIMIT_AUTH_PER_USER_PER_MINUTE', limit: limits.authPerUserPerMinute }
+    ),
     async (req: Request, res: Response<AuthUserResponse | AuthErrorResponse>) => {
       try {
         const result = await authenticateExpressRequest(req, options);

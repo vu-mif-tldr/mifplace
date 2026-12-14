@@ -193,12 +193,15 @@ export const options = {
   userAgent: 'mifplace-load/1.0 (k6)',
 };
 
-// Every user has an address of their own, as behind Caddy: the limits per IP count each user
-// on their own (the server trusts X-Forwarded-For from the runner, TRUST_PROXY)
+// Every user comes from one address, as a lecture hall behind one campus NAT and as Cloudflare
+// sees the run on the VM: the signed-in requests count per user, not per IP (MP-167). The
+// server trusts X-Forwarded-For from the runner (TRUST_PROXY), as it trusts Caddy.
+const CLIENT_IP = '10.0.0.1';
+
 function headers(n) {
   return {
     Authorization: `Bearer load-${n}`,
-    'X-Forwarded-For': `10.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`,
+    'X-Forwarded-For': CLIENT_IP,
     Origin: BASE,
     // As a browser: through Caddy the snapshot comes compressed (k6 asks for nothing by itself)
     'Accept-Encoding': 'gzip, deflate, br, zstd',

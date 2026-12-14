@@ -25,12 +25,12 @@ import { createAdminRouter, requireAdmin, type RestoreArea } from './auth/admin.
 import { createAuthRouter, createClerkProvider, type AuthOptions } from './auth/clerk.js';
 import { clerkWebhookHandlers } from './auth/clerk-deleted.js';
 import type { SerializedCanvas } from './canvas-state.js';
-import { requireSession, sameOrigin, sessionUser } from './auth/guard.js';
+import { identify, requireSession, sameOrigin, sessionUser } from './auth/guard.js';
 import { PixelCooldown, cooldownState } from './cooldown.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
-import { DEFAULT_RATE_LIMITS, limiter, perUser, type RateLimits } from './rate-limits.js';
+import { DEFAULT_RATE_LIMITS, limiter, perClient, type RateLimits } from './rate-limits.js';
 import { clientOf, rejections, requestPath } from './rejections.js';
 
 export interface AppConfig {
@@ -61,12 +61,12 @@ export interface AppConfig {
   restoreArea?: RestoreArea;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
-  // Requests per IP for every endpoint (rate-limits.ts); left out ones keep their defaults.
-  // Shared public IPs such as campus Wi-Fi can burst together, so the defaults of the reads are
-  // high enough to avoid false positives while still protecting the app from abuse.
+  // The limits of every endpoint (rate-limits.ts); left out ones keep their defaults. Signed-in
+  // requests count per user, so a lecture hall behind one campus address is not limited
+  // together; the limits per IP are for the requests without a session and the page.
   rateLimits?: Partial<RateLimits>;
   // Express "trust proxy": which proxies may set X-Forwarded-For. Behind Caddy it must be set,
-  // otherwise every request has the proxy's address and the per-IP limits become global.
+  // otherwise every request has the proxy's address and the limits per IP become global.
   trustProxy?: boolean | number | string;
   // The accounts (/api/auth/...). With them every other /api route needs a session. Left
   // out (tests of single routes; the server always passes it), there are no accounts, the
@@ -114,7 +114,8 @@ export function createApp({
   app.set('trust proxy', trustProxy);
 
   // Every endpoint has its own limiter, counted on its own; /health has none, so the liveness
-  // check stays available. A limiter goes before the body is parsed.
+  // check stays available. A limiter goes before the body is parsed. Behind the session check
+  // they count per user (perClient), elsewhere per IP (limiter).
   const limits = { ...DEFAULT_RATE_LIMITS, ...rateLimits };
 
   // Holds only palette ids, so any other colorIndex (missing, string, fraction, null...) is rejected.
@@ -150,19 +151,24 @@ export function createApp({
     }
 
     if (clerk) app.use('/api', clerk.middleware);
+    // Who is signed in, for the limits per user from here on
+    app.use('/api', identify(resolvedAuth));
 
     // Public auth inspection route (GET /api/auth/me)
     app.use('/api/auth', createAuthRouter(resolvedAuth, limits), apiErrors({ codes: true }));
     // Closed by default: everything under /api from here on needs a verified Clerk session,
     // so a route added below is protected without saying so. A request that changes something
-    // must also come from our own page. The limiter per IP goes first: without it a request
-    // without a session would be answered before any limit counts it. The one per user
-    // needs the session, so it comes after the check.
+    // must also come from our own page. The limiter goes first, so every request is counted
+    // before the check answers or costs anything: per user with a verified Clerk session
+    // (also a banned one, or one whose address is not allowed, which the check refuses), per
+    // IP without one.
     app.use(
       '/api',
-      limiter('RATE_LIMIT_SESSION_PER_MINUTE', limits.sessionPerMinute),
+      perClient(
+        { name: 'RATE_LIMIT_SESSION_PER_MINUTE', limit: limits.sessionPerMinute },
+        { name: 'RATE_LIMIT_SESSION_PER_USER_PER_MINUTE', limit: limits.sessionPerUserPerMinute }
+      ),
       requireSession(resolvedAuth),
-      perUser('RATE_LIMIT_SESSION_PER_USER_PER_MINUTE', limits.sessionPerUserPerMinute),
       sameOrigin(resolvedAuth.allowedOrigins ?? [])
     );
 
@@ -188,7 +194,7 @@ export function createApp({
 
   app.get(
     '/api/palette',
-    limiter('RATE_LIMIT_PALETTE_PER_MINUTE', limits.palettePerMinute),
+    perClient({ name: 'RATE_LIMIT_PALETTE_PER_MINUTE', limit: limits.palettePerMinute }),
     (_req, res: Response<PaletteColor[]>) => {
       res.json(palette);
     }
@@ -196,15 +202,15 @@ export function createApp({
 
   app.get(
     '/api/canvas/size',
-    limiter('RATE_LIMIT_CANVAS_SIZE_PER_MINUTE', limits.canvasSizePerMinute),
+    perClient({ name: 'RATE_LIMIT_CANVAS_SIZE_PER_MINUTE', limit: limits.canvasSizePerMinute }),
     (_req, res: Response<CanvasSize>) => {
       res.json(canvasSize);
     }
   );
 
-  const canvasLimiter = limiter(
-    'RATE_LIMIT_CANVAS_PER_MINUTE',
-    limits.canvasPerMinute,
+  const canvasLimiter = perClient(
+    { name: 'RATE_LIMIT_CANVAS_PER_MINUTE', limit: limits.canvasPerMinute },
+    undefined,
     'Too many requests for /api/canvas, please try again later.'
   );
   app.get('/api/canvas', canvasLimiter, (req, res: Response<Buffer | ErrorResponse>) => {
@@ -264,7 +270,7 @@ export function createApp({
   if (cooldown) {
     app.get(
       '/api/cooldown',
-      limiter('RATE_LIMIT_COOLDOWN_PER_MINUTE', limits.cooldownPerMinute),
+      perClient({ name: 'RATE_LIMIT_COOLDOWN_PER_MINUTE', limit: limits.cooldownPerMinute }),
       (_req, res: Response<CooldownResponse>) => {
         res.set('Cache-Control', 'no-store');
         res.json({ success: true, ...cooldown.stateOf(sessionUser(res)!, now()) });
@@ -272,15 +278,10 @@ export function createApp({
     );
   }
 
-  const pixelLimiter = limiter(
-    'RATE_LIMIT_PIXELS_PER_MINUTE',
-    limits.pixelsPerMinute,
-    'Too many pixel submissions, please try again later.'
-  );
-  // The same per user (a flood guard, not the cooldown: see rate-limits.ts)
-  const pixelUserLimiter = perUser(
-    'RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE',
-    limits.pixelsPerUserPerMinute,
+  // A flood guard per user, not the cooldown (see rate-limits.ts); per IP without accounts
+  const pixelLimiter = perClient(
+    { name: 'RATE_LIMIT_PIXELS_PER_MINUTE', limit: limits.pixelsPerMinute },
+    { name: 'RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE', limit: limits.pixelsPerUserPerMinute },
     'Too many pixel submissions, please try again later.'
   );
   // jsonBody() fills req.body from the JSON body (413 above its limit); without it req.body
@@ -288,7 +289,6 @@ export function createApp({
   app.post(
     '/api/pixels',
     pixelLimiter,
-    pixelUserLimiter,
     jsonBody(PIXEL_BODY_LIMIT),
     (
       req,
@@ -393,7 +393,8 @@ export function createApp({
     }
   );
 
-  // Everything not answered above: the page itself, its files and the 404 page
+  // Everything not answered above: the page itself, its files and the 404 page. Per IP, sized
+  // for a hall opening the page at once (rate-limits.ts)
   app.use(limiter('RATE_LIMIT_OTHER_PER_MINUTE', limits.otherPerMinute));
 
   const STATIC_PATH = staticPath ?? path.join(process.cwd(), '../frontend/dist');
