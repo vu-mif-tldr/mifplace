@@ -20,7 +20,8 @@
 | Restore       | An administrator's action that returns an area to how it looked at an earlier moment, by adding new events                    |
 | Selected cell | The cell a pixel will go to, shown with its coordinates until the button is pressed                                           |
 | Ticker        | The line at the top of the page that counts new pixels by colour, without naming anyone                                       |
-| Timelapse     | A video of the canvas growing, made from the event log (FR-20)                                                                |
+| History mode  | The mode of the canvas page that plays the canvas back from the event log for a chosen period; the timelapse of FR-20         |
+| Timelapse     | The canvas growing, played back fast from the event log; in VU/place, the History mode (FR-20)                                |
 | Waitlist      | The list of people who asked to join; an administrator approves them in Clerk, so the launch can let people in group by group |
 
 ## How it works

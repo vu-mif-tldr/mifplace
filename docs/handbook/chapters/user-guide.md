@@ -130,6 +130,21 @@ The activity ticker at the bottom shows them too: **+3** with a dot of the colou
 
 Your own pixels come back through the same stream, so the other open pages and devices see them at once.
 
+## Watching the history
+
+The canvas keeps every pixel ever placed, so it can be played back like a film: the History mode (**Istorija**).
+
+1. Press the clock button beside the place button (**Žiūrėti drobės istoriją**, "Watch the history of the canvas"). The page loads the history; the bar shows **Kraunama istorija… 40 %** while it does.
+2. The bar under the canvas becomes a player. Press **Groti** ("Play") or the space bar. The canvas starts empty, or as it was at the start of the period, and fills up pixel by pixel.
+3. Drag the slider to jump to any moment; the date and time of the frame are shown beside it.
+4. **Greitis** ("Speed") is how much of the history one second of playback shows, from a minute to a day. The page picks the slowest speed that plays the whole period in a minute. A quiet stretch, such as a night, plays for at most a second.
+5. **Nuo** and **Iki** ("From" and "To") choose the period to play.
+6. **Grįžti į gyvą drobę** ("Back to the live canvas") or Escape ends the mode.
+
+You can zoom and move the canvas while it plays. You cannot place a pixel in the History mode; new pixels of others keep arriving in the background and are there when you go back. The history shows colours and places only, never who placed a pixel.
+
+The page keeps the history it loaded in the browser, so the next time it loads only what is new.
+
 ## Locked areas
 
 An administrator can lock an area of the canvas, for example to repair it after vandalism. The canvas does not mark locked areas. You find one when you try to place a pixel in it:

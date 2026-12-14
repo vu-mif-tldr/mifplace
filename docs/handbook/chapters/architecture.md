@@ -73,6 +73,7 @@ flowchart TB
         log["canvas-log.ts"]
         state["canvas-state.ts<br/>canvas-snapshot.ts"]
         cool["cooldown.ts"]
+        hist["history.ts"]
     end
     subgraph live["Live: live/"]
         ls["live-server.ts<br/>catch-up.ts"]
@@ -90,28 +91,29 @@ flowchart TB
     live -->|"events after a checkpoint"| data
 ```
 
-| Module                                                                | Responsibility                                                                                                 |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [`boot.ts`](../../../backend/src/boot.ts)                             | Reads and checks every setting, opens the database, builds the canvas, starts HTTP and live, saves at shutdown |
-| [`app.ts`](../../../backend/src/app.ts)                               | The Express app: the order of the guards, every `/api` route, the static page, the error handler               |
-| [`auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                 | Verifies the Clerk session, maps it to a local `users` row, applies the domain, the ban and the admin role     |
-| [`auth/guard.ts`](../../../backend/src/auth/guard.ts)                 | `identify`, `requireSession`, `sameOrigin`: who the request is, whether it may pass, where it came from        |
-| [`auth/admin.ts`](../../../backend/src/auth/admin.ts)                 | `/api/admin`: block, unblock, end sessions, the cooldown, locked areas, restoring an area                      |
-| [`auth/clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts) | Marks an account deleted when Clerk says so (webhook), or when the check at start finds it gone                |
-| [`rate-limits.ts`](../../../backend/src/rate-limits.ts)               | One limit per endpoint, counted per user with a session, per IP without (MP-167)                               |
-| [`request-limits.ts`](../../../backend/src/request-limits.ts)         | Body limits per route (1 KiB for a pixel), 8 KiB of headers                                                    |
-| [`cooldown.ts`](../../../backend/src/cooldown.ts)                     | The length of the cooldown and a user's state; the check itself runs inside the database transaction           |
-| [`canvas-log.ts`](../../../backend/src/canvas-log.ts)                 | The log and memory together: `placePixel`, `areaRestorer`, `restoreCanvas` at start                            |
-| [`canvas-state.ts`](../../../backend/src/canvas-state.ts)             | `CanvasStore`: the cells as an `Int32Array`, the checkpoint, the serialized snapshot cached per change         |
-| [`canvas-snapshot.ts`](../../../backend/src/canvas-snapshot.ts)       | `CanvasSaver`: writes the canvas to `canvas_snapshot` every 10 000 events or 300 s, at start and at shutdown   |
-| [`live/live-server.ts`](../../../backend/src/live/live-server.ts)     | The live side as one object: resume on connect, `publish`, `eventsAfter` for polling, `endSessions`            |
-| [`live/broadcaster.ts`](../../../backend/src/live/broadcaster.ts)     | Collects the pixels of 100 ms and sends them as one message                                                    |
-| [`live/catch-up.ts`](../../../backend/src/live/catch-up.ts)           | Decides what a returning page gets: the missed events, a `reset`, or nothing                                   |
-| [`live/gateway.ts`](../../../backend/src/live/gateway.ts)             | The upgrade: path, origin, Clerk session, connection limits                                                    |
-| [`live/registry.ts`](../../../backend/src/live/registry.ts)           | The open connections, the shared batch Buffer, the memory budget, slow clients                                 |
-| [`live/liveness.ts`](../../../backend/src/live/liveness.ts)           | Ping after 15 s of silence, drop after 10 s without a pong                                                     |
-| [`live/online.ts`](../../../backend/src/live/online.ts)               | The count of open pages, at most once every 2 s                                                                |
-| [`db/src/db.ts`](../../../db/src/db.ts)                               | `MifDb`: every SQL statement, the transactions, the WAL settings                                               |
+| Module                                                                | Responsibility                                                                                                                              |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`boot.ts`](../../../backend/src/boot.ts)                             | Reads and checks every setting, opens the database, builds the canvas, starts HTTP and live, saves at shutdown                              |
+| [`app.ts`](../../../backend/src/app.ts)                               | The Express app: the order of the guards, every `/api` route, the static page, the error handler                                            |
+| [`auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                 | Verifies the Clerk session, maps it to a local `users` row, applies the domain, the ban and the admin role                                  |
+| [`auth/guard.ts`](../../../backend/src/auth/guard.ts)                 | `identify`, `requireSession`, `sameOrigin`: who the request is, whether it may pass, where it came from                                     |
+| [`auth/admin.ts`](../../../backend/src/auth/admin.ts)                 | `/api/admin`: block, unblock, end sessions, the cooldown, locked areas, restoring an area                                                   |
+| [`auth/clerk-deleted.ts`](../../../backend/src/auth/clerk-deleted.ts) | Marks an account deleted when Clerk says so (webhook), or when the check at start finds it gone                                             |
+| [`rate-limits.ts`](../../../backend/src/rate-limits.ts)               | One limit per endpoint, counted per user with a session, per IP without (MP-167)                                                            |
+| [`request-limits.ts`](../../../backend/src/request-limits.ts)         | Body limits per route (1 KiB for a pixel), 8 KiB of headers                                                                                 |
+| [`history.ts`](../../../backend/src/history.ts)                       | `GET /api/history`: the log page by page (at most 50 000 events) for the History mode, without users; a full page may be cached for an hour |
+| [`cooldown.ts`](../../../backend/src/cooldown.ts)                     | The length of the cooldown and a user's state; the check itself runs inside the database transaction                                        |
+| [`canvas-log.ts`](../../../backend/src/canvas-log.ts)                 | The log and memory together: `placePixel`, `areaRestorer`, `restoreCanvas` at start                                                         |
+| [`canvas-state.ts`](../../../backend/src/canvas-state.ts)             | `CanvasStore`: the cells as an `Int32Array`, the checkpoint, the serialized snapshot cached per change                                      |
+| [`canvas-snapshot.ts`](../../../backend/src/canvas-snapshot.ts)       | `CanvasSaver`: writes the canvas to `canvas_snapshot` every 10 000 events or 300 s, at start and at shutdown                                |
+| [`live/live-server.ts`](../../../backend/src/live/live-server.ts)     | The live side as one object: resume on connect, `publish`, `eventsAfter` for polling, `endSessions`                                         |
+| [`live/broadcaster.ts`](../../../backend/src/live/broadcaster.ts)     | Collects the pixels of 100 ms and sends them as one message                                                                                 |
+| [`live/catch-up.ts`](../../../backend/src/live/catch-up.ts)           | Decides what a returning page gets: the missed events, a `reset`, or nothing                                                                |
+| [`live/gateway.ts`](../../../backend/src/live/gateway.ts)             | The upgrade: path, origin, Clerk session, connection limits                                                                                 |
+| [`live/registry.ts`](../../../backend/src/live/registry.ts)           | The open connections, the shared batch Buffer, the memory budget, slow clients                                                              |
+| [`live/liveness.ts`](../../../backend/src/live/liveness.ts)           | Ping after 15 s of silence, drop after 10 s without a pong                                                                                  |
+| [`live/online.ts`](../../../backend/src/live/online.ts)               | The count of open pages, at most once every 2 s                                                                                             |
+| [`db/src/db.ts`](../../../db/src/db.ts)                               | `MifDb`: every SQL statement, the transactions, the WAL settings                                                                            |
 
 The requests pass the guards in a fixed order ([`app.ts`](../../../backend/src/app.ts)): the Clerk webhook first (it has no session, its signature is the proof), then Clerk's middleware, `identify`, the `/api/auth` routes, one shared limit for all session routes, `requireSession`, `sameOrigin`, the admin routes, and the public routes with their own limits. Everything under `/api` added below the session check is closed without saying so.
 
@@ -436,6 +438,7 @@ flowchart TB
     api["api.ts<br/>HTTP, schema checks, retries"]
     live["live.ts<br/>socket, reconnect, polling"]
     cd["useCooldown.ts<br/>countdown"]
+    hist["HistoryDock<br/>timelapse.ts, historyCache.ts"]
     main --> app
     app --> auth
     app --> page
@@ -445,6 +448,7 @@ flowchart TB
     page --> api
     page --> live
     page --> cd
+    page --> hist
 ```
 
 **Talking to the server.** On open, the page loads the palette, the size and the canvas in parallel, and the cooldown beside them. Every answer and every live message is checked with its zod schema from [`@mifplace/shared`](../../../shared/src/api.ts) before it is used, the same schema the server checks requests with. A `401` anywhere sends the page back to the sign-in screen.
@@ -454,6 +458,8 @@ flowchart TB
 **Zoom and pan.** The whole canvas fits the viewport at zoom 1; zoom goes up to 20, around the mouse (the wheel, a factor of 1.1 a step) or between two fingers, so the spot under them stays put. One pointer pans; the canvas cannot be dragged out of view ([`view.ts`](../../../frontend/src/view.ts)).
 
 **Placing.** A click picks a cell, and a second click on it, the button or Enter places the pixel (FR-7). The page paints it only after the server accepts it, then starts the countdown from the answer. While the countdown runs the page sends nothing; the server would refuse it anyway.
+
+**The History mode** (FR-20, MP-49). The clock button turns the same canvas into a player of the event log. [`timelapse.ts`](../../../frontend/src/timelapse.ts) reads the log from `GET /api/history` page by page and keeps it as typed arrays, 16 bytes an event; [`HistoryDock.vue`](../../../frontend/src/components/HistoryDock.vue) is the player: play and pause, the slider, the speed, the period. Events are applied in id order, as the server replays them, so the last frame is the canvas as it was, administrators' restores included. Each frame is drawn as one image. [`historyCache.ts`](../../../frontend/src/historyCache.ts) keeps a copy of the log in IndexedDB in chunks of 50 000 events, so the next visit asks the server only from the copy's checkpoint; a `409` (a restored backup issued the ids again) replaces the copy. On 1 000 000 events the page parses the 20 pages in about 25 ms, the longest frame takes under 0.5 ms, and going back with the slider 2 ms.
 
 ## Deployment
 

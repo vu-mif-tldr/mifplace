@@ -24,6 +24,7 @@ It is for students and staff of the university with a `vu.lt` e-mail address. No
 | Colours         | 16, fixed                                                                                |
 | Cooldown        | 60 s by default; administrators can change it while the site runs (0 s to 24 h)          |
 | Live updates    | WebSocket, new pixels sent in batches every 100 ms; polling every 2 to 4 s as a fallback |
+| History         | The History mode plays the whole canvas back from its log, any period, in the browser    |
 | Tested capacity | 2000 users placing a pixel a minute, measured on the production server (MP-66)           |
 | Devices         | A web browser on a computer or a phone; nothing to install                               |
 | Browsers        | Chrome and Safari on a computer and a phone, Firefox on a computer (checked by hand)     |

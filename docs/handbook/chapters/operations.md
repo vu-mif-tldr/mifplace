@@ -94,7 +94,7 @@ So the event log, and with it the whole history of the canvas, exists in one pla
 ```json
 {
   "status": "ok",
-  "commit": "44d7021",
+  "commit": "f31f091",
   "DB": { "status": "ok", "latencyMs": "0.02" },
   "WS": {
     "open": 0,
@@ -164,6 +164,7 @@ Every endpoint has its own limit per minute; above it the answer is `429`. A req
 | `POST /api/pixels` without a session                    | `PIXELS_PER_MINUTE`                                 | IP          |              300 |
 | `GET /api/canvas`                                       | `CANVAS_PER_MINUTE`                                 | user        |               20 |
 | `GET /api/events` (polling fallback)                    | `EVENTS_PER_MINUTE`                                 | user        |               60 |
+| `GET /api/history` (History mode)                       | `HISTORY_PER_MINUTE`                                | user        |               60 |
 | `GET /api/palette`, `/api/canvas/size`, `/api/cooldown` | `PALETTE_…`, `CANVAS_SIZE_…`, `COOLDOWN_PER_MINUTE` | user        |         120 each |
 | `GET /api/auth/me`                                      | `AUTH_PER_USER_PER_MINUTE`                          | user        |              120 |
 | `GET /api/auth/config`, `/me` without a session         | `AUTH_PER_MINUTE`                                   | IP          |             2400 |

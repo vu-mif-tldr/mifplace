@@ -1,6 +1,6 @@
 # Requirements and traceability
 
-VU/place delivers 9 of its 11 Must requirements still in force. The two it does not deliver are the timelapse video (FR-20) and the rules and privacy policy pages (FR-26); the third original Must, sign-in through the university's Microsoft account (FR-1), was cancelled when VU IT refused to connect student projects to it. Of all 26 functional requirements, 14 are delivered, 2 partly, 5 not, and 5 were cancelled. Of the 15 non-functional ones, 10 are met by a test, a measurement, a check by hand or the bills, and 1 is not met: the daily backup outside the server (NFR-5). 2 have not been measured yet.
+VU/place delivers 10 of its 11 Must requirements still in force. The one it does not deliver is the rules and privacy policy pages (FR-26); the third original Must, sign-in through the university's Microsoft account (FR-1), was cancelled when VU IT refused to connect student projects to it. Of all 26 functional requirements, 15 are delivered, 2 partly, 3 not, and 6 were cancelled. Of the 15 non-functional ones, 10 are met by a test, a measurement, a check by hand or the bills, and 1 is not met: the daily backup outside the server (NFR-5). 2 have not been measured yet.
 
 All statuses here were checked on 2026-12-14 against the code on `main`, its tests, the merged pull requests and the Jira project MP.
 
@@ -8,7 +8,7 @@ All statuses here were checked on 2026-12-14 against the code on `main`, its tes
 
 - **IDs.** `FR-n` is a functional requirement, `NFR-n` a non-functional one. An ID is never changed or reused. A cancelled requirement stays in the list with its reason. Each requirement states one thing that can be checked.
 - **Priority** follows MoSCoW: **M** Must, **S** Should, **C** Could, **W** Won't have this semester.
-- **History.** The team wrote the list in Lithuanian as [`docs/requirements.md`](../../requirements.md) (v0.1, 2026-10-03). On 2026-10-13 it moved to the Confluence page "Requirements (FR, NFR)" (v0.2), which added links to the architecture decisions (ADR). The file in the repository has not been updated since. This chapter follows v0.2 and translates it.
+- **History.** The team wrote the list in Lithuanian as [`docs/requirements.md`](../../requirements.md) (v0.1, 2026-10-03). On 2026-10-13 it moved to the Confluence page "Requirements (FR, NFR)" (v0.2), which added links to the architecture decisions (ADR). Since 2026-12-14 the file only points to Confluence; the draft stays in its Git history. This chapter follows the Confluence page and translates it.
 - **Status** in this chapter:
   - **Delivered**: the requirement is in `main` and an automated test or a measurement listed in the table shows it works.
   - **Partly**: part of it is delivered; the table says what is missing.
@@ -17,9 +17,6 @@ All statuses here were checked on 2026-12-14 against the code on `main`, its tes
 - **Delivered by** names the pull request (`#n`, on GitHub) and its Jira issue (`MP-n`). **Verified by** names the test file or the measurement. Test files are in `backend/src`, `frontend/src` and `db/src`. Measurements are in the [Load test report](../../load-test.md).
 
 Administrators have no screens in the page. Every administrator action is a route under `/api/admin/*`, called with an administrator's session, for example from the browser console. The [Administrator guide](admin-guide.md) shows how.
-
-> [!TODO]
-> Check which build runs on vu.place before hand-in. On 2026-12-14, `GET https://vu.place/health` reported commit `a0a8006` (PR #118, 2026-12-13). Pull requests #119 to #129 (MP-151, MP-163 to MP-167) were in `main` but not yet deployed. Have they been deployed?
 
 ## Functional requirements
 
@@ -73,16 +70,17 @@ Pr. is the MoSCoW priority.
 
 ### Log and timelapse
 
-| ID    | Requirement                                                        | Pr. | Status        | Delivered by                                                                                                                | Verified by                                                                                                             |
-| ----- | ------------------------------------------------------------------ | --- | ------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| FR‑19 | Every placement is logged: position, colour, user, time            | M   | Delivered     | [#24](https://github.com/vu-mif-tldr/mifplace/pull/24) MP-47, [#79](https://github.com/vu-mif-tldr/mifplace/pull/79) MP-147 | [canvas-log.test.ts](../../../backend/src/canvas-log.test.ts), [guard.test.ts](../../../backend/src/auth/guard.test.ts) |
-| FR‑20 | A timelapse video of any period is generated from the log          | M   | Not delivered | MP-49, epic MP-11 (To Do)                                                                                                   | —                                                                                                                       |
-| FR‑21 | The server stores who changed a cell and when                      | S   | Cancelled     | Duplicate of FR-19                                                                                                          | —                                                                                                                       |
-| FR‑22 | On a set day the canvas freezes and no more pixels can be placed   | S   | Partly        | Locks: [#95](https://github.com/vu-mif-tldr/mifplace/pull/95) MP-153                                                        | [canvas-admin.test.ts](../../../backend/src/canvas-admin.test.ts)                                                       |
-| FR‑23 | The final canvas and the timelapse can be downloaded from the site | C   | Not delivered | MP-115 (To Do)                                                                                                              | —                                                                                                                       |
+| ID    | Requirement                                                        | Pr. | Status    | Delivered by                                                                                                                | Verified by                                                                                                                                                                                                                                                            |
+| ----- | ------------------------------------------------------------------ | --- | --------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR‑19 | Every placement is logged: position, colour, user, time            | M   | Delivered | [#24](https://github.com/vu-mif-tldr/mifplace/pull/24) MP-47, [#79](https://github.com/vu-mif-tldr/mifplace/pull/79) MP-147 | [canvas-log.test.ts](../../../backend/src/canvas-log.test.ts), [guard.test.ts](../../../backend/src/auth/guard.test.ts)                                                                                                                                                |
+| FR‑20 | A timelapse of any period is generated from the log                | M   | Delivered | [#131](https://github.com/vu-mif-tldr/mifplace/pull/131) MP-49, MP-111                                                      | [history.test.ts](../../../backend/src/history.test.ts), [timelapse.test.ts](../../../frontend/src/timelapse.test.ts), [HistoryDock.test.ts](../../../frontend/src/components/HistoryDock.test.ts), [historyCache.test.ts](../../../frontend/src/historyCache.test.ts) |
+| FR‑21 | The server stores who changed a cell and when                      | S   | Cancelled | Duplicate of FR-19                                                                                                          | —                                                                                                                                                                                                                                                                      |
+| FR‑22 | On a set day the canvas freezes and no more pixels can be placed   | S   | Partly    | Locks: [#95](https://github.com/vu-mif-tldr/mifplace/pull/95) MP-153                                                        | [canvas-admin.test.ts](../../../backend/src/canvas-admin.test.ts)                                                                                                                                                                                                      |
+| FR‑23 | The final canvas and the timelapse can be downloaded from the site | C   | Cancelled | Cancelled in Confluence on 2026-12-14; MP-115                                                                               | —                                                                                                                                                                                                                                                                      |
 
 - **FR-19.** The log is append-only: no row is ever updated or deleted (ADR-0001). The canvas in memory is rebuilt from it at start.
-- **FR-20.** The log holds everything a timelapse needs: every pixel with its position, colour and time in ms. No script renders it yet.
+- **FR-20.** The History mode plays the canvas back on the same page, from the event log, for any period between "Nuo" (from) and "Iki" (to). The page reads the log page by page from `GET /api/history`, which leaves out who placed each pixel (NFR-11), and keeps a copy in the browser (IndexedDB), so the next visit asks only for what is new. On a log of 1 000 000 events the 20 pages are 4.4 MB compressed, and the longest frame of the playback takes under 0.5 ms. The [User guide](user-guide.md#watching-the-history) shows how to use it.
+- **FR-23.** Cancelled on 2026-12-14: the timelapse is watched on the site (FR-20), and making a video file in the browser would cost more than it gives.
 - **FR-22.** Missing: the freeze on a set day. An administrator can freeze the canvas by hand with one lock over the whole canvas, `(0, 0)–(127, 127)`. Users then get `423`; administrators can still place.
 
 ### Extra features
@@ -105,7 +103,7 @@ The site has no rules page and no privacy policy. Clerk's consent checkbox at si
 The pages are planned as MP-168. They must also say what is kept after an account is deleted (see NFR-12), and a lawyer is to be consulted on the privacy policy first.
 
 > [!TODO]
-> FR-20 (timelapse) and FR-26 (MP-168) are being finished before the hand-in on 2026-12-18. Update their rows and the counts when they are merged, or move them to W in Confluence.
+> FR-26 (MP-168) is being finished before the hand-in on 2026-12-18. Update its row and the counts when it is merged, or move it to W in Confluence.
 
 ## Non-functional requirements
 
@@ -139,10 +137,10 @@ p95 is the time that 95 % of the cases stay under. "Load test" is the [Load test
 
 | Functional (FR) | Delivered | Partly | Not delivered | Cancelled |  Total |
 | --------------- | --------: | -----: | ------------: | --------: | -----: |
-| Must            |         9 |      0 |             2 |         1 |     12 |
+| Must            |        10 |      0 |             1 |         1 |     12 |
 | Should          |         5 |      2 |             0 |         2 |      9 |
-| Could           |         0 |      0 |             3 |         2 |      5 |
-| **All**         |    **14** |  **2** |         **5** |     **5** | **26** |
+| Could           |         0 |      0 |             2 |         3 |      5 |
+| **All**         |    **15** |  **2** |         **3** |     **6** | **26** |
 
 | Non-functional (NFR) | Met | Partly met | Not met | Not verified | Total |
 | -------------------- | --: | ---------: | ------: | -----------: | ----: |
@@ -157,6 +155,8 @@ Every delivered functional requirement has at least one automated test behind it
 - **FR-3: cancelled.** Only signed-in members see the canvas (ADR-0007, [#79](https://github.com/vu-mif-tldr/mifplace/pull/79)).
 - **FR-8: minutes became seconds** (v0.2). The default is 60 s, and an administrator can set 0 to 86 400 s while the server runs.
 - **FR-12 and FR-25: cancelled** in v0.2 and in Jira (MP-141): the benefit to the users was low against the work they needed.
+- **FR-20: a video became a playback on the page** (December 2026). The requirement no longer asks for a video file: the History mode plays the log back in the browser ([#131](https://github.com/vu-mif-tldr/mifplace/pull/131)).
+- **FR-23: cancelled** on 2026-12-14, with nothing to download: the timelapse is watched on the site.
 - **NFR-3: 25 became 30 pixels/s** (v0.2).
 - **NFR-6: "the whole semester" became "N days"** (v0.2); N is now 30.
 - **NFR-15: 10 € became 15 € a month** (December 2026), once the real costs were known: the VPS alone costs 10 €.

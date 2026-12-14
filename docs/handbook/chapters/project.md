@@ -36,6 +36,7 @@ Work ran from a requirements draft on 2026-10-03 to a public launch on 2026-12-1
 | Launch                    | 12 Dec          | Sign-in moved to Clerk (#99); `feature/launch`: Cloudflare proxy, Clerk's waitlist instead of the landing page, demo removed                              | #99 to #103                    |
 | Brand and polish          | 12–13 Dec       | Own icon and sign, Clerk windows and e-mails in Lithuanian, phone held sideways (MP-155)                                                                  | #98, #105 to #122              |
 | Load test and follow-ups  | 13–14 Dec       | 2000 users measured locally and on the production VM (MP-66); fixes MP-165, MP-166, MP-151, MP-167, MP-163, MP-164                                        | #123 to #129, Confluence       |
+| History mode, v0.5.0      | 14 Dec          | The timelapse played back on the page from the event log (FR-20, MP-49, MP-111); release v0.5.0 deployed the same evening                                 | #130, #131, release v0.5.0     |
 | Documentation             | 14–18 Dec       | This book                                                                                                                                                 | Git                            |
 
 ```mermaid
@@ -71,6 +72,7 @@ gantt
   Launch on vu.place                :milestone, m1, 2026-12-12, 0d
   Brand, Lithuanian Clerk, phones   :l2, 2026-12-12, 2026-12-14
   Load test MP-66 and fixes         :l3, 2026-12-13, 2026-12-15
+  History mode, v0.5.0              :milestone, m3, 2026-12-14, 0d
   Documentation                     :l4, 2026-12-14, 2026-12-18
   Hand-in                           :milestone, m2, 2026-12-18, 0d
 ```
@@ -168,7 +170,7 @@ The numbers are for the whole team and were taken on 2026-12-14, on `main` at co
 | Confluence pages                          | 23, of them 8 ADRs                                                         |
 | Automated tests                           | 886 tests in 78 files, all passing (Vitest)                                |
 | Database migrations                       | 16                                                                         |
-| Tagged releases                           | 2 (v0.4.0 on 2026-11-15, v0.4.1 on 2026-11-16)                             |
+| Tagged releases                           | 3 (v0.4.0 on 2026-11-15, v0.4.1 on 2026-11-16, v0.5.0 on 2026-12-14)       |
 
 Lines of code by workspace: files `.ts`, `.vue`, `.css`, `.sql`, `.js`, `.mjs` and `.html` tracked in Git, without `package-lock.json`. Tests are the `*.test.ts` files.
 
@@ -186,12 +188,11 @@ The backend has more lines of tests than of code. The prototypes of the transpor
 
 ## What we did not do
 
-Six Must and Should requirements of the draft are not in the product, nor are two non-functional ones. The requirement IDs are those of [Requirements](requirements.md).
+Five Must and Should requirements of the draft are not in the product, nor are two non-functional ones. The requirement IDs are those of [Requirements](requirements.md).
 
 | Requirement                                  | Priority | State on 2026-12-14                                      | Why                                                                                                    |
 | -------------------------------------------- | -------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | FR-1: sign in with the VU account (Entra ID) | Must     | Replaced: Clerk accounts with a verified `vu.lt` address | VU IT does not connect student projects to the university sign-in (request ITPC-174048, ADR-0002)      |
-| FR-20: timelapse video from the log          | Must     | Not built (MP-49)                                        | Never planned into a sprint; the event log already keeps everything a timelapse needs                  |
 | FR-26: rules and privacy policy on the site  | Must     | No page on vu.place                                      | Its Jira task (MP-168) was opened only on 2026-12-14; the privacy policy needs a lawyer's advice first |
 | FR-3: canvas visible without signing in      | Should   | Not built: every route needs a session                   | Routes were made "closed by default" with the sign-in (MP-147, ADR-0007)                               |
 | FR-17: an admin page                         | Should   | API only, no screens (MP-152)                            | The admin API was finished on 2026-12-10, two days before the launch                                   |
@@ -200,13 +201,13 @@ Six Must and Should requirements of the draft are not in the product, nor are tw
 | NFR-14: Lithuanian and English               | –        | Lithuanian only                                          | All texts are in one file (`frontend/src/texts.ts`) so English can be added next to them               |
 
 > [!TODO]
-> FR-20 (timelapse) and FR-26 (MP-168) are being finished before the hand-in: update their rows when they are merged.
+> FR-26 (MP-168) is being finished before the hand-in: update its row when it is merged.
 
 ### What comes next
 
 1. An outside uptime check with alerts to the team (MP-169), then automatic deploys on merge to `main` (MP-45).
 2. An admin page on top of the existing admin API (MP-152).
-3. The timelapse (MP-49), then the post-launch epics: time machine (MP-134), heat map (MP-135), faculty display (MP-138).
+3. The post-launch epics: heat map (MP-135) and faculty display (MP-138). The History mode already does what the time-machine epic (MP-134) described: the whole history replayed in the browser.
 4. Accessibility found in testing: keyboard access to the canvas (MP-159) and 44 px tap targets on phones (MP-160); a test on real phones (MP-144).
 5. English texts (NFR-14) and the rules and privacy pages (FR-26, MP-168), after a consultation on GDPR.
 6. The open part of MP-163: how many addresses eduroam uses, and the polling fallback measured through Cloudflare.
