@@ -64,6 +64,7 @@ From the root. Commands with `-w <workspace>` can also be run for one workspace,
 | `npm run db:setup:dev -w db`                    | Creates the database and applies pending migrations (`db:setup:prod` runs `dist/`) |
 | `npm run db:palette:export -w tools -- [file]`  | Writes the palette as a `.hex` file, or to stdout                                  |
 | `npm run db:seed:dev -w tools -- <picture.png>` | Fills the canvas with a PNG, see [Seed a picture](#seed-a-picture)                 |
+| `npm run db:seed:demo -w tools -- [file]`       | A new database with a history to play back, see [A demo history](#a-demo-history)  |
 | `npm run icons -w tools`                        | Writes the favicons, app icons and logos from the grid in `tools/src/app-icon.ts`  |
 | `npm run load -- <scenario>`                    | Load test with k6 on the built backend, see [load-test.md](load-test.md)           |
 | `npm run setup:mcp`                             | Creates `.mcp.json` for this checkout (`-- --force` overwrites it)                 |
@@ -153,6 +154,24 @@ Every pixel of a PNG becomes an event of user 0. The picture is not converted, s
 3. `npm run db:seed:dev -w tools -- picture.png` (backend stopped).
 
 The picture starts at the top left corner; the part outside the canvas is skipped. A color outside the palette stops the script before anything is written. Relative file names are taken from the directory the command is typed in. Seeding again paints over; recreate the database for an empty canvas.
+
+### A demo history
+
+The History mode (MP-49) needs a log that changes over time; a seeded picture has every pixel at the same moment. `db:seed:demo` makes a separate database with one:
+
+```bash
+npm run db:seed:demo -w tools            # data/history-demo.db; -- --replace to make it again
+DB_PATH=./data/history-demo.db npm run dev
+```
+
+About 27 000 pixels of user 0 from 09:00 four days ago to ten minutes before the script ran:
+
+- **The picture** is painted in this order: the Lithuanian flag and the sky on the first day, the sun, then the mountains, the grass and a MIF sign, a tree and a heart, "2026" on the last day.
+- **The pace** is busy in the breaks between lectures and in the evening, and nearly still at night.
+- **Stray pixels** in any color are painted over within an hour or so.
+- **A purple raid** covers half of the sign on the third evening and is pushed back about three hours later.
+
+The whole log plays in about 18 s at the default speed. The script never overwrites an existing file without `--replace`, so it cannot replace the database of `.env` by mistake. The picture is drawn for 128 × 128 and the palette of migration 003 (`tools/src/demo-history.ts`).
 
 ## MCP server
 
