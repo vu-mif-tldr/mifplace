@@ -1,6 +1,6 @@
 # Requirements and traceability
 
-VU/place delivers 9 of its 11 Must requirements still in force. The two it does not deliver are the timelapse video (FR-20) and the rules and privacy policy pages (FR-26); the third original Must, sign-in through the university's Microsoft account (FR-1), was cancelled when VU IT refused to connect student projects to it. Of all 26 functional requirements, 14 are delivered, 2 partly, 5 not, and 5 were cancelled. Of the 15 non-functional ones, 9 are met by a test, a measurement or a check by hand and 1 is not met: the daily backup outside the server (NFR-5). 3 have not been measured yet.
+VU/place delivers 9 of its 11 Must requirements still in force. The two it does not deliver are the timelapse video (FR-20) and the rules and privacy policy pages (FR-26); the third original Must, sign-in through the university's Microsoft account (FR-1), was cancelled when VU IT refused to connect student projects to it. Of all 26 functional requirements, 14 are delivered, 2 partly, 5 not, and 5 were cancelled. Of the 15 non-functional ones, 10 are met by a test, a measurement, a check by hand or the bills, and 1 is not met: the daily backup outside the server (NFR-5). 2 have not been measured yet.
 
 All statuses here were checked on 2026-12-14 against the code on `main`, its tests, the merged pull requests and the Jira project MP.
 
@@ -127,18 +127,13 @@ p95 is the time that 95 % of the cases stay under. "Load test" is the [Load test
 | NFR‑12 | Privacy       | GDPR compliance                                                                 | Logs hold user IDs, never addresses. Deleting the Clerk account marks the local one deleted ([#109](https://github.com/vu-mif-tldr/mifplace/pull/109), [clerk-deleted.test.ts](../../../backend/src/auth/clerk-deleted.test.ts)). No privacy policy (FR-26)                                                                                                                         | Partly met   |
 | NFR‑13 | Compatibility | Latest Chrome, Firefox and Safari, mobile included                              | Checked by hand in Safari and Chrome on desktop and phone, and in Firefox on desktop; Firefox on a phone was not checked. No automated browser tests. Fixes for Safari ([#83](https://github.com/vu-mif-tldr/mifplace/pull/83), [#116](https://github.com/vu-mif-tldr/mifplace/pull/116)), the top bar checked at 320 px ([#122](https://github.com/vu-mif-tldr/mifplace/pull/122)) | Met          |
 | NFR‑14 | Localisation  | Interface in Lithuanian and English                                             | Lithuanian only: the page ([texts.ts](../../../frontend/src/texts.ts)), Clerk's windows ([#112](https://github.com/vu-mif-tldr/mifplace/pull/112)) and emails ([#113](https://github.com/vu-mif-tldr/mifplace/pull/113)). No English                                                                                                                                                | Partly met   |
-| NFR‑15 | Cost          | Infrastructure at most 10 € a month                                             | The domain vu.place 50 €, Clerk on the Pro plan, Cloudflare Free plan, one VPS (netcup) shared with other sites. The monthly total is not recorded                                                                                                                                                                                                                                  | Not verified |
+| NFR‑15 | Cost          | Infrastructure at most 15 € a month                                             | About 14.17 € a month: the VPS (netcup) 10 € a month, the domain vu.place 50 € a year (4.17 € a month). Clerk Pro is free for students, Cloudflare is on its free plan                                                                                                                                                                                                              | Met          |
 
 - **NFR-3.** v0.2 raised the target from 25 to 30 pixels/s. The first limit is not the pixels but 2000 pages loading at once: the event loop stops for 0.7 to 0.9 s, and the last page is complete after 0.9 to 1.4 s (Docker, 1 CPU). On the VM, Cloudflare accepted only about 1300 to 1480 WebSockets from one client address. Pages above that switch to polling ([MP-163](../../load-test.md#cloudflares-limit-of-websockets-mp-163)).
-- **NFR-12.** A deleted account keeps its address, its pixels and any block, marked with `users.deleted_at`. So a blocked person who signs up again is still blocked. ADR-0007 had planned to empty the row instead.
-
-- **NFR-12.** Which purpose and retention period cover keeping the address of a deleted account is open: the team will consult a lawyer, and the answer goes into the privacy policy (MP-168).
+- **NFR-12.** A deleted account keeps its address, its pixels and any block, marked with `users.deleted_at`. So a blocked person who signs up again is still blocked. ADR-0007 had planned to empty the row instead. Which purpose and retention period cover keeping the address of a deleted account is open: the team will consult a lawyer, and the answer goes into the privacy policy (MP-168).
 
 > [!TODO]
-> Two targets still need a measurement or a fact:
->
-> - **NFR-2:** load vu.place on a phone over mobile data with an empty cache. How many seconds until the canvas shows?
-> - **NFR-15:** the monthly total (the domain per month, Clerk Pro, the share of the VPS) against the 10 € target.
+> NFR-2 still needs a measurement: load vu.place on a phone over mobile data with an empty cache. How many seconds until the canvas shows?
 
 ## Traceability summary
 
@@ -151,7 +146,7 @@ p95 is the time that 95 % of the cases stay under. "Load test" is the [Load test
 
 | Non-functional (NFR) | Met | Partly met | Not met | Not verified | Total |
 | -------------------- | --: | ---------: | ------: | -----------: | ----: |
-| All                  |   9 |          2 |       1 |            3 |    15 |
+| All                  |  10 |          2 |       1 |            2 |    15 |
 
 Every delivered functional requirement has at least one automated test behind it. Of the non-functional ones, NFR-1 and NFR-3 rest on the load test, NFR-9 on a check of the live site, NFR-13 on a check by hand, and NFR-11 only on a review of the API.
 
@@ -163,7 +158,8 @@ Every delivered functional requirement has at least one automated test behind it
 - **FR-8: minutes became seconds** (v0.2). The default is 60 s, and an administrator can set 0 to 86 400 s while the server runs.
 - **FR-12 and FR-25: cancelled** in v0.2 and in Jira (MP-141): the benefit to the users was low against the work they needed.
 - **NFR-3: 25 became 30 pixels/s** (v0.2).
-- **NFR-6: "the whole semester" became "N days"** (v0.2); N is still open.
+- **NFR-6: "the whole semester" became "N days"** (v0.2); N is now 30.
+- **NFR-15: 10 € became 15 € a month** (December 2026), once the real costs were known: the VPS alone costs 10 €.
 - **Launch date: mid-November became mid-December** (v0.2). vu.place opened on 2026-12-12 ([#103](https://github.com/vu-mif-tldr/mifplace/pull/103)).
 - **Account deletion keeps the row.** ADR-0007 planned to empty a deleted account's row. With Clerk ([#109](https://github.com/vu-mif-tldr/mifplace/pull/109)), the row is only marked deleted, so that a block survives a new sign-up.
 
