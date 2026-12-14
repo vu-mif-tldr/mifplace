@@ -15,6 +15,7 @@
 | `GET /api/canvas`                           | `RATE_LIMIT_CANVAS_PER_MINUTE`           | user (IP without a session) | 20/min     |
 | `GET /api/cooldown`                         | `RATE_LIMIT_COOLDOWN_PER_MINUTE`         | user                        | 120/min    |
 | `GET /api/events`                           | `RATE_LIMIT_EVENTS_PER_MINUTE`           | user (IP without a session) | 60/min     |
+| `GET /api/history`                          | `RATE_LIMIT_HISTORY_PER_MINUTE`          | user (IP without a session) | 60/min     |
 | `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | user                        | 60/min     |
 | `POST /api/pixels` without a session        | `RATE_LIMIT_PIXELS_PER_MINUTE`           | IP                          | 300/min    |
 | `/api/admin/*` (all together)               | `RATE_LIMIT_ADMIN_PER_MINUTE`            | user                        | 120/min    |
@@ -208,6 +209,38 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 ```
 
 **The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It takes the state from every answer to a pixel (the `201` and the cooldown `429`) and asks `GET /api/cooldown` when it opens, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
+
+### History: `GET /api/history`
+
+The History mode of the page plays the canvas back from the event log (FR-20, MP-49). It reads the log once with this route, page by page from the start, and replays it itself; the server only reads the log (MP-111).
+
+```text
+GET /api/history?afterEventId=0&afterTimestamp=0
+```
+
+Both parameters are required and form a checkpoint, as for [`/api/ws`](#connecting-and-resuming): `0`/`0` is the start of the log, any other is an event of the log with its time. The answer has at most 50 000 events after the checkpoint, in log order (by id, as the server replays it):
+
+```json
+{
+  "positions": [7, 0, 7],
+  "colorIds": [5, 2, 5],
+  "timeDeltas": [1760000000000, 500, -100],
+  "eventId": 3,
+  "timestamp": 1760000000400,
+  "lastEventId": 3
+}
+```
+
+- **Columns instead of entries.** Event `i` paints the cell `positions[i]` (as in `toPosition`) with the palette color `colorIds[i]`. The three arrays always have the same length. Restores of an administrator are events like any other, so they are in it too.
+- **Times as steps.** The time of event `i` is the time of event `i - 1` plus `timeDeltas[i]`; before the first event comes the checkpoint of the request (`afterTimestamp`), so on the first page the first step is the Unix time in milliseconds of the first pixel. A step can be negative: the log is in id order, and a server clock that went back gives a pixel an older time than the one before it.
+- **`eventId`, `timestamp`:** the last event of the page, the checkpoint of the next request; the request's own checkpoint when the page is empty. **`lastEventId`:** the newest event in the log when the page was read, for a progress bar. The history has more while `eventId` is below it.
+- **Nobody's name.** The history does not say who placed a pixel (NFR-11); there is no user in it.
+- **`409`** with `{"success":false,"code":"history_changed","error":"..."}`: the log has no event with the checkpoint's id and time. A backup was restored and ids were issued again ([ADR-0003](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/17727489)), so the pages read so far may not be this log: start again from `0`/`0`.
+- **`400`** with the usual error body when a parameter is missing or not a non-negative integer.
+
+**Caching.** A full page is a closed part of the log, and the log only grows (ADR-0001), so it comes with `Cache-Control: private, max-age=3600`: a page that opens the History mode again within the hour does not ask the server again. The last page, which is not full and grows with every pixel, comes with `no-store`, as do the errors. A backup restored within that hour can leave a kept page that no longer matches the log; the page after it then gets the `409`.
+
+**Size and time.** Measured on a log of 1 000 000 events (the load-test seed, with random pauses between pixels): 20 pages, each read and encoded in 6 ms on average (10 ms at most), 11.3 MB of JSON in all, 4.4 MB as Caddy sends it compressed. It needs a session like every `/api` route.
 
 ### Accounts: `/api/auth/*`
 

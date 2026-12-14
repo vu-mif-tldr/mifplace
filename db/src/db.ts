@@ -169,6 +169,15 @@ export interface EventRow {
   timestamp: number;
 }
 
+// One event of the history (GET /api/history, MP-111): what a replay needs, without the user,
+// whom the history does not show (NFR-11)
+export interface HistoryRow {
+  id: number;
+  color_id: number;
+  position: number;
+  timestamp: number;
+}
+
 // The saved canvas (migration 016, MP-166): the color id of every cell as the bytes of an
 // Int32Array (little-endian, 4 per cell) and the last event in it. A copy of the log up to
 // last_event_id, never a source of truth: the backend checks it against the log at start.
@@ -249,6 +258,7 @@ export class MifDb {
   private readonly insertEvent;
   private readonly selectEventsAfter;
   private readonly selectEventsBetween;
+  private readonly selectHistoryPage;
   private readonly selectEventTimestamp;
   private readonly selectPixelHistory;
   private readonly selectLastEventId;
@@ -291,6 +301,9 @@ export class MifDb {
     );
     this.selectEventsBetween = db.prepare(
       `SELECT ${EVENT_COLUMNS} FROM events WHERE id > ? AND id <= ? ORDER BY id`
+    );
+    this.selectHistoryPage = db.prepare(
+      `SELECT id, color_id, position, timestamp FROM events WHERE id > ? ORDER BY id LIMIT ?`
     );
     this.selectEventTimestamp = db.prepare(`SELECT timestamp FROM events WHERE id = ?`);
     this.selectPixelHistory = db.prepare(
@@ -837,6 +850,13 @@ export class MifDb {
   // last event the server has sent (catch-up, docs/api.md).
   getEventsBetween(afterId: number, toId: number): EventRow[] {
     return this.selectEventsBetween.all(afterId, toId) as EventRow[];
+  }
+
+  // At most limit events with id greater than afterId, in order, without their users: one page
+  // of the history (GET /api/history). Through the primary key, so a page costs the same at the
+  // start and at the end of the log.
+  getHistoryPage(afterId: number, limit: number): HistoryRow[] {
+    return this.selectHistoryPage.all(afterId, limit) as HistoryRow[];
   }
 
   // The timestamp of one event, undefined when there is no event with that id. A client's
