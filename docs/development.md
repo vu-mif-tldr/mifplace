@@ -184,5 +184,5 @@ The release adds the Docker tags `X.Y.Z` and `X.Y` to the image of that commit (
 
 - [api.md](api.md): the HTTP and WebSocket contract.
 - [load-test.md](load-test.md): the load test, its results and the limits it found.
-- [requirements.md](requirements.md): FR and NFR.
+- Requirements (FR, NFR): [Confluence](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/6193154).
 - Architecture decisions (ADRs): [Confluence](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/9076737).

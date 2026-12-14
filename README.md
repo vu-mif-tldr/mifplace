@@ -20,7 +20,7 @@ Or open it in GitHub Codespaces without installing anything.
 
 - [docs/development.md](docs/development.md): setup, commands, settings, database, MCP server, CI
 - [docs/api.md](docs/api.md): HTTP and WebSocket API
-- [docs/requirements.md](docs/requirements.md): requirements
+- Requirements (FR, NFR): [Confluence](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/6193154)
 - [docs/load-test.md](docs/load-test.md): load test with 2000 users, results
 - [deploy/README.md](deploy/README.md): the production server (vu.place)
 - [docs/troubleshooting.md](docs/troubleshooting.md): common problems

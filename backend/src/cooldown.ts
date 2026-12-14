@@ -6,7 +6,7 @@ import { wholeNumber } from './env-number.js';
 // transaction of the insert, so parallel requests cannot slip past it. Administrators have no
 // cooldown (FR-14) and can change its length while the server runs (FR-16, /api/admin/cooldown).
 
-// Open question 2 of docs/requirements.md; until it is answered, a minute
+// Open question 2 of the requirements (Confluence); until it is answered, a minute
 export const DEFAULT_PIXEL_COOLDOWN_SECONDS = 60;
 
 // What the cooldown needs from the database (MifDb implements it)
