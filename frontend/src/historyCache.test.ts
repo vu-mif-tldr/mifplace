@@ -181,6 +181,28 @@ describe('HistoryCache', () => {
     warn.mockRestore();
   });
 
+  it('after a failed save writes the same tail again, not the whole copy', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = memoryStore();
+    const cache = new HistoryCache(store, 10);
+    const log = grow(new HistoryLog(), 25);
+    await cache.save(log);
+
+    store.failing = true;
+    await cache.save(grow(log, 10));
+    store.failing = false;
+    await cache.save(grow(log, 1));
+    expect(store.writes[store.writes.length - 1]).toEqual({
+      keys: ['chunk:2', 'chunk:3', 'meta'],
+      clear: false,
+    });
+    const next = new HistoryLog();
+    expect(await new HistoryCache(store, 10).restore(next)).toBe(true);
+    expect(columns(next)).toEqual(columns(log));
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it('saves a snapshot of the log as it was when asked, in the order asked', async () => {
     const store = memoryStore();
     const cache = new HistoryCache(store, 10);
@@ -224,5 +246,43 @@ describe('indexedDbStore', () => {
     await store.write([['c', 3]], true);
     expect(await store.get('a')).toBeUndefined();
     expect(await store.get('c')).toBe(3);
+  });
+
+  // navigator.storage, answering persisted() with `persisted`
+  function storage(persisted: boolean) {
+    return { persisted: vi.fn(async () => persisted), persist: vi.fn(async () => true) };
+  }
+
+  it('asks the browser to keep the data once there is a copy, and only once', async () => {
+    const asked = storage(false);
+    const store = indexedDbStore(new IDBFactory(), { storage: asked })!;
+    await store.get('meta');
+    expect(asked.persisted).not.toHaveBeenCalled();
+
+    await store.write([['a', 1]], false);
+    await store.write([['b', 2]], false);
+    await vi.waitFor(() => expect(asked.persist).toHaveBeenCalledTimes(1));
+    expect(asked.persisted).toHaveBeenCalledTimes(1);
+
+    const kept = storage(true);
+    await indexedDbStore(new IDBFactory(), { storage: kept })!.write([['a', 1]], false);
+    await vi.waitFor(() => expect(kept.persisted).toHaveBeenCalledTimes(1));
+    expect(kept.persist).not.toHaveBeenCalled();
+  });
+
+  it('writes the copy also when the browser will not say about keeping it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failing = {
+      persisted: vi.fn(async () => {
+        throw new Error('no');
+      }),
+      persist: vi.fn(async () => true),
+    };
+    const store = indexedDbStore(new IDBFactory(), { storage: failing })!;
+    await store.write([['a', 1]], false);
+    expect(await store.get('a')).toBe(1);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(failing.persist).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

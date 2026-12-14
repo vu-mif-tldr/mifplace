@@ -29,14 +29,31 @@ export interface CacheStore {
   write(entries: [string, unknown][], clear: boolean): Promise<void>;
 }
 
-// The store in IndexedDB, or null where the browser has none
+// What the store asks of navigator.storage
+export type Persistence = Pick<StorageManager, 'persisted' | 'persist'>;
+
+// Asks the browser to keep the site's data when the disk runs short, unless it does already.
+// Without it the data is "best-effort", and the browser may clear it, all of it at once. Chrome
+// and Safari decide by themselves; Firefox asks the user, so this is called only once there is a
+// copy: after the user opened the History mode. A no is fine: the copy is only a cache.
+async function persist(storage: Persistence) {
+  try {
+    if (!(await storage.persisted())) await storage.persist();
+  } catch (error) {
+    console.warn('Could not ask to keep the history cache', error);
+  }
+}
+
+// The store in IndexedDB, or null where the browser has none. With storage (navigator.storage),
+// the first write also asks the browser to keep the data.
 export function indexedDbStore(
   factory: IDBFactory | undefined,
-  name = 'mifplace-history'
+  { storage, name = 'mifplace-history' }: { storage?: Persistence; name?: string } = {}
 ): CacheStore | null {
   if (!factory) return null;
   const STORE = 'log';
   let opened: Promise<IDBDatabase> | null = null;
+  let asked = false;
   const open = () =>
     (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(name, 1);
@@ -69,7 +86,7 @@ export function indexedDbStore(
     },
     async write(entries, clear) {
       const db = await open();
-      return new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(STORE, 'readwrite');
         const store = transaction.objectStore(STORE);
         if (clear) store.clear();
@@ -78,6 +95,10 @@ export function indexedDbStore(
         transaction.onerror = () => reject(transaction.error);
         transaction.onabort = () => reject(transaction.error ?? new Error('Aborted'));
       });
+      if (storage && !asked) {
+        asked = true;
+        void persist(storage);
+      }
     },
   };
 }
@@ -110,7 +131,9 @@ function isChunk(value: unknown, length: number): value is LogColumns {
 
 export class HistoryCache {
   // What the copy holds of the log: its length, and the log's generation it was made from
-  // (-1: unknown, the next save replaces the whole copy)
+  // (-1: unknown, the next save replaces the whole copy). A failed write leaves both as they
+  // were: the transaction is undone as a whole, so the copy still holds what it held, and the
+  // next save writes the same tail again, not the whole copy.
   private saved = 0;
   private generation = -1;
   // One read or write at a time, in the order asked
@@ -186,7 +209,6 @@ export class HistoryCache {
         this.generation = generation;
       } catch (error) {
         console.warn('Could not save the history cache', error);
-        this.generation = -1;
       }
     });
   }

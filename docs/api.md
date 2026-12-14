@@ -247,6 +247,8 @@ Both parameters are required and form a checkpoint, as for [`/api/ws`](#connecti
 **The copy in the browser** (`historyCache.ts`). The log read is also kept in IndexedDB, so after a reload or on the next visit the page reads it from there and asks the server only from its checkpoint on. The 4.4 MB of a million events are then downloaded once, not on every visit.
 
 - **Storage:** chunks of 50 000 events and a meta entry with the length and the checkpoint. A full chunk never changes, so a save writes only the last chunk, the new ones and the meta, in one transaction.
+- **A failed save:** the transaction is undone as a whole, so the copy keeps what it had, and the next save writes the same tail again, not the whole copy.
+- **Asking to keep it:** after the first save the page asks the browser to keep the site's data (`navigator.storage.persist()`), so that a short disk does not clear it. Chrome and Safari decide by themselves, Firefox asks the user; a no changes nothing else.
 - **Why the copy cannot silently differ from the log:** the log only grows, and a restored backup issues the ids again. If the copy's checkpoint (id and time) is in the log, the copy is the beginning of it. Otherwise the server answers `409`, the page reads the log from the start and replaces the whole copy.
 - **It is only a cache:** no IndexedDB, a private window, a full disk or a browser that cleared the site's data (Safari after 7 days without a visit) leave the page reading the log from the server, as without it.
 - **Nothing personal is kept:** the log has no users and is the same for everyone signed in.

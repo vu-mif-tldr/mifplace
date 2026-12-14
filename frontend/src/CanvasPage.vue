@@ -149,7 +149,9 @@ const { summary: activity, record: recordActivity } = useActivity();
 // copy of it stays in the browser (IndexedDB), so after a reload too.
 const historyOpen = ref(false);
 const historyLog = new HistoryLog();
-const historyCache = new HistoryCache(indexedDbStore(window.indexedDB));
+const historyCache = new HistoryCache(
+  indexedDbStore(window.indexedDB, { storage: window.navigator.storage })
+);
 
 function openHistory() {
   letGo();
