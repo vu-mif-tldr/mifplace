@@ -25,6 +25,7 @@ import type { NewBloom } from './blooms';
 import { glowColor } from './glow';
 import { connectLive, type LiveConnection, type LivePixel, type LiveState } from './live';
 import { texts } from './texts';
+import { HistoryCache, indexedDbStore } from './historyCache';
 import { HistoryLog } from './timelapse';
 import { useActivity } from './useActivity';
 import { useBlooms } from './useBlooms';
@@ -144,9 +145,11 @@ const { summary: activity, record: recordActivity } = useActivity();
 // The History mode (MP-49, FR-20): the same canvas plays its history back, the bar under it is
 // the player instead of the palette. Nothing is placed meanwhile and the live pixels are drawn
 // out of sight, without blooms, lights or the ticker; leaving it shows the live canvas at once.
-// The log read stays with the page, so opening the mode again reads only what is new.
+// The log read stays with the page, so opening the mode again reads only what is new, and a
+// copy of it stays in the browser (IndexedDB), so after a reload too.
 const historyOpen = ref(false);
 const historyLog = new HistoryLog();
+const historyCache = new HistoryCache(indexedDbStore(window.indexedDB));
 
 function openHistory() {
   letGo();
@@ -427,6 +430,7 @@ const placeLabel = computed(() => {
       :log="historyLog"
       :size="canvasSize"
       :draw="drawHistoryFrame"
+      :cache="historyCache"
       @close="closeHistory"
       @signed-out="emit('signedOut')"
     />

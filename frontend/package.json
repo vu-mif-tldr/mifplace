@@ -22,6 +22,7 @@
     "@vitest/coverage-v8": "^5.0.5",
     "@vue/test-utils": "^2.6.0",
     "eslint-plugin-vue": "^10.11.1",
+    "fake-indexeddb": "^6.2.8",
     "happy-dom": "^21.0.4",
     "vite": "^8.3.4",
     "vitest": "^5.0.5",

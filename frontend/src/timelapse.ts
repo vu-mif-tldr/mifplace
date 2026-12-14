@@ -23,6 +23,9 @@ export const TARGET_PLAYBACK_S = 60;
 // the canvas changing, not the canvas waiting
 export const MAX_PAUSE_PLAYED_S = 1;
 
+export type Checkpoint = { eventId: number; timestamp: number };
+export type LogColumns = { positions: Int32Array; colorIds: Int32Array; times: Float64Array };
+
 // The history read so far, as columns that grow page by page. times are the times of the events
 // in Unix ms, never going back: the log is in id order, and an event whose time is older than
 // the one before it (a server clock that went back) is placed at the time of the one before, so
@@ -33,9 +36,11 @@ export class HistoryLog {
   times = new Float64Array(0);
   length = 0;
   // The last event read: where the next page starts
-  checkpoint = { eventId: 0, timestamp: 0 };
+  checkpoint: Checkpoint = { eventId: 0, timestamp: 0 };
   // The newest event of the log when the last page was read
   lastEventId = 0;
+  // Counts the resets: a copy of the log (historyCache.ts) made before one is not a part of it
+  generation = 0;
 
   append(page: HistoryPage): void {
     const added = page.positions.length;
@@ -59,6 +64,30 @@ export class HistoryLog {
     this.length = 0;
     this.checkpoint = { eventId: 0, timestamp: 0 };
     this.lastEventId = 0;
+    this.generation++;
+  }
+
+  // Everything again from columns read before (historyCache.ts), in order; times as kept here
+  restore(chunks: LogColumns[], checkpoint: Checkpoint, lastEventId: number): void {
+    this.reset();
+    this.reserve(chunks.reduce((sum, chunk) => sum + chunk.positions.length, 0));
+    for (const { positions, colorIds, times } of chunks) {
+      this.positions.set(positions, this.length);
+      this.colorIds.set(colorIds, this.length);
+      this.times.set(times, this.length);
+      this.length += positions.length;
+    }
+    this.checkpoint = { ...checkpoint };
+    this.lastEventId = lastEventId;
+  }
+
+  // A copy of the events from `start` to `end`, as columns
+  slice(start: number, end: number): LogColumns {
+    return {
+      positions: this.positions.slice(start, end),
+      colorIds: this.colorIds.slice(start, end),
+      times: this.times.slice(start, end),
+    };
   }
 
   // Room for `needed` events: the columns double, so a million events are copied about 20 times

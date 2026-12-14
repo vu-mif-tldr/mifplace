@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import type { HistoryPage } from '@mifplace/shared';
 import HistoryDock from './HistoryDock.vue';
 import { SignedOutError, getHistory } from '../api';
+import { HistoryCache, type CacheStore } from '../historyCache';
 import { texts } from '../texts';
 import { HistoryLog, SPEEDS_MS, UNPAINTED, toDateTimeInput } from '../timelapse';
 
@@ -54,10 +55,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function dock(log = new HistoryLog()) {
+async function dock(log = new HistoryLog(), cache?: HistoryCache) {
   const draw = vi.fn<(pixels: Int32Array) => void>();
   const wrapper = mount(HistoryDock, {
-    props: { log, size: { width: 2, height: 5 }, draw },
+    props: { log, size: { width: 2, height: 5 }, draw, cache },
     attachTo: document.body,
   });
   await flushPromises();
@@ -205,6 +206,82 @@ describe('HistoryDock', () => {
     expect(wrapper.find('.play').exists()).toBe(false);
     expect(wrapper.find('button.back').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  describe('with the copy of the log in the browser', () => {
+    function memoryStore(): CacheStore {
+      const entries = new Map<string, unknown>();
+      return {
+        get: async (key) => entries.get(key),
+        write: async (added, clear) => {
+          if (clear) entries.clear();
+          for (const [key, value] of added) entries.set(key, value);
+        },
+      };
+    }
+
+    it('reads only what came since the copy, and keeps the copy up to date', async () => {
+      const store = memoryStore();
+      // An earlier visit read the first six minutes
+      const first = tenMinutes();
+      const earlier = new HistoryLog();
+      earlier.append({
+        ...first,
+        positions: first.positions.slice(0, 6),
+        colorIds: first.colorIds.slice(0, 6),
+        timeDeltas: first.timeDeltas.slice(0, 6),
+        eventId: 6,
+        timestamp: T0 + 5 * MINUTE,
+      });
+      await new HistoryCache(store).save(earlier);
+
+      // This visit: the server has the other four
+      vi.mocked(getHistory).mockImplementation(async (after) => ({
+        ...first,
+        positions: first.positions.slice(after.eventId),
+        colorIds: first.colorIds.slice(after.eventId),
+        timeDeltas: first.timeDeltas.slice(after.eventId),
+      }));
+      const log = new HistoryLog();
+      const draw = vi.fn<(pixels: Int32Array) => void>();
+      const wrapper = mount(HistoryDock, {
+        props: { log, size: { width: 2, height: 5 }, draw, cache: new HistoryCache(store) },
+      });
+      await flushPromises();
+      expect(getHistory).toHaveBeenCalledTimes(1);
+      expect(getHistory).toHaveBeenCalledWith({ eventId: 6, timestamp: T0 + 5 * MINUTE });
+      expect(log.length).toBe(10);
+      expect(wrapper.get('.playback').text()).toBe('0:00 / 0:09');
+
+      // The next visit has all ten in the copy
+      const next = new HistoryLog();
+      expect(await new HistoryCache(store).restore(next)).toBe(true);
+      expect(next.length).toBe(10);
+      expect(next.checkpoint).toEqual(log.checkpoint);
+      wrapper.unmount();
+    });
+
+    it('keeps what was read when the reading failed half way', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const store = memoryStore();
+      const first = tenMinutes();
+      vi.mocked(getHistory)
+        .mockResolvedValueOnce({
+          ...first,
+          positions: first.positions.slice(0, 4),
+          colorIds: first.colorIds.slice(0, 4),
+          timeDeltas: first.timeDeltas.slice(0, 4),
+          eventId: 4,
+          timestamp: T0 + 3 * MINUTE,
+        })
+        .mockRejectedValueOnce(new Error('Could not load the history'));
+      const { wrapper } = await dock(new HistoryLog(), new HistoryCache(store));
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+      const next = new HistoryLog();
+      await new HistoryCache(store).restore(next);
+      expect(next.length).toBe(4);
+      wrapper.unmount();
+    });
   });
 
   it('tells the page when the session is gone', async () => {

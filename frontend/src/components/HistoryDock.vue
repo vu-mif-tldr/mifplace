@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { CanvasSize } from '@mifplace/shared';
 import { SignedOutError, getHistory } from '../api';
+import type { HistoryCache } from '../historyCache';
 import { texts } from '../texts';
 import {
   Replay,
@@ -16,8 +17,8 @@ import {
 } from '../timelapse';
 
 // The bar under the canvas in the History mode (MP-49, FR-20), in place of the palette: it reads
-// the history (the first time the whole log, after that only what is new), then plays it back on
-// the canvas. Play and pause, a slider to any moment, the speed, and the period from - to. Each
+// the history (the first time the whole log, after that only what is new; with the copy kept in
+// the browser, only what is new since the last visit), then plays it back on the canvas. Play and pause, a slider to any moment, the speed, and the period from - to. Each
 // frame goes to the page through `draw`; the live canvas is not touched.
 const props = defineProps<{
   // The history read so far: kept by the page, so opening the mode again reads only what is new
@@ -25,6 +26,8 @@ const props = defineProps<{
   size: CanvasSize;
   // Draws one frame: the color id of every cell
   draw: (pixels: Int32Array) => void;
+  // The copy of the log in the browser, between visits (historyCache.ts)
+  cache?: HistoryCache;
 }>();
 
 const emit = defineEmits<{
@@ -40,13 +43,21 @@ const percent = ref(0);
 async function load() {
   status.value = 'loading';
   percent.value = 0;
+  let failed = false;
   try {
+    // The copy from an earlier visit first; the server then sends only what came since
+    if (props.cache && props.log.length === 0) await props.cache.restore(props.log);
     await loadHistory(props.log, getHistory, (read, of) => {
       percent.value = of > 0 ? Math.min(100, Math.floor((read / of) * 100)) : 100;
     });
   } catch (error) {
     if (error instanceof SignedOutError) return emit('signedOut');
     console.error(error);
+    failed = true;
+  }
+  // What was read is kept, also when the reading stopped half way: the next try goes on from it
+  void props.cache?.save(props.log);
+  if (failed) {
     status.value = 'failed';
     return;
   }

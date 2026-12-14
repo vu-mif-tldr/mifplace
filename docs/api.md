@@ -212,7 +212,7 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 
 ### History: `GET /api/history`
 
-The History mode of the page plays the canvas back from the event log (FR-20, MP-49). It reads the log with this route, page by page from the start, and replays it itself; the server only reads the log (MP-111). The page keeps what it has read, so opening the mode again asks only for the events since.
+The History mode of the page plays the canvas back from the event log (FR-20, MP-49). It reads the log with this route, page by page from the start, and replays it itself; the server only reads the log (MP-111). The page keeps what it has read, also between visits (IndexedDB), so opening the mode again asks only for the events since.
 
 ```text
 GET /api/history?afterEventId=0&afterTimestamp=0
@@ -243,6 +243,13 @@ Both parameters are required and form a checkpoint, as for [`/api/ws`](#connecti
 **Size and time.** Measured on a log of 1 000 000 events (the load-test seed, with random pauses between pixels): 20 pages, each read and encoded in 6 ms on average (10 ms at most), 11.3 MB of JSON in all, 4.4 MB as Caddy sends it compressed. It needs a session like every `/api` route.
 
 **On the page.** The clock button beside the place button opens the mode on the same canvas, with the same zoom and drag; the bar under it becomes the player (`components/HistoryDock.vue`, the arithmetic in `timelapse.ts`). It plays the log in id order, from the canvas as it was at "Nuo" to the canvas at "Iki" (the whole log by default, both in whole minutes, local time). The speed is how much of the log a second of playback shows, from a minute to a day; the page picks the slowest that plays the period in a minute or less. A pause in the log (a night) plays for at most a second. Play and pause with the button or the space bar, any moment from the slider. Nothing can be placed meanwhile and the live pixels are drawn out of sight, without blooms, lights or the ticker; "Grįžti į gyvą drobę" or Escape shows the live canvas again. Each frame is drawn as one image (`drawCells` in `canvas.ts`). On the same 1 000 000 events the page reads and parses the 20 pages in about 25 ms beyond the network, keeps them as typed arrays of 16 bytes an event (26 MB with the room the arrays grow into), and the longest frame of the playback takes under 0.5 ms; going back from the slider replays from the empty canvas in 2 ms (Node 24, M-series Mac).
+
+**The copy in the browser** (`historyCache.ts`). The log read is also kept in IndexedDB, so after a reload or on the next visit the page reads it from there and asks the server only from its checkpoint on. The 4.4 MB of a million events are then downloaded once, not on every visit.
+
+- **Storage:** chunks of 50 000 events and a meta entry with the length and the checkpoint. A full chunk never changes, so a save writes only the last chunk, the new ones and the meta, in one transaction.
+- **Why the copy cannot silently differ from the log:** the log only grows, and a restored backup issues the ids again. If the copy's checkpoint (id and time) is in the log, the copy is the beginning of it. Otherwise the server answers `409`, the page reads the log from the start and replaces the whole copy.
+- **It is only a cache:** no IndexedDB, a private window, a full disk or a browser that cleared the site's data (Safari after 7 days without a visit) leave the page reading the log from the server, as without it.
+- **Nothing personal is kept:** the log has no users and is the same for everyone signed in.
 
 ### Accounts: `/api/auth/*`
 

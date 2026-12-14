@@ -92,6 +92,32 @@ describe('HistoryLog', () => {
     log.reset();
     expect(log.length).toBe(0);
     expect(log.checkpoint).toEqual({ eventId: 0, timestamp: 0 });
+    expect(log.generation).toBe(1);
+  });
+
+  it('gives its events as columns, and takes them back from such columns', () => {
+    const log = logOf([
+      [0, 1, T0],
+      [5, 2, T0 + 1000],
+      [7, 3, T0 + 4000],
+    ]);
+    const [head, tail] = [log.slice(0, 2), log.slice(2, 3)];
+    expect([...head.positions]).toEqual([0, 5]);
+    expect([...tail.times]).toEqual([T0 + 4000]);
+    // Copies: the log may grow over them
+    head.positions[0] = 99;
+    expect(log.positions[0]).toBe(0);
+
+    const copy = new HistoryLog();
+    copy.restore([log.slice(0, 2), tail], log.checkpoint, log.lastEventId);
+    expect(copy.length).toBe(3);
+    expect([...copy.positions.subarray(0, 3)]).toEqual([0, 5, 7]);
+    expect([...copy.times.subarray(0, 3)]).toEqual([T0, T0 + 1000, T0 + 4000]);
+    expect(copy.checkpoint).toEqual(log.checkpoint);
+    // Restored, it goes on from the checkpoint like the log it came from
+    copy.append(page(copy.checkpoint, [[9, 4, T0 + 5000]]));
+    expect(copy.length).toBe(4);
+    expect(copy.times[3]).toBe(T0 + 5000);
   });
 });
 
