@@ -37,6 +37,9 @@
           "file": "chapters/requirements.md"
         },
         {
+          "file": "chapters/models.md"
+        },
+        {
           "file": "chapters/architecture.md"
         },
         {
