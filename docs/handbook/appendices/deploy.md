@@ -5,10 +5,19 @@ prisijungimą; Clerk veikia laukiančiųjų sąrašo režimu, todėl paskyrą ga
 patvirtinti asmenys.
 
 ```text
-browser ── HTTPS ──> Cloudflare ──> Caddy on the host ── 127.0.0.1:3002 ──> container "app" ──> SQLite in volume "data"
-                     proxy          TLS, compression                         Node: /api, /health
-                                                                             and the built frontend
-                                                                               └── Clerk (sign-in, waitlist, emails)
+naršyklė
+  │ HTTPS
+  ▼
+Cloudflare                     proxy
+  │
+  ▼
+Caddy serveryje                TLS, glaudinimas
+  │ 127.0.0.1:3002
+  ▼
+konteineris „app“ (Node)       /api, /health ir sukompiliuotas frontend
+  │                              └── Clerk (prisijungimas, laukiančiųjų sąrašas, el. laiškai)
+  ▼
+SQLite tome „data“
 ```
 
 - **Atvaizdas.** [`Dockerfile`](../../../Dockerfile) saugyklos šakniniame kataloge. Backend pats pateikia
