@@ -30,6 +30,7 @@ import { PixelCooldown, cooldownState } from './cooldown.js';
 import { PIXEL_BODY_LIMIT, jsonBody } from './request-limits.js';
 import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
+import { parseResumeRequest, type Checkpoint } from './live/protocol.js';
 import { DEFAULT_RATE_LIMITS, limiter, perClient, type RateLimits } from './rate-limits.js';
 import { clientOf, rejections, requestPath } from './rejections.js';
 
@@ -59,6 +60,9 @@ export interface AppConfig {
   // Puts an area back the way it was at a moment, for POST /api/admin/restore (canvas-log.ts,
   // areaRestorer). Left out, that route does not exist.
   restoreArea?: RestoreArea;
+  // The events after a checkpoint for GET /api/events, as the JSON of one live message (pixels
+  // or reset): LiveServer.eventsAfter. Left out, that route does not exist.
+  getEventsAfter?: (after: Checkpoint) => string;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
   // The limits of every endpoint (rate-limits.ts); left out ones keep their defaults. Signed-in
@@ -103,6 +107,7 @@ export function createApp({
   getCanvasSnapshot,
   appendEvent,
   restoreArea,
+  getEventsAfter,
   getLiveStats,
   rateLimits,
   trustProxy = false,
@@ -231,6 +236,29 @@ export function createApp({
       res.status(500).json({ success: false, error: 'Internal server error' });
     }
   });
+
+  // The live updates for a page whose WebSocket is refused (MP-163: Cloudflare holds only about
+  // 1400 sockets from one address): the page asks every few seconds with its checkpoint and gets
+  // what a reconnecting socket would get first (docs/api.md, "Polling instead of the WebSocket").
+  if (getEventsAfter) {
+    app.get(
+      '/api/events',
+      perClient({ name: 'RATE_LIMIT_EVENTS_PER_MINUTE', limit: limits.eventsPerMinute }),
+      (req, res: Response<string | ErrorResponse>) => {
+        res.set('Cache-Control', 'no-store');
+        const query = new URL(req.originalUrl, 'http://localhost').searchParams;
+        const request = parseResumeRequest(query);
+        // Unlike the socket, polling always needs a checkpoint: the page has one from its snapshot
+        if (request.kind !== 'resume') {
+          return res.status(400).json({
+            success: false,
+            error: 'afterEventId and afterTimestamp must both be non-negative integers',
+          });
+        }
+        res.type('application/json').send(getEventsAfter(request.after));
+      }
+    );
+  }
 
   app.get('/health', (_req, res) => {
     try {

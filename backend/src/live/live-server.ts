@@ -3,7 +3,13 @@ import type { SessionsEnded } from '../auth/clerk.js';
 import { Broadcaster, type LiveEvent } from './broadcaster.js';
 import { catchUp } from './catch-up.js';
 import { OnlineAnnouncer } from './online.js';
-import { RESET, parseResumeRequest, type Checkpoint, type PixelEvent } from './protocol.js';
+import {
+  RESET,
+  encodePixels,
+  parseResumeRequest,
+  type Checkpoint,
+  type PixelEvent,
+} from './protocol.js';
 import type { Connection } from './registry.js';
 import { attachLiveTransport, type LiveTransportOptions } from './transport.js';
 
@@ -40,6 +46,10 @@ export interface LiveServer {
   // Called right after a pixel is stored and applied to memory
   publish(event: LiveEvent): void;
   stats(): LiveStats;
+  // What a page that cannot keep a socket open gets from GET /api/events (MP-163): the events
+  // after its checkpoint as one pixels message, the same catch-up a connecting socket gets, or
+  // a reset. Nothing new is a pixels message without pixels and with the page's own checkpoint.
+  eventsAfter(after: Checkpoint): string;
   // Closes the live connections of sessions that ended (sign-out, a new password, a block)
   // with code 4401; the page then finds out it is signed out. Returns how many were closed.
   endSessions(ended: SessionsEnded): number;
@@ -83,18 +93,24 @@ export function startLiveServer(
       reset(connection);
       return false;
     }
-    const result = catchUp(request.after, {
-      lastSent: broadcaster.lastSent,
-      timestampOf: log.timestampOf,
-      eventsBetween: log.eventsBetween,
-      maxBacklog,
-    });
+    const result = catchUpFrom(request.after);
     if (result.kind === 'reset') {
       reset(connection);
       return false;
     }
     if (result.kind === 'events') transport.registry.send(connection, result.message);
     return true;
+  }
+
+  // Only the events the broadcaster has sent: the later ones come with the next batch, or with
+  // the next poll
+  function catchUpFrom(after: Checkpoint) {
+    return catchUp(after, {
+      lastSent: broadcaster.lastSent,
+      timestampOf: log.timestampOf,
+      eventsBetween: log.eventsBetween,
+      maxBacklog,
+    });
   }
 
   const open = () => transport.registry.stats().open;
@@ -121,6 +137,12 @@ export function startLiveServer(
   return {
     publish: (event) => broadcaster.publish(event),
     stats: () => transport.registry.stats(),
+    eventsAfter(after) {
+      const result = catchUpFrom(after);
+      if (result.kind === 'reset') return RESET;
+      if (result.kind === 'events') return result.message;
+      return encodePixels([], after);
+    },
     endSessions(ended) {
       return transport.registry.closeWhere(
         ({ owner }) =>

@@ -4,12 +4,13 @@
 //
 //   steady  every active user loads the page once, then places one pixel per PERIOD_S seconds
 //   spike   every user loads the page at the same moment (after a deploy)
-//   live    every user keeps the WebSocket open while the active ones place pixels
+//   live    every user keeps the WebSocket open while the active ones place pixels; with
+//           POLL=1 a user whose socket is refused polls GET /api/events instead (MP-163)
 //   stress  pixels without a cooldown, in steps of a growing rate, to find the first limit
 //
 // Settings come as -e NAME=value (run.ts passes them): BASE_URL, SCENARIO, USERS, SHARE,
 // DURATION, STEPS, STEP_S, WS (stress with the sockets of live), SOCKETS, WS_PER_VU,
-// DELIVERY_P95_MS, SPIKE_COLD.
+// DELIVERY_P95_MS, SPIKE_COLD, POLL.
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
@@ -48,8 +49,13 @@ const SOCKETS = Math.min(USERS, Number(__ENV.SOCKETS || USERS));
 const WS_PER_VU = Number(__ENV.WS_PER_VU || 20);
 // live: the pixels start once the sockets are open
 const WS_RAMP_S = 20;
+// live: a user whose socket is refused polls GET /api/events instead, as the page does after
+// three refusals (frontend/src/live.ts), every half to all of POLL_MS (its DEFAULT_POLL_MS)
+const POLL = __ENV.POLL === '1';
+const POLL_MS = 4000;
 
 const ENDPOINTS = [
+  'GET /api/events',
   'GET /api/auth/me',
   'GET /api/palette',
   'GET /api/canvas/size',
@@ -74,6 +80,17 @@ const wsMissed = new Counter('ws_events_missed');
 const wsOpened = new Rate('ws_opened');
 // A socket the server closed before the end of the test
 const wsClosedEarly = new Counter('ws_closed_early');
+// live with POLL=1: every user gets the updates, by socket or by polling
+const liveServed = new Rate('live_served');
+// The users that poll (their first poll was answered) and the polls without a 200
+const pollUsers = new Counter('poll_users');
+const pollFailed = new Counter('poll_failed');
+const pollEvents = new Counter('poll_events');
+// The age of the newest event of an answer, and the time since the previous poll was asked:
+// every event of the answer went out to the sockets after that (or at most one batch, 100 ms,
+// before), so it bounds the wait of the oldest from above
+const pollDelivery = new Trend('poll_delivery_ms', true);
+const pollOldest = new Trend('poll_oldest_ms', true);
 
 function durationSeconds(text) {
   const match = /^(\d+)(s|m)$/.exec(text);
@@ -166,7 +183,18 @@ function thresholds() {
     t.page_load_ms = ['max>=0'];
     t.network_errors = ['count>=0'];
   }
-  if (SCENARIO === 'live' || STRESS_WS) {
+  if (SCENARIO === 'live' && POLL) {
+    // Cloudflare refuses sockets above about 1400 from one address: those users poll instead
+    t.ws_opened = ['rate>=0'];
+    t.live_served = ['rate==1'];
+    t.poll_users = ['count>=0'];
+    t.poll_failed = ['count>=0'];
+    t.poll_events = ['count>=0'];
+    t.poll_delivery_ms = [`p(95)<${DELIVERY_P95_MS}`];
+    t.poll_oldest_ms = ['max>=0'];
+    t.ws_events_missed = ['count==0'];
+    t.ws_delivery_ms = [`p(95)<${DELIVERY_P95_MS}`];
+  } else if (SCENARIO === 'live' || STRESS_WS) {
     t.ws_opened = ['rate==1'];
     t.ws_events_missed = ['count==0'];
     // NFR-1: a pixel is seen by the others within 5 s (p95)
@@ -277,9 +305,17 @@ export function setup() {
   });
   if (size.status !== 200) throw new Error(`GET /api/canvas/size: ${size.status}`);
   const { width, height } = JSON.parse(size.body);
+  // live with POLL=1: where the polls start (the page polls from its snapshot)
+  let checkpoint;
+  if (SCENARIO === 'live' && POLL) {
+    const canvas = http.get(`${BASE}/api/canvas`, { headers: headers(0), responseType: 'text' });
+    if (canvas.status !== 200) throw new Error(`GET /api/canvas: ${canvas.status}`);
+    const { eventId, timestamp } = JSON.parse(canvas.body);
+    checkpoint = { eventId, timestamp };
+  }
   // When the test and the placing start, for the samples of each stress step (run.ts)
   console.log(`@k6start ${Date.now()} ${PLACING_AT_S * 1000}`);
-  return { cells: width * height };
+  return { cells: width * height, checkpoint };
 }
 
 // Iteration i is user i mod ACTIVE: each active user comes once per PERIOD_S, and loads the
@@ -313,14 +349,65 @@ export function stress({ cells }) {
   placePixel(exec.scenario.iterationInTest % USERS, cells);
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// User n polls GET /api/events from the checkpoint until endAt, as the page does when its
+// socket is refused (frontend/src/live.ts)
+async function poll(n, from, endAt) {
+  let checkpoint = from;
+  let served = false;
+  // When the last answered poll was asked
+  let previousAt;
+  while (Date.now() < endAt) {
+    const askedAt = Date.now();
+    const query = `afterEventId=${checkpoint.eventId}&afterTimestamp=${checkpoint.timestamp}`;
+    const response = await http.asyncRequest('GET', `${BASE}/api/events?${query}`, null, {
+      headers: headers(n),
+      tags: { name: 'GET /api/events' },
+      responseType: 'text',
+    });
+    expect(response, 'events', 200);
+    if (response.status !== 200) {
+      pollFailed.add(1);
+      await wait(POLL_MS);
+      continue;
+    }
+    if (!served) {
+      served = true;
+      liveServed.add(true);
+      pollUsers.add(1);
+    }
+    const data = JSON.parse(response.body);
+    if (data.type !== 'pixels') {
+      // A reset: the page would load the snapshot again; here the checkpoint is too far behind
+      console.warn(`events: ${data.type} for user ${n}`);
+      break;
+    }
+    if (data.pixels.length > 0) {
+      const now = Date.now() + CLOCK_OFFSET_MS;
+      pollDelivery.add(now - data.timestamp);
+      if (previousAt !== undefined) pollOldest.add(Date.now() - previousAt);
+      pollEvents.add(data.pixels.length);
+      const firstId = data.pixels[0][0];
+      if (firstId > checkpoint.eventId + 1) wsMissed.add(firstId - checkpoint.eventId - 1);
+      checkpoint = { eventId: data.eventId, timestamp: data.timestamp };
+    }
+    previousAt = askedAt;
+    await wait(POLL_MS * (0.5 + Math.random() * 0.5));
+  }
+  if (!served) liveServed.add(false);
+}
+
 // WS_PER_VU users per VU, each with a socket open for the whole test. Ends when all are closed.
-export function live() {
+// With POLL=1 a user whose socket is refused polls instead, until the same end.
+export function live({ checkpoint } = {}) {
   // One iteration per VU: its number in the scenario picks the users (VU ids count the VUs
   // of every scenario, so they would not start at 1 when other scenarios run too)
   const first = exec.scenario.iterationInTest * WS_PER_VU;
   const last = Math.min(SOCKETS, first + WS_PER_VU);
   const wsBase = BASE.replace(/^http/, 'ws');
   const openMs = (placingSeconds() + WS_RAMP_S + 10) * 1000;
+  const endAt = exec.scenario.startTime + openMs;
   for (let n = first; n < last; n++) {
     let lastEventId;
     // connecting → open → closed, or connecting → closed when the server refused it
@@ -330,6 +417,7 @@ export function live() {
     socket.onopen = () => {
       state = 'open';
       wsOpened.add(true);
+      if (POLL) liveServed.add(true);
       setTimeout(() => {
         ending = true;
         socket.close();
@@ -347,8 +435,10 @@ export function live() {
       lastEventId = data.eventId;
     };
     const closed = () => {
-      if (state === 'connecting') wsOpened.add(false);
-      else if (state === 'open' && !ending) wsClosedEarly.add(1);
+      if (state === 'connecting') {
+        wsOpened.add(false);
+        if (POLL) void poll(n, checkpoint, endAt);
+      } else if (state === 'open' && !ending) wsClosedEarly.add(1);
       state = 'closed';
     };
     socket.onerror = closed;

@@ -17,6 +17,7 @@ class FakeSocket implements SocketLike {
     message: [] as ((event: { data: unknown }) => void)[],
     close: [] as ((event: { code?: number }) => void)[],
   };
+  closed = false;
   // A real socket emits close after close(); the fake does the same at once
   close = vi.fn(() => this.emitClose());
 
@@ -42,6 +43,7 @@ class FakeSocket implements SocketLike {
 
   // 1006 is what a browser reports for a connection that broke or was never accepted
   emitClose(code = 1006) {
+    this.closed = true;
     for (const listener of this.listeners.close) listener({ code });
   }
 }
@@ -338,5 +340,193 @@ describe('connectLive', () => {
     expect(onReset).not.toHaveBeenCalled();
     expect(connection.checkpoint).toEqual(checkpoint);
     expect(console.warn).toHaveBeenCalledOnce();
+  });
+});
+
+describe('connectLive, polling when the socket is refused (MP-163)', () => {
+  const message = (eventId: number, pos = 4) => ({
+    type: 'pixels',
+    pixels: [[eventId, pos, 12]],
+    eventId,
+    timestamp: eventId * 10,
+  });
+
+  // A page whose sockets are never let in: with the delays of connect() (500, 1000) the third
+  // refusal comes at 1500 ms
+  function connectRefused(poll: (checkpoint: unknown) => Promise<unknown>) {
+    const onPixels = vi.fn();
+    const onReset = vi.fn();
+    const onState = vi.fn();
+    const onRefused = vi.fn();
+    const online = new FakeOnline();
+    const connection = connectLive(
+      checkpoint,
+      { onPixels, onReset, onState, onRefused },
+      {
+        createSocket,
+        location,
+        minDelayMs: 500,
+        maxDelayMs: 4000,
+        random: () => 1,
+        online,
+        poll,
+        refusalsBeforePolling: 3,
+        pollMs: 5000,
+        socketRetryMs: 60_000,
+      }
+    );
+    return { connection, onPixels, onReset, onState, onRefused, online };
+  }
+
+  // Refuses the next sockets, each once it is on its way (the delays before polling are all
+  // under 4 s)
+  async function refuse(times: number) {
+    for (let i = 0; i < times; i++) {
+      if (lastSocket().closed) await vi.advanceTimersByTimeAsync(4000);
+      lastSocket().emitClose();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+  }
+
+  it('polls after three refused sockets, paints the pixels and moves the checkpoint', async () => {
+    const poll = vi.fn().mockResolvedValueOnce(message(103)).mockResolvedValue(message(104, 5));
+    const { connection, onPixels, onState } = connectRefused(poll);
+
+    await refuse(2);
+    expect(poll).not.toHaveBeenCalled();
+    expect(connection.state).toBe('reconnecting');
+
+    await refuse(1);
+    // The first poll goes at once, from the checkpoint of the snapshot
+    expect(poll).toHaveBeenCalledWith(checkpoint);
+    expect(onState).toHaveBeenLastCalledWith('polling');
+    expect(onPixels).toHaveBeenCalledWith([{ pos: 4, colorId: 12 }]);
+    expect(connection.checkpoint).toEqual({ eventId: 103, timestamp: 1030 });
+
+    // The next one about pollMs later, from the new checkpoint
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(poll).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenLastCalledWith({ eventId: 103, timestamp: 1030 });
+    expect(onPixels).toHaveBeenLastCalledWith([{ pos: 5, colorId: 12 }]);
+  });
+
+  it('counts only refusals in a row: a socket that opened starts over', async () => {
+    const poll = vi.fn().mockResolvedValue(message(102));
+    connectRefused(poll);
+
+    await refuse(2);
+    // Let in, then a plain drop
+    await vi.advanceTimersByTimeAsync(4000);
+    lastSocket().emitOpen();
+    lastSocket().emitClose();
+    await refuse(2);
+    expect(poll).not.toHaveBeenCalled();
+  });
+
+  it('never polls without poll: it keeps reconnecting', async () => {
+    const { connection } = connect();
+    for (let i = 0; i < 6; i++) {
+      lastSocket().emitClose();
+      await vi.advanceTimersByTimeAsync(4000);
+    }
+    expect(connection.state).toBe('reconnecting');
+  });
+
+  it('tries the socket again while polling and goes back to live when it opens', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const poll = vi.fn().mockResolvedValueOnce(message(102));
+    const { connection, onPixels, onRefused, onState } = connectRefused(poll);
+    await refuse(3);
+    const refusedSoFar = onRefused.mock.calls.length;
+    const sockets = FakeSocket.created.length;
+
+    // A socket try that is refused again: the polls go on, without asking about the session
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.created).toHaveLength(sockets + 1);
+    poll.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    lastSocket().emitClose();
+    expect(onRefused).toHaveBeenCalledTimes(refusedSoFar);
+    expect(connection.state).toBe('polling');
+
+    // The next try opens while a poll is on its way: live again, the late answer is ignored
+    await vi.advanceTimersByTimeAsync(60_000);
+    lastSocket().emitOpen();
+    expect(onState).toHaveBeenLastCalledWith('connected');
+    answer(message(110));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPixels).not.toHaveBeenCalledWith([{ pos: 4, colorId: 12 }]);
+    const polls = poll.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(poll).toHaveBeenCalledTimes(polls);
+  });
+
+  it('asks about the session when a poll fails and waits longer after each failure', async () => {
+    const poll = vi.fn().mockRejectedValue(new Error('401'));
+    const { onRefused } = connectRefused(poll);
+    await refuse(3);
+    // Three refused sockets, then the failed first poll
+    expect(onRefused).toHaveBeenCalledTimes(4);
+
+    // The delay after a failure starts at pollMs and doubles up to maxDelayMs, here 4 s
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(onRefused).toHaveBeenCalledTimes(5);
+
+    // An answer again: back to every pollMs
+    poll.mockResolvedValue(message(102));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps polling when painting throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const poll = vi.fn().mockResolvedValue(message(103));
+    const { connection, onPixels } = connectRefused(poll);
+    onPixels.mockImplementationOnce(() => {
+      throw new Error('paint failed');
+    });
+    await refuse(3);
+    expect(connection.checkpoint).toEqual(checkpoint);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(connection.checkpoint).toEqual({ eventId: 103, timestamp: 1030 });
+  });
+
+  it('stops and calls onReset when a poll answers reset', async () => {
+    const poll = vi.fn().mockResolvedValue({ type: 'reset' });
+    const { onReset } = connectRefused(poll);
+    await refuse(3);
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    const sockets = FakeSocket.created.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.created).toHaveLength(sockets);
+  });
+
+  it('polls at once when the browser comes back online', async () => {
+    const poll = vi.fn().mockResolvedValue(message(102));
+    const { online } = connectRefused(poll);
+    await refuse(3);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    online.goOnline();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops polling and trying the socket after close()', async () => {
+    const poll = vi.fn().mockResolvedValue(message(102));
+    const { connection } = connectRefused(poll);
+    await refuse(3);
+    connection.close();
+
+    const sockets = FakeSocket.created.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.created).toHaveLength(sockets);
   });
 });

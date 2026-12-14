@@ -92,6 +92,30 @@ describe('liveOf and spikeOf', () => {
     });
   });
 
+  test('the users who polled when their socket was refused (live --poll)', () => {
+    const polled = liveOf({
+      metrics: {
+        ...SUMMARY.metrics,
+        live_served: { passes: 1999, fails: 1, value: 0.9995 },
+        poll_users: { count: 529, rate: 1 },
+        poll_failed: { count: 3, rate: 0 },
+        poll_events: { count: 9000, rate: 30 },
+        poll_delivery_ms: trend(310, 640, 900, 1200),
+        poll_oldest_ms: trend(3000, 4700, 4900, 5210.4),
+      },
+    })?.polled;
+    expect(polled).toEqual({
+      users: 529,
+      served: 1999,
+      notServed: 1,
+      failed: 3,
+      events: 9000,
+      delivery: { count: 9000, p50: 310, p95: 640, p99: 900, max: 1200 },
+      oldest: { p95: 4700, max: 5210.4 },
+    });
+    expect(liveOf(SUMMARY)?.polled).toBeUndefined();
+  });
+
   test('nothing for a scenario without them', () => {
     expect(liveOf({ metrics: {} })).toBeUndefined();
     expect(spikeOf({ metrics: {} })).toBeUndefined();

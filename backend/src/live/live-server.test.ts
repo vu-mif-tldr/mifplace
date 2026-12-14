@@ -44,6 +44,7 @@ async function start(options: Partial<LiveServerOptions> = {}) {
       live.publish(placed);
       return placed.eventId;
     },
+    getEventsAfter: (after) => live.eventsAfter(after),
     getLiveStats: () => live.stats(),
     rateLimits: { pixelsPerMinute: 1000 },
   });
@@ -346,6 +347,107 @@ describe('live server', () => {
 
     expect(await closed).toBe(1003);
     await vi.waitFor(() => expect(live.stats().open).toBe(0));
+  });
+
+  describe('GET /api/events (polling instead of the socket, MP-163)', () => {
+    async function poll(base: string, query: string) {
+      const response = await fetch(`${base}/api/events?${query}`);
+      return { status: response.status, body: (await response.json()) as unknown, response };
+    }
+
+    it('answers the events after the checkpoint as one pixels message, like a resuming socket', async () => {
+      const { http } = await start();
+      await place(http, 1, 5);
+      await place(http, 2, 12);
+      await place(http, 3, 5);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      const { status, body, response } = await poll(
+        http,
+        'afterEventId=1&afterTimestamp=1760000000000'
+      );
+      expect(status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(body).toEqual({
+        type: 'pixels',
+        pixels: [
+          [2, 2, 12],
+          [3, 3, 5],
+        ],
+        eventId: 3,
+        timestamp: 1_760_000_000_002,
+      });
+    });
+
+    it('answers no pixels and the same checkpoint when nothing was sent after it', async () => {
+      const { http } = await start();
+      await place(http, 1, 5);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect((await poll(http, 'afterEventId=1&afterTimestamp=1760000000000')).body).toEqual({
+        type: 'pixels',
+        pixels: [],
+        eventId: 1,
+        timestamp: 1_760_000_000_000,
+      });
+      // An empty log has the checkpoint 0/0
+      const empty = await start();
+      expect((await poll(empty.http, 'afterEventId=0&afterTimestamp=0')).body).toEqual({
+        type: 'pixels',
+        pixels: [],
+        eventId: 0,
+        timestamp: 0,
+      });
+    });
+
+    it('holds back the events of the batch not yet sent: they come with the next poll', async () => {
+      const { http } = await start({ batchMs: 200 });
+      await place(http, 1, 5);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await place(http, 2, 12);
+
+      expect((await poll(http, 'afterEventId=1&afterTimestamp=1760000000000')).body).toEqual({
+        type: 'pixels',
+        pixels: [],
+        eventId: 1,
+        timestamp: 1_760_000_000_000,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect((await poll(http, 'afterEventId=1&afterTimestamp=1760000000000')).body).toEqual({
+        type: 'pixels',
+        pixels: [[2, 2, 12]],
+        eventId: 2,
+        timestamp: 1_760_000_000_001,
+      });
+    });
+
+    it('answers reset to an unknown checkpoint or one further behind than maxBacklog', async () => {
+      const { http } = await start({ maxBacklog: 1 });
+      await place(http, 1, 5);
+      await place(http, 2, 12);
+      await place(http, 3, 5);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect((await poll(http, 'afterEventId=1&afterTimestamp=1760000000000')).body).toEqual({
+        type: 'reset',
+      });
+      // Event 2 with another time: a database restored from a backup
+      expect((await poll(http, 'afterEventId=2&afterTimestamp=1')).body).toEqual({
+        type: 'reset',
+      });
+    });
+
+    it.each([
+      '',
+      'afterEventId=1',
+      'afterEventId=1&afterTimestamp=x',
+      'afterEventId=-1&afterTimestamp=0',
+    ])('answers 400 without a valid checkpoint (%j)', async (query) => {
+      const { http } = await start();
+      const { status, body } = await poll(http, query);
+      expect(status).toBe(400);
+      expect(body).toMatchObject({ success: false });
+    });
   });
 
   it('reports the connections in GET /health', async () => {

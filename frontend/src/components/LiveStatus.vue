@@ -3,13 +3,15 @@ import type { LiveState } from '../live';
 import { texts } from '../texts';
 
 // The state of the live connection to /api/ws (other people's pixels come through it):
-// green while connected, yellow while connecting, pink after a drop until it is back
+// green while connected, yellow while connecting or polling (the pixels still come, every few
+// seconds), pink after a drop until it is back
 defineProps<{ state: LiveState }>();
 
 const LABELS: Record<LiveState, string> = {
   connected: texts.live,
   connecting: texts.connecting,
   reconnecting: texts.reconnecting,
+  polling: texts.polling,
 };
 </script>
 
@@ -67,7 +69,8 @@ const LABELS: Record<LiveState, string> = {
   }
 }
 
-.connecting .dot {
+.connecting .dot,
+.polling .dot {
   background: var(--warn);
 }
 

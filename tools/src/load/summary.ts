@@ -60,6 +60,21 @@ export interface LiveStats {
   events: number;
   missed: number;
   delivery: Omit<Latency, 'failed'>;
+  // live --poll: the users whose socket was refused and who polled GET /api/events (MP-163)
+  polled?: PollStats;
+}
+
+export interface PollStats {
+  // Users served by polling (their first poll was answered), and all users served either way
+  users: number;
+  served: number;
+  notServed: number;
+  // Polls answered other than 200
+  failed: number;
+  events: number;
+  // The age of the newest event of an answer, and the bound on the oldest (see mifplace.js)
+  delivery: Omit<Latency, 'failed'>;
+  oldest: { p95: number; max: number };
 }
 
 export interface SpikeStats {
@@ -154,6 +169,26 @@ export function liveOf(summary: K6Summary): LiveStats | undefined {
     events: num(summary.metrics.ws_events?.count),
     missed: num(summary.metrics.ws_events_missed?.count),
     delivery: { count: num(summary.metrics.ws_events?.count), ...trend(delivery) },
+    ...(summary.metrics.live_served ? { polled: pollOf(summary) } : {}),
+  };
+}
+
+function pollOf(summary: K6Summary): PollStats {
+  const served = summary.metrics.live_served;
+  return {
+    users: num(summary.metrics.poll_users?.count),
+    served: num(served?.passes),
+    notServed: num(served?.fails),
+    failed: num(summary.metrics.poll_failed?.count),
+    events: num(summary.metrics.poll_events?.count),
+    delivery: {
+      count: num(summary.metrics.poll_events?.count),
+      ...trend(summary.metrics.poll_delivery_ms),
+    },
+    oldest: {
+      p95: round(num(summary.metrics.poll_oldest_ms?.['p(95)'])),
+      max: round(num(summary.metrics.poll_oldest_ms?.max)),
+    },
   };
 }
 
@@ -286,6 +321,42 @@ export function renderMarkdown(result: Result): string {
       ),
       ''
     );
+    if (l.polled) {
+      const p = l.polled;
+      out.push(
+        table(
+          [
+            'Served (socket or polls)',
+            'Not served',
+            'Polling users',
+            'Polls failed',
+            'Events polled',
+            'Newest event p50 ms',
+            'p95 ms',
+            'p99 ms',
+            'max ms',
+            'Oldest event p95 at most ms',
+            'max ms',
+          ],
+          [
+            [
+              p.served,
+              p.notServed,
+              p.users,
+              p.failed,
+              p.events,
+              p.delivery.p50,
+              p.delivery.p95,
+              p.delivery.p99,
+              p.delivery.max,
+              p.oldest.p95,
+              p.oldest.max,
+            ],
+          ]
+        ),
+        ''
+      );
+    }
   }
 
   if (result.stress) {

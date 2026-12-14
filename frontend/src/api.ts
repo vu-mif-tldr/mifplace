@@ -3,6 +3,7 @@ import {
   CanvasStateSchema,
   CooldownErrorResponseSchema,
   CooldownResponseSchema,
+  LiveMessageSchema,
   LockedErrorResponseSchema,
   PaletteSchema,
   PlacePixelResponseSchema,
@@ -11,6 +12,7 @@ import {
   type CanvasSize,
   type CanvasState,
   type CooldownState,
+  type LiveMessage,
   type PaletteColor,
   type PlacePixelRequest,
   type PlacePixelResponse,
@@ -93,6 +95,25 @@ export async function getCanvas(): Promise<CanvasState> {
     throw new Error(`The canvas from the server is invalid: ${zodErrorMessage(state.error)}`);
   }
   return state.data;
+}
+
+// The live updates after a checkpoint, for a page whose WebSocket is refused (MP-163, live.ts):
+// a pixels message (no pixels when nothing is new) or a reset, as the socket would send them
+export async function getEvents(after: {
+  eventId: number;
+  timestamp: number;
+}): Promise<LiveMessage> {
+  const query = new URLSearchParams({
+    afterEventId: String(after.eventId),
+    afterTimestamp: String(after.timestamp),
+  });
+  const response = await authFetch(`/api/events?${query}`);
+  check(response, 'Could not load the live updates');
+  const message = LiveMessageSchema.safeParse(await response.json());
+  if (!message.success) {
+    throw new Error(`The live updates are invalid: ${zodErrorMessage(message.error)}`);
+  }
+  return message.data;
 }
 
 // The cooldown of the signed-in user now (FR-10): read when the page opens or comes back, so
