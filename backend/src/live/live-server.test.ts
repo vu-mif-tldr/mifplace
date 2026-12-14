@@ -31,7 +31,7 @@ async function start(options: Partial<LiveServerOptions> = {}) {
       { id: 12, color: '#FF0000' },
     ],
     checkDbHealth: () => {},
-    getCanvasState: () => canvas.snapshot(),
+    getCanvasSnapshot: () => canvas.serialized(),
     appendEvent(event) {
       const placed = {
         eventId: events.length + 1,

@@ -121,6 +121,8 @@ The snapshot and its `eventId`/`timestamp` must represent the **same event-histo
 
 The server must not return a partial snapshot with `200 OK`.
 
+**Compression.** The server keeps the snapshot serialized, and gzipped, until the next event changes it (MP-165), so 2000 pages loading at once do not each build and compress the same canvas. A client that accepts gzip (every browser) gets it with `Content-Encoding: gzip`, any other the plain JSON; both with `Vary: Accept-Encoding`. Caddy passes the gzipped response on as it is and compresses only the plain one.
+
 ### `POST /api/pixels`
 
 The frontend computes `pos` using the canvas width obtained from `GET /api/canvas/size`. It sends **`pos`, not `x` and `y`**. `colorIndex` is a palette `id`, not its index in the palette array.

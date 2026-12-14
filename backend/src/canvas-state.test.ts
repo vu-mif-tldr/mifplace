@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'vitest';
+import { gunzipSync } from 'node:zlib';
+import { describe, it, vi } from 'vitest';
 import { CanvasStore, UNPAINTED } from './canvas-state.js';
 
 const size = { width: 4, height: 3 };
@@ -50,5 +51,46 @@ describe('CanvasStore', () => {
 
     canvas.apply({ eventId: 1, pos: 6, colorId: 6, timestamp: 5000 });
     assert.equal(before.pixels[6], UNPAINTED);
+  });
+});
+
+describe('CanvasStore.serialized', () => {
+  it('is the snapshot as JSON and gzipped, with its checkpoint', () => {
+    const canvas = new CanvasStore(size);
+    canvas.apply({ eventId: 4, pos: 1, colorId: 3, timestamp: 4000 });
+
+    const serialized = canvas.serialized();
+    assert.equal(serialized.eventId, 4);
+    assert.deepEqual(JSON.parse(serialized.json.toString()), canvas.snapshot());
+    assert.deepEqual(gunzipSync(serialized.gzip), serialized.json);
+  });
+
+  it('serializes once for any number of requests without a change between them', () => {
+    const canvas = new CanvasStore(size);
+    canvas.apply({ eventId: 1, pos: 0, colorId: 1, timestamp: 1000 });
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      const first = canvas.serialized();
+      for (let i = 0; i < 5; i++) assert.equal(canvas.serialized(), first);
+      assert.equal(stringify.mock.calls.length, 1);
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
+  it('is built again after every change, so it is never older than its eventId', () => {
+    const canvas = new CanvasStore(size);
+    const empty = canvas.serialized();
+    assert.equal(empty.eventId, 0);
+
+    canvas.apply({ eventId: 1, pos: 2, colorId: 9, timestamp: 1000 });
+    const painted = canvas.serialized();
+    assert.notEqual(painted, empty);
+    assert.equal(painted.eventId, 1);
+    assert.equal(JSON.parse(painted.json.toString()).pixels[2], 9);
+
+    // A cell outside the canvas changes no pixel, but moves the checkpoint past its event
+    canvas.apply({ eventId: 2, pos: 99, colorId: 9, timestamp: 2000 });
+    assert.equal(canvas.serialized().eventId, 2);
   });
 });

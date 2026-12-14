@@ -2,6 +2,7 @@ import { afterAll, beforeAll, test } from 'vitest';
 import assert from 'node:assert';
 import { createApp } from './app.js';
 import { Server } from 'node:http';
+import { serializeCanvas } from './canvas-state.js';
 
 const TEST_PORT = 3001;
 const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
@@ -16,7 +17,7 @@ const app = createApp({
     { id: 12, color: '#FF0000' },
   ],
   checkDbHealth: () => {},
-  getCanvasState: () => ({ pixels: [], eventId: 0, timestamp: 0 }),
+  getCanvasSnapshot: () => serializeCanvas({ pixels: [], eventId: 0, timestamp: 0 }),
   appendEvent: () => 42,
   rateLimits: { pixelsPerMinute: 120 },
 });

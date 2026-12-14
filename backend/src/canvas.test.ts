@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, test } from 'vitest';
 import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
-import { Server } from 'node:http';
+import http, { Server } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 import { CanvasStateSchema, type CanvasState } from '@mifplace/shared';
 import { createApp } from './app.js';
+import { serializeCanvas } from './canvas-state.js';
 
 // The example of docs/api.md for a 3 x 2 canvas
 const SNAPSHOT: CanvasState = {
@@ -12,16 +14,16 @@ const SNAPSHOT: CanvasState = {
   timestamp: 1760000000000,
 };
 
-// getCanvasState throws when failing is true
+// getCanvasSnapshot throws when failing is true
 let failing = false;
 
 const app = createApp({
   canvasSize: { width: 3, height: 2 },
   palette: [{ id: 0, color: '#000000' }],
   checkDbHealth: () => {},
-  getCanvasState: () => {
+  getCanvasSnapshot: () => {
     if (failing) throw new Error('canvas is broken');
-    return SNAPSHOT;
+    return serializeCanvas(SNAPSHOT);
   },
   appendEvent: () => 1,
 });
@@ -60,4 +62,42 @@ test('GET /api/canvas - a failure returns 500 without a snapshot', async () => {
     success: false,
     error: 'Internal server error',
   });
+});
+
+// The raw response, without the decompression fetch does on its own
+function getRaw(
+  acceptEncoding: string | undefined
+): Promise<{ headers: http.IncomingHttpHeaders; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const headers = acceptEncoding === undefined ? {} : { 'Accept-Encoding': acceptEncoding };
+    http
+      .get(`${baseUrl}/api/canvas`, { headers }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks) }));
+      })
+      .on('error', reject);
+  });
+}
+
+test('GET /api/canvas - gzipped for a client that accepts gzip, so Caddy does not compress it again', async () => {
+  failing = false;
+  const { headers, body } = await getRaw('gzip, deflate, br, zstd');
+
+  assert.strictEqual(headers['content-encoding'], 'gzip');
+  assert.strictEqual(headers['content-type'], 'application/json; charset=utf-8');
+  assert.match(String(headers.vary), /Accept-Encoding/);
+  assert.deepStrictEqual(JSON.parse(gunzipSync(body).toString()), SNAPSHOT);
+});
+
+test('GET /api/canvas - plain JSON for a client without gzip', async () => {
+  failing = false;
+  for (const acceptEncoding of [undefined, 'identity', 'gzip;q=0']) {
+    const { headers, body } = await getRaw(acceptEncoding);
+
+    assert.strictEqual(headers['content-encoding'], undefined);
+    assert.strictEqual(headers['content-type'], 'application/json; charset=utf-8');
+    assert.match(String(headers.vary), /Accept-Encoding/);
+    assert.deepStrictEqual(JSON.parse(body.toString()), SNAPSHOT);
+  }
 });

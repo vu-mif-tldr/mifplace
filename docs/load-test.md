@@ -7,7 +7,7 @@ How many people the single-process design (Node, SQLite in WAL mode, the canvas 
 Measured on 2026-12-13 on an Apple M5 Pro, the server as a local process and in Docker limited to one CPU and 1 GiB (the size of the production VM); the details are in [Results](#results). On 2026-12-14 the main scenarios ran again on the production VM through Cloudflare and Caddy ([Results on the VM](#results-on-the-vm)).
 
 - **The target is met many times over.** 2000 users placing a pixel a minute (32.8 a second) after all of them loaded the page: `POST /api/pixels` p95 2.5 ms and p99 5.4 ms in one CPU (target: p95 under 100 ms), no failed request, 8 % of the core on average. With the 2000 WebSockets open as well: p95 28.6 ms, 22 % of the core, every event delivered, p95 61 ms after it was written.
-- **The first bottleneck is the spike, not the pixels.** 2000 pages loading at the same moment keep the one event loop busy for 0.8 to 1.2 s, much of it in `GET /api/canvas`, which builds and serializes the 16 384 cells again for every request. In one CPU the last of the 2000 pages was complete after 1.3 s over open connections, after 5.1 s when the 2000 also opened their TCP connections at that moment. Nothing failed; pixels and WebSocket batches wait while it lasts.
+- **The first bottleneck is the spike, not the pixels.** 2000 pages loading at the same moment keep the one event loop busy for 0.8 to 1.2 s, much of it in `GET /api/canvas`, which builds and serializes the 16 384 cells again for every request. In one CPU the last of the 2000 pages was complete after 1.3 s over open connections, after 5.1 s when the 2000 also opened their TCP connections at that moment. Nothing failed; pixels and WebSocket batches wait while it lasts. Since MP-165 the snapshot is serialized and gzipped once per change: the pages are complete about twice as fast and the loop stops for 0.7 to 0.9 s instead of 1.4 to 1.5 s ([after MP-165](#after-mp-165-the-snapshot-once-per-change)).
 - **Headroom of the pixel path: about 100 times** in one CPU: without the cooldown it placed 3200 pixels a second with all 2000 WebSockets open (p95 51 ms, nothing failed, no event missed) and 6400 a second without them. Above that pixels queue up rather than fail; with the sockets the memory then grows towards the 1 GiB limit (outgoing WebSocket buffers, see the follow-ups).
 - **The database grows by about 51 bytes an event** with its indexes: 137 MiB a day if all 2000 users placed a pixel every minute around the clock, 27 MiB a day at a fifth of them.
 - **The start reads the log at 0.24 µs an event** in one CPU: 0.26 s for a million events, 2.4 s for ten million. A day of all 2000 users (2.8 million events) adds 0.7 s.
@@ -145,6 +145,21 @@ WebSockets in `live`: all 2000 opened, none closed early, 11 804 000 events rece
 
 The cold spike on macOS loses a third of the connections in the test machine's own listen queue (`kern.ipc.somaxconn` 128, see above): k6 gives up on them after its dial timeout while the server never sees them. In Docker (Linux, backlog 511) every connection arrives, some after a SYN retry of 1 or 3 s, which is where the 5 s of the last page come from. Behind Caddy in production the backend sees the warm case: Caddy holds the browsers' connections and reaches the backend over its own.
 
+### After MP-165: the snapshot once per change
+
+`GET /api/canvas` now sends bytes kept since the last event: the JSON and the same JSON gzipped (level 4, 11.4 KiB), built on the first request after a change, so the spike, which places no pixel, builds them once. A client that accepts gzip, k6 included, gets them with `Content-Encoding: gzip`, and Caddy passes them on instead of compressing them again (checked with Caddy 2.11.9).
+
+The same spike in Docker (1 CPU, connections open before), twice with the change and twice with the code before it, one after the other on 2026-12-14 on the same machine:
+
+| Code      | Page p50 / p95 / last ms | `GET /api/canvas` p95 ms | No answer | Loop blocked ms |
+| --------- | ------------------------ | -----------------------: | --------: | --------------: |
+| before, 1 | 1320 / 1452 / 1459       |                      570 |         0 |            1378 |
+| before, 2 | 1399 / 1560 / 3862       |                      767 |         0 |            1548 |
+| MP-165, 1 | 599 / 741 / 867          |                      158 |         0 |             679 |
+| MP-165, 2 | 864 / 986 / 1354         |                      206 |         0 |             932 |
+
+The page is complete about twice as fast, `GET /api/canvas` p95 is 3 to 4 times lower, and the loop is blocked about half as long. What still blocks it is the rest of the 10 000 requests: Express, the user looked up for every request, the limits. The runs vary more than those above: another load test ran in Docker on the same machine at the time. On the VM the change should matter more, since there Caddy compressed 2000 copies of the snapshot (up to 210 % CPU); that has not been measured yet.
+
 ### Without the cooldown
 
 `stress --ws`: pixels as fast as asked, 30 s per step, while 2000 users hold the WebSocket open. The steps above 1600 ran with `--users 20000 --sockets 2000`: 2000 users cannot place more than 2000 pixels a second under the limit of 60 a minute per user.
@@ -226,6 +241,6 @@ No target of MP-66 was missed. In Jira:
 
 - **MP-163** (High): **Cloudflare's limit of WebSockets per client address.** Find out the limit and how many addresses the campus networks use; if a lecture hall can pass it, a hostname for WebSockets that is not proxied, or polling when the upgrade is refused.
 
-- **MP-165** (Medium): **Serialize the snapshot once per change, not per request.** `GET /api/canvas` copies the 16 384 cells and runs `JSON.stringify` for every request; the result could be kept until the next pixel, or until the next WebSocket batch. It would shorten the spike, the one place where the event loop stops for a second. It belongs with MP-63 (the payload of large canvases), where a 2000×2000 canvas would make the same cost 244 times larger.
+- **MP-165** (Medium, done, see [after MP-165](#after-mp-165-the-snapshot-once-per-change)): **Serialize the snapshot once per change, not per request.** `GET /api/canvas` copies the 16 384 cells and runs `JSON.stringify` for every request; the result could be kept until the next pixel, or until the next WebSocket batch. It would shorten the spike, the one place where the event loop stops for a second. It belongs with MP-63 (the payload of large canvases), where a 2000×2000 canvas would make the same cost 244 times larger.
 - **MP-164** (High): **Bound the memory of the WebSocket buffers.** `WS_MAX_BUFFERED_BYTES` (256 KiB) times `WS_MAX_CONNECTIONS` (2000) is 512 MiB, half of the VM. A lower limit per socket (a batch of 160 events is a few KiB) or dropping the slowest sockets once the total passes a budget would keep an overloaded or badly connected server far from the 1 GiB limit.
 - **MP-166** (Low): **Start from a saved canvas.** The start replays the whole log, 0.24 µs an event. Saving the canvas with the id of its last event every so often and replaying only what came after keeps the start under a second however long the log is. Only needed after weeks of heavy use.

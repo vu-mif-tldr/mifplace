@@ -45,7 +45,8 @@
 # in waitlist mode, so only people approved in the Clerk Dashboard get an account.
 vu.place {
 	import security
-	# Express does not compress responses.
+	# Express does not compress responses, except GET /api/canvas, which comes gzipped once per
+	# change (MP-165): encode passes a response that already has a Content-Encoding on unchanged.
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3002 {
 		import to_app
