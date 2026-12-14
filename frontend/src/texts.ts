@@ -50,7 +50,43 @@ export const texts = {
   newPixels: (count: number) => `+${count}`,
   quiet: 'Dabar ramu...',
   signOut: 'Atsijungti',
+
+  // The History mode (MP-49, FR-20): the timelapse of the canvas
+  history: 'Istorija',
+  openHistory: 'Žiūrėti drobės istoriją',
+  backToLive: 'Grįžti į gyvą drobę',
+  historyLoading: (percent: number) => `Kraunama istorija… ${percent} %`,
+  historyFailed: 'Nepavyko užkrauti istorijos.',
+  historyEmpty: 'Drobėje dar nėra nė vieno pikselio.',
+  play: 'Groti',
+  pause: 'Pauzė',
+  replayAgain: 'Groti iš naujo',
+  position: 'Vieta istorijoje',
+  speed: 'Greitis',
+  // How much of the log one second of playback shows: "1 val./s"
+  speedOption: (ms: number) => `${span(ms)}/s`,
+  from: 'Nuo',
+  to: 'Iki',
+  // The moment of the log the frame shows: "gruodžio 14 d. 16:05"
+  moment: (ms: number) => MOMENT.format(ms),
+  // How far the playback is: "0:12 / 0:45", the seconds played so far whole ones
+  playback: (atMs: number, ofMs: number) =>
+    `${clock(Math.floor(atMs / 1000) * 1000)} / ${clock(ofMs)}`,
 };
+
+// A length of time in its largest whole unit: "1 min.", "10 min.", "6 val.", "1 d."
+function span(ms: number): string {
+  if (ms % 86_400_000 === 0) return `${ms / 86_400_000} d.`;
+  if (ms % 3_600_000 === 0) return `${ms / 3_600_000} val.`;
+  return `${Math.round(ms / 60_000)} min.`;
+}
+
+const MOMENT = new Intl.DateTimeFormat('lt-LT', {
+  month: 'long',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 // The screen a visitor sees instead of the canvas (components/AuthScreen.vue)
 export const authTexts = {

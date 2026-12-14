@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { CanvasSize, CanvasState, PaletteColor } from '@mifplace/shared';
 import type { Bloom } from '../blooms';
-import { drawCanvas, paintCell, showCanvas } from '../canvas';
+import { drawCanvas, drawCells, paintCell, showCanvas } from '../canvas';
 import { texts } from '../texts';
 import { LOUPE_UNTIL_PX, lensPoint, loupeHasRoom, loupePlace } from '../loupe';
 import { SIDE_LAYOUT_QUERY } from '../layout';
@@ -35,6 +35,9 @@ const props = defineProps<{
   blooms: Bloom[];
   // No live updates right now (reconnecting): the colours dim
   paused: boolean;
+  // The History mode (MP-49): the timelapse frames are shown instead of the live canvas, and
+  // clicks pick nothing. The live canvas keeps being painted meanwhile, out of sight.
+  history?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -66,6 +69,19 @@ const offset = computed(() => ({ x: x.value, y: y.value }));
 // element on the page shows them at the current zoom; the loupe reads them from here.
 const source = document.createElement('canvas');
 
+// The frames of the timelapse, one pixel per cell like the source, on a canvas of their own: the
+// live source stays as the live updates leave it, so leaving the History mode shows it at once
+const historySource = document.createElement('canvas');
+// Whether a frame is on it since the History mode opened: until then (while the history loads)
+// the live canvas stays in view, not an empty or an old frame
+const historyDrawn = ref(false);
+watch(
+  () => props.history,
+  (history) => {
+    if (!history) historyDrawn.value = false;
+  }
+);
+
 // Counts what is drawn on the source, so the page canvas and the loupe copy it again
 const drawn = ref(0);
 
@@ -81,7 +97,14 @@ function paint(cell: Cell, color: string) {
   drawn.value++;
 }
 
-defineExpose({ draw, paint });
+// One frame of the timelapse: the color id of every cell (index = position)
+function drawFrame(size: CanvasSize, pixels: ArrayLike<number>, palette: PaletteColor[]) {
+  drawCells(historySource, size, pixels, palette);
+  historyDrawn.value = true;
+  drawn.value++;
+}
+
+defineExpose({ draw, paint, drawFrame });
 
 // Fit the whole canvas into the viewport at zoom 1
 function fitToViewport() {
@@ -157,11 +180,11 @@ const canvasBox = computed(() => ({
 // Show the cells again whenever they or the view change; changes within one tick are shown
 // once, after the page has updated
 watch(
-  [drawn, x, y, cellPx, viewWidth, viewHeight, pixelRatio, () => props.size],
+  [drawn, x, y, cellPx, viewWidth, viewHeight, pixelRatio, () => props.size, historyDrawn],
   () => {
     const size = props.size;
     if (!canvasEl.value || !size) return;
-    showCanvas(canvasEl.value, source, size, {
+    showCanvas(canvasEl.value, historyDrawn.value ? historySource : source, size, {
       width: viewWidth.value,
       height: viewHeight.value,
       x: x.value,
@@ -284,7 +307,7 @@ function onPointerLeave(event: PointerEvent) {
 // canvas element covers the whole viewport; the loupe over it handles its own clicks.
 // Ignored at the end of a drag or a pinch, so moving the canvas does not pick anything.
 function onCanvasClick(event: MouseEvent) {
-  if (moved || !props.size) return;
+  if (moved || !props.size || props.history) return;
   const cell = cellUnderPointer(event);
   if (cell) emit('pick', cell);
   else emit('release');
@@ -399,7 +422,7 @@ const halo = computed(() => {
     <div
       ref="viewportEl"
       class="viewport"
-      :class="{ paused }"
+      :class="{ paused, history }"
       @wheel.prevent="onWheel"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
@@ -492,6 +515,11 @@ const halo = computed(() => {
      the cells sharp */
   image-rendering: pixelated;
   transition: filter 0.6s ease;
+}
+
+/* The timelapse is only looked at: the canvas is moved, not clicked */
+.viewport.history {
+  cursor: grab;
 }
 
 /* No live updates while reconnecting: the colours dim until the connection is back */

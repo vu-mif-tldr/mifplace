@@ -116,6 +116,18 @@ describe('openDb / MifDb', () => {
       ]
     );
     assert.deepEqual(mif.getEventsBetween(id + 3, id + 3), []);
+
+    // History pages: at most limit events after afterId, in order, without the user
+    assert.deepEqual(mif.getHistoryPage(id, 2), [
+      { id: id + 1, color_id: 7, position: 5, timestamp: 2000 },
+      { id: id + 2, color_id: 4, position: 10, timestamp: 3000 },
+    ]);
+    assert.deepEqual(
+      mif.getHistoryPage(id + 2, 10).map((e) => e.id),
+      [id + 3]
+    );
+    assert.deepEqual(mif.getHistoryPage(id + 3, 10), []);
+
     assert.equal(mif.getEventTimestamp(id + 2), 3000);
     assert.equal(mif.getEventTimestamp(id + 99), undefined);
 

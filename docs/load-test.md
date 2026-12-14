@@ -50,9 +50,10 @@ npm run load -- steady --docker        # the same with the server in 1 CPU and 1
 | `--docker`            | off                           | The server in Docker with `--cpus` (1) and `--memory` (`1g`): the app's limits before MP-164                                                                                     |
 | `--target`            | none                          | Run against a load server already running at this URL instead of starting one (see [On the VM](#on-the-vm))                                                                      |
 | `--machine`           | none                          | With `--target`: the server's hardware, for the results                                                                                                                          |
+| `--ip`                | either                        | `4` or `6`: k6 reaches the server only over IPv4 or only over IPv6 (k6's `--dns policy=onlyIPv…`)                                                                                |
 | `--port`              | 3100                          | Port of the load server; with `--docker` also in the name of its image and container (`mifplace-load-<port>`), so that runs from two worktrees on different ports do not collide |
 
-The pieces are in `tools/`: `load/mifplace.js` (the k6 scenarios), `src/load/run.ts` (the runner), `src/load/server.ts` (the load server), `src/load/accounts.ts` (its users), `src/load/seed.ts` (the database), `src/load/probe.ts` and `src/load/summary.ts` (the measurements), `load/Dockerfile`, `load/remote/` (the run on the VM).
+The pieces are in `tools/`: `load/mifplace.js` (the k6 scenarios), `src/load/run.ts` (the runner), `src/load/server.ts` (the load server), `src/load/accounts.ts` (its users), `src/load/seed.ts` (the database), `src/load/probe.ts` and `src/load/summary.ts` (the measurements), `load/Dockerfile`, `load/remote/` (the run on the VM), `load/eduroam.sh` (the campus networks, MP-163).
 
 ## What is measured, and how
 
@@ -82,7 +83,7 @@ What changes, and what undoes it:
 | Where      | Change                                                                                                                                                                                                           | Undone by                                                                                       |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Cloudflare | DNS record `load.vu.place`, A, proxied, to the VM (159.195.39.88), comment "MP-66 load test, temporary"                                                                                                          | deleting that record                                                                            |
-| VM, Docker | image `mifplace-load:remote`, container `mifplace-load` on `127.0.0.1:3100` (the app) and `:3101` (its measurements), memory 1 GB as the app's                                                                   | `down.sh`                                                                                       |
+| VM, Docker | image `mifplace-load:remote`, container `mifplace-load` on `127.0.0.1:3100` (the app) and `:3101` (its measurements), memory 2 GiB as the app's (1 GiB before MP-164)                                            | `down.sh`                                                                                       |
 | VM, Caddy  | a `load.vu.place` block at the end of `/etc/caddy/Caddyfile` between two marker lines, 403 for every address but the test machine's; a copy of the file before it in `/etc/caddy/Caddyfile.before-mifplace-load` | `down.sh` (puts the copy back if the file is unchanged since, otherwise removes only the block) |
 | VM, files  | `~/mifplace-load/` of dk: the image as a tarball, `up.sh`, `down.sh`                                                                                                                                             | `cleanup.sh`                                                                                    |
 
@@ -100,7 +101,7 @@ The whole sequence was rehearsed on the test machine first: the same container a
 2. Cloudflare: create the DNS record of the table above.
 3. Owner, on the server: `sudo bash ~/mifplace-load/up.sh <address>`. It loads the image, starts the container (it seeds 2000 users and a million events first), adds the Caddy block, validates the file and reloads Caddy; if the file does not validate it puts the copy back and stops.
 4. Test machine: `curl https://load.vu.place/health` answers `200`, and from the VM itself (another address) `403`; `https://vu.place/health` is unchanged.
-5. Test machine: `bash tools/load/remote/runs.sh "<the VM>"` runs `startup`, `live --users 50 --delivery-p95 1000` (MP-88), `spike`, `steady`, `steady --share 0.2` and `live` against `https://load.vu.place`, with the pauses above: about 17 minutes. Any single run is `npm run load -- <scenario> --target https://load.vu.place --machine "<the VM>"`.
+5. Test machine: `bash tools/load/remote/runs.sh "<the VM>"` runs `startup`, `live --users 50 --delivery-p95 1000` (MP-88), `spike`, `steady`, `steady --share 0.2` and `live` against `https://load.vu.place`, with the pauses above: about 17 minutes. Any single run is `npm run load -- <scenario> --target https://load.vu.place --machine "<the VM>"`. For MP-163 instead: `bash tools/load/remote/runs-poll.sh "<the VM>"` runs `live --poll` twice over IPv4 and, if the test machine has an IPv6 address of its own, once over IPv6: about 8 to 12 minutes ([the run on the VM](#the-run-on-the-vm)).
 6. Owner, on the server: `sudo bash ~/mifplace-load/down.sh`.
 7. Cloudflare: delete the record. Test machine: `bash tools/load/remote/cleanup.sh` deletes `~/mifplace-load` and checks that `load.vu.place` is gone from the Caddyfile, no copy is left and `vu.place` answers.
 
@@ -293,7 +294,31 @@ Locally, 2026-12-14, before MP-165 and MP-167 were merged, `live --users 2000 --
 | ------------ | ---------- | ------------- | ------------------------ | ------------ | ------ | ---------------------- | -------------------------------------- | ---------------------------------------- |
 | 1400         | 600        | 600           | 2000                     | 0            | 0      | 26                     | 72 / 129 / 4079                        | 3902 / 4016                              |
 
-The 600 polling users asked about 200 times a second; the server stayed at 14 % of a core on average (31 % at most), `POST /api/pixels` p95 1.8 ms, event loop lag p99 25 ms. An event reaches a polling page within one poll interval: under 4 s, within the 5 s of NFR-1. Again after MP-165 and MP-167, with all 2000 users from one address and the limits of production (`--duration 1m`): the same 1400 and 600, every user served, no poll refused, nothing missed, the oldest polled event at most 4.0 s. To do: the same through Cloudflare on the VM (`live --poll --target https://load.vu.place`), which also shows whether Cloudflare lets 600 polling users from one address through.
+The 600 polling users asked about 200 times a second; the server stayed at 14 % of a core on average (31 % at most), `POST /api/pixels` p95 1.8 ms, event loop lag p99 25 ms. An event reaches a polling page within one poll interval: under 4 s, within the 5 s of NFR-1. Again after MP-165 and MP-167, with all 2000 users from one address and the limits of production (`--duration 1m`): the same 1400 and 600, every user served, no poll refused, nothing missed, the oldest polled event at most 4.0 s. To do: the same through Cloudflare on the VM ([below](#the-run-on-the-vm)), which also shows whether Cloudflare lets 600 polling users from one address through.
+
+#### Measuring the campus networks
+
+To do. What decides whether a lecture hall meets the limit is how many pages share one address Cloudflare sees. Measure on eduroam, and on any other network students use in lectures (a faculty Wi-Fi, the computers of a lab), in several buildings, at a time with many people on it (a lecture break), from a laptop and from phones.
+
+- **Laptop** (macOS or Linux, the repository checked out): `bash tools/load/eduroam.sh "<building, room>"`. It asks only `https://vu.place/cdn-cgi/trace` and `whois`, prints what it found and appends a line to `data/load/eduroam.csv` (ignored by git): the network and this machine's address on it (private or not), the address Cloudflare sees by default (as a browser picks it), over IPv4 and over IPv6 (with its /64), its data center, how many IPv4 addresses 20 new connections left from (`N=40` for more), and whose address it is and its block (whois).
+- **Phones and other laptops**: open `https://vu.place/cdn-cgi/trace` in the browser, on the campus Wi-Fi with mobile data off, and note `ip=` (with colons: IPv6) and `colo=`. Several people in the same room: the same IPv4 address on all of them means one NAT address for them all.
+
+How to read it:
+
+- **IPv6 by default** on most devices: each device has an address of its own, and the limit measured per IPv4 address does not gather a hall onto one address. Two things are still open: whether Cloudflare counts one IPv6 address as it counts one IPv4 address (the run on the VM over IPv6 measures it, if it is made from such a network), and whether it counts the whole /64, which all devices of one Wi-Fi network share; that would take a hall to measure, and only Cloudflare's support could say.
+- **IPv4 only, or devices that fall back to it**: the different public addresses seen across devices, rooms and buildings are the NAT's pool, the whois block its upper bound. One address for a building, or a few for the whole university, means a hall of more than about 1300 pages meets the limit, and the polling above serves the rest; many addresses, used in turn, spread a hall over them.
+
+| Date | Place | Network | Devices | IPv6 by default | Public IPv4 addresses seen | whois block | Data center |
+| ---- | ----- | ------- | ------- | --------------- | -------------------------- | ----------- | ----------- |
+|      |       |         |         |                 |                            |             |             |
+
+#### The run on the VM
+
+To do. The load server on the VM as in [the runbook](#runbook) (steps 1 to 4, 6 and 7), and in step 5 `bash tools/load/remote/runs-poll.sh "<the VM>"`. All 2000 users try the WebSocket from the test machine's one address; those Cloudflare refuses poll `GET /api/events` (k6 starts polling at the first refusal, the page at the third). It runs `live --poll --ip 4` twice, with the 65 s pause between them: where the limit falls this time (1295 to 1481 so far) and whether Cloudflare lets the polling users through, about 200 requests a second from the same address besides the pixels. If the test machine has an IPv6 address of its own, a third run `live --poll --ip 6`: is the limit the same for one IPv6 address? At home there is no IPv6, so that run needs a network with it, such as eduroam if the measurements above find it there. Then `prepare.sh` must run on that network too, since it learns the addresses Caddy lets through (with the /64 for IPv6), and if the NAT changes the IPv4 address between connections, `up.sh` gets the whois block (as a CIDR, `<network>/<length>`) instead of the one address. `DURATION=1m` shortens the runs. Rehearsed on 2026-12-14 against a local load server refusing sockets above 1400 behind a proxy that routes `/__load/*` as Caddy does: both runs met their thresholds (1400 sockets, 600 polling, 2000 served, nothing missed).
+
+| Run | Sockets open | Polling users | Served | Polls failed | Missed | Newest polled event p95 ms | Oldest at most max ms | Failed requests |
+| --- | ------------ | ------------- | ------ | ------------ | ------ | -------------------------- | --------------------- | --------------- |
+|     |              |               |        |              |        |                            |                       |                 |
 
 ### Conclusions
 
@@ -307,7 +332,7 @@ The 600 polling users asked about 200 times a second; the server stayed at 14 % 
 
 No target of MP-66 was missed. In Jira:
 
-- **MP-163** (High): **Cloudflare's limit of WebSockets per client address.** Find out the limit and how many addresses the campus networks use; if a lecture hall can pass it, a hostname for WebSockets that is not proxied, or polling when the upgrade is refused. Polling is in place ([above](#cloudflares-limit-of-websockets-mp-163)); the eduroam addresses and the run on the VM are still to do.
+- **MP-163** (High): **Cloudflare's limit of WebSockets per client address.** Find out the limit and how many addresses the campus networks use; if a lecture hall can pass it, a hostname for WebSockets that is not proxied, or polling when the upgrade is refused. Polling is in place ([above](#cloudflares-limit-of-websockets-mp-163)); the measurements of the campus networks (`tools/load/eduroam.sh`) and the run on the VM (`tools/load/remote/runs-poll.sh`) are prepared and still to do.
 - **MP-167** (High, done, see [since MP-167](#since-mp-167-one-address-for-everyone)): **The per-IP limits of the app held a lecture hall behind one address** far below Cloudflare's limit (`GET /api/canvas` 20 a minute per address). Signed-in requests now count per user.
 
 - **MP-165** (Medium, done, see [after MP-165](#after-mp-165-the-snapshot-once-per-change)): **Serialize the snapshot once per change, not per request.** `GET /api/canvas` copies the 16 384 cells and runs `JSON.stringify` for every request; the result could be kept until the next pixel, or until the next WebSocket batch. It would shorten the spike, the one place where the event loop stops for a second. It belongs with MP-63 (the payload of large canvases), where a 2000×2000 canvas would make the same cost 244 times larger.

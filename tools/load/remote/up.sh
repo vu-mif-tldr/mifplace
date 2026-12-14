@@ -48,7 +48,7 @@ echo "== 2/4 Container (seeds 2000 users and 1 000 000 events first, a few secon
 # lecture hall behind one campus NAT: the limits are those of production, the signed-in
 # requests count per user (MP-167).
 docker run -d --name "$NAME" --restart no \
-  --memory 1024m \
+  --memory 2048m \
   -p 127.0.0.1:3100:3100 -p 127.0.0.1:3101:3101 \
   -e MIFPLACE_LOAD_TEST=1 -e NODE_ENV=production \
   -e HOST=0.0.0.0 -e PORT=3100 -e LOAD_PROBE_PORT=3101 \
