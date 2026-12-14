@@ -1,62 +1,62 @@
-# Mifplace API Contract
+# API aprašas
 
-**Purpose:** Agree on HTTP and WebSocket formats so frontend and backend can be developed independently.
+**Paskirtis:** susitarti dėl HTTP ir WebSocket formatų, kad frontend ir backend būtų galima kurti nepriklausomai.
 
-## 1. HTTP endpoints
+## 1. HTTP galiniai taškai
 
-**Rate limits.** Every endpoint has its own limit, counted on its own; above it the answer is `429` with the usual body `{"success":false,"error":"..."}`, without a `code` (the [cooldown](#cooldown) `429` of `POST /api/pixels` has one). The limits are set in `.env` (`RATE_LIMIT_*`, see [`.env.example`](../../../.env.example)).
+**Užklausų ribos.** Kiekvienas galinis taškas turi savo ribą, skaičiuojamą atskirai; ją viršijus atsakoma `429` su įprastu turiniu `{"success":false,"error":"..."}`, be `code` (`POST /api/pixels` [pauzės](#pauzė) atsakymas `429` jį turi). Ribos nustatomos `.env` faile (`RATE_LIMIT_*`, žr. [`.env.example`](../../../.env.example)).
 
-**Who is counted.** A request with a verified Clerk session counts for its user, one without counts for its client IP (MP-167). Campus Wi-Fi puts a whole lecture hall behind one address, so the signed-in requests are never limited per IP: 1000 students behind one address can open the page and place a pixel a minute each. The limits per IP are left where nobody is known: requests without a session (one bot or script), and the page with its files and `GET /api/auth/config`, which a browser fetches before it signs in; those are sized for a hall. A user who changes addresses keeps their count.
+**Kam skaičiuojama.** Užklausa su patvirtinta Clerk sesija skaičiuojama jos naudotojui, užklausa be sesijos — kliento IP adresui (MP-167). Universiteto Wi-Fi visą auditoriją pastato už vieno adreso, todėl prisijungusiųjų užklausos niekada neribojamos pagal IP: 1000 studentų už vieno adreso gali atidaryti puslapį ir kiekvienas padėti po pikselį per minutę. Ribos pagal IP paliktos ten, kur niekas nežinomas: užklausoms be sesijos (vienas botas ar scenarijus) ir puslapiui su jo failais bei `GET /api/auth/config`, kuriuos naršyklė parsisiunčia prieš prisijungdama; šios ribos pritaikytos auditorijai. Naudotojas, kuris keičia adresus, išlaiko savo skaičių.
 
-| Endpoint                                    | Setting                                  | Counted per                 | Default    |
-| ------------------------------------------- | ---------------------------------------- | --------------------------- | ---------- |
-| `GET /api/palette`                          | `RATE_LIMIT_PALETTE_PER_MINUTE`          | user (IP without a session) | 120/min    |
-| `GET /api/canvas/size`                      | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE`      | user (IP without a session) | 120/min    |
-| `GET /api/canvas`                           | `RATE_LIMIT_CANVAS_PER_MINUTE`           | user (IP without a session) | 20/min     |
-| `GET /api/cooldown`                         | `RATE_LIMIT_COOLDOWN_PER_MINUTE`         | user                        | 120/min    |
-| `GET /api/events`                           | `RATE_LIMIT_EVENTS_PER_MINUTE`           | user (IP without a session) | 60/min     |
-| `GET /api/history`                          | `RATE_LIMIT_HISTORY_PER_MINUTE`          | user (IP without a session) | 60/min     |
-| `POST /api/pixels`                          | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | user                        | 60/min     |
-| `POST /api/pixels` without a session        | `RATE_LIMIT_PIXELS_PER_MINUTE`           | IP                          | 300/min    |
-| `/api/admin/*` (all together)               | `RATE_LIMIT_ADMIN_PER_MINUTE`            | user                        | 120/min    |
-| Every `/api` route with a session, together | `RATE_LIMIT_SESSION_PER_USER_PER_MINUTE` | user                        | 600/min    |
-| The same without a verified session         | `RATE_LIMIT_SESSION_PER_MINUTE`          | IP                          | 600/min    |
-| `GET /api/auth/me`                          | `RATE_LIMIT_AUTH_PER_USER_PER_MINUTE`    | user                        | 120/min    |
-| `GET /api/auth/config`, `/me` without one   | `RATE_LIMIT_AUTH_PER_MINUTE`             | IP, each its own count      | 2400/min   |
-| `POST /api/webhooks/clerk`                  | `RATE_LIMIT_WEBHOOK_PER_MINUTE`          | IP                          | 60/min     |
-| The page, its files, the 404 page           | `RATE_LIMIT_OTHER_PER_MINUTE`            | IP                          | 20 000/min |
+| Galinis taškas                           | Nustatymas                               | Skaičiuojama pagal          | Numatytoji |
+| ---------------------------------------- | ---------------------------------------- | --------------------------- | ---------- |
+| `GET /api/palette`                       | `RATE_LIMIT_PALETTE_PER_MINUTE`          | naudotoją (be sesijos — IP) | 120/min    |
+| `GET /api/canvas/size`                   | `RATE_LIMIT_CANVAS_SIZE_PER_MINUTE`      | naudotoją (be sesijos — IP) | 120/min    |
+| `GET /api/canvas`                        | `RATE_LIMIT_CANVAS_PER_MINUTE`           | naudotoją (be sesijos — IP) | 20/min     |
+| `GET /api/cooldown`                      | `RATE_LIMIT_COOLDOWN_PER_MINUTE`         | naudotoją                   | 120/min    |
+| `GET /api/events`                        | `RATE_LIMIT_EVENTS_PER_MINUTE`           | naudotoją (be sesijos — IP) | 60/min     |
+| `GET /api/history`                       | `RATE_LIMIT_HISTORY_PER_MINUTE`          | naudotoją (be sesijos — IP) | 60/min     |
+| `POST /api/pixels`                       | `RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE`  | naudotoją                   | 60/min     |
+| `POST /api/pixels` be sesijos            | `RATE_LIMIT_PIXELS_PER_MINUTE`           | IP                          | 300/min    |
+| `/api/admin/*` (visi kartu)              | `RATE_LIMIT_ADMIN_PER_MINUTE`            | naudotoją                   | 120/min    |
+| Visi `/api` maršrutai su sesija, kartu   | `RATE_LIMIT_SESSION_PER_USER_PER_MINUTE` | naudotoją                   | 600/min    |
+| Tas pats be patvirtintos sesijos         | `RATE_LIMIT_SESSION_PER_MINUTE`          | IP                          | 600/min    |
+| `GET /api/auth/me`                       | `RATE_LIMIT_AUTH_PER_USER_PER_MINUTE`    | naudotoją                   | 120/min    |
+| `GET /api/auth/config`, `/me` be sesijos | `RATE_LIMIT_AUTH_PER_MINUTE`             | IP, kiekvienam atskirai     | 2400/min   |
+| `POST /api/webhooks/clerk`               | `RATE_LIMIT_WEBHOOK_PER_MINUTE`          | IP                          | 60/min     |
+| Puslapis, jo failai, 404 puslapis        | `RATE_LIMIT_OTHER_PER_MINUTE`            | IP                          | 20 000/min |
 
-The routes that need a session (see "Sessions" below) are counted together before the session is checked, so every request is counted before the check answers it: per user when the request has a verified Clerk session (also one the check then refuses, such as a blocked account), per IP when it has none. Without a session they are answered `401` until `RATE_LIMIT_SESSION_PER_MINUTE`, then `429`. "IP without a session" in the table matters only on a server without accounts (tests). A first visit of the page fetches up to about 18 files, so `RATE_LIMIT_OTHER_PER_MINUTE` lets about a thousand browsers behind one address open it in the same minute. `GET /health` has no limit. The WebSocket `/api/ws` is limited by `WS_MAX_CONNECTIONS` and `WS_MAX_CONNECTIONS_PER_USER` instead.
+Maršrutai, kuriems reikia sesijos (žr. „Sesijos“ toliau), skaičiuojami kartu dar prieš tikrinant sesiją, todėl kiekviena užklausa suskaičiuojama prieš tai, kai patikra į ją atsako: pagal naudotoją, kai užklausa turi patvirtintą Clerk sesiją (taip pat tokią, kurią patikra paskui atmeta, pvz., užblokuotos paskyros), pagal IP, kai sesijos neturi. Be sesijos į jas atsakoma `401`, kol pasiekiama `RATE_LIMIT_SESSION_PER_MINUTE`, paskui — `429`. Lentelės „be sesijos — IP“ svarbu tik serveryje be paskyrų (testuose). Pirmą kartą atidarant puslapį parsisiunčiama iki maždaug 18 failų, todėl `RATE_LIMIT_OTHER_PER_MINUTE` leidžia maždaug tūkstančiui naršyklių už vieno adreso atidaryti jį per tą pačią minutę. `GET /health` ribos neturi. WebSocket `/api/ws` vietoj to ribojamas `WS_MAX_CONNECTIONS` ir `WS_MAX_CONNECTIONS_PER_USER`.
 
-These only stop a script that floods the API. None of them is the cooldown between two pixels, which is a rule of the game answered by `POST /api/pixels` itself; the limit per user counts every request, also those the cooldown refuses, and stays well above what the cooldown allows.
+Šios ribos tik sustabdo API užtvindantį scenarijų. Nė viena jų nėra pauzė tarp dviejų pikselių: tai žaidimo taisyklė, į kurią atsako pats `POST /api/pixels`; riba naudotojui skaičiuoja kiekvieną užklausą, taip pat ir pauzės atmestas, ir lieka gerokai virš to, ką leidžia pauzė.
 
-**Size limits.** A JSON body larger than its route takes is refused with `413` before it is read to the end (see "Bodies that cannot be read" below): 1 KiB for `POST /api/pixels`, 4 KiB for `/api/admin/*`, 64 KiB for `POST /api/webhooks/clerk`. The request line and the headers together may have 8 KiB; above that Node answers `431` without a body. A WebSocket message from a client may have 1 KiB (clients send none; above it the connection is closed with `1009`).
+**Dydžio ribos.** JSON turinys, didesnis, nei priima maršrutas, atmetamas su `413` dar neperskaičius jo iki galo (žr. „Neperskaitomas turinys“ toliau): 1 KiB `POST /api/pixels`, 4 KiB `/api/admin/*`, 64 KiB `POST /api/webhooks/clerk`. Užklausos eilutė ir antraštės kartu gali užimti 8 KiB; viršijus Node atsako `431` be turinio. Kliento WebSocket pranešimas gali būti iki 1 KiB (klientai jų nesiunčia; viršijus ryšys uždaromas su `1009`).
 
-**Refused requests are logged**, one line per request: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. It names the status, the method, the path without the query string, the limit (its setting, `body limit 1024 bytes`, or `webhook signature`) and the client: the user id after the session check (`user 42`), the Clerk user id before it (`clerk user_2abc`, the limits counted before the check), otherwise the IP. Never an email address or the body. So that a client that keeps sending does not fill the log, one client is logged at most once per limit per minute.
+**Atmestos užklausos registruojamos serverio žurnale**, po vieną eilutę užklausai: `Refused 429 POST /api/pixels: RATE_LIMIT_PIXELS_PER_USER_PER_MINUTE, user 42`. Joje nurodoma būsena, metodas, kelias be užklausos parametrų (query string), riba (jos nustatymas, `body limit 1024 bytes` arba `webhook signature`) ir klientas: naudotojo id po sesijos patikros (`user 42`), Clerk naudotojo id prieš ją (`clerk user_2abc`, ribos, skaičiuojamos prieš patikrą), kitaip — IP. Niekada ne el. pašto adresas ir ne turinys. Kad nuolat siunčiantis klientas neužpildytų žurnalo, vienas klientas pagal vieną ribą registruojamas ne dažniau kaip kartą per minutę.
 
-**Sessions.** Every `/api` route needs a Clerk session of a person who may use the canvas ([Accounts](#accounts-apiauth)): Clerk's token as `Authorization: Bearer <token>`, which the page sends, or Clerk's `__session` cookie, which the browser sends by itself. The exceptions are `GET /api/auth/me`, `GET /api/auth/config` and [`POST /api/webhooks/clerk`](#clerk-webhook-post-apiwebhooksclerk), which Clerk signs instead; `GET /health` is public too. A route added later is closed without saying so.
+**Sesijos.** Kiekvienam `/api` maršrutui reikia asmens, kuriam leidžiama naudotis drobe, Clerk sesijos ([Paskyros](#paskyros-apiauth)): Clerk žetono kaip `Authorization: Bearer <token>`, kurį siunčia puslapis, arba Clerk slapuko `__session`, kurį naršyklė siunčia pati. Išimtys — `GET /api/auth/me`, `GET /api/auth/config` ir [`POST /api/webhooks/clerk`](#clerk-webhook-post-apiwebhooksclerk), kurį vietoj to pasirašo Clerk; `GET /health` taip pat viešas. Vėliau pridėtas maršrutas savaime yra uždaras.
 
-| Status | Body                                                                         | Case                                                                                                       |
-| ------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `401`  | `{"success":false,"code":"unauthenticated","error":"Not signed in."}`        | No Clerk session: none was sent, or it expired or was revoked                                              |
-| `403`  | `{"success":false,"code":"banned","error":"This account is blocked."}`       | Signed in, but refused: also `email_not_verified`, `email_not_allowed` (see [Accounts](#accounts-apiauth)) |
-| `403`  | `{"success":false,"code":"forbidden_origin","error":"This request must..."}` | A request other than `GET` from a page of another site                                                     |
+| Būsena | Turinys                                                                      | Atvejis                                                                                                           |
+| ------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `401`  | `{"success":false,"code":"unauthenticated","error":"Not signed in."}`        | Nėra Clerk sesijos: ji neatsiųsta, baigė galioti arba buvo atšaukta                                               |
+| `403`  | `{"success":false,"code":"banned","error":"This account is blocked."}`       | Prisijungęs, bet atmestas: taip pat `email_not_verified`, `email_not_allowed` (žr. [Paskyros](#paskyros-apiauth)) |
+| `403`  | `{"success":false,"code":"forbidden_origin","error":"This request must..."}` | Ne `GET` užklausa iš kitos svetainės puslapio                                                                     |
 
-The `401` is answered before the per-IP limit of the route is counted. The page shows the sign-in screens when it gets one, and the screen of the refusal for a `403` from `GET /api/auth/me`. `POST /api/pixels` stores the pixel with the user of the session (FR-19).
+`401` atsakoma prieš suskaičiuojant maršruto ribą pagal IP. Gavęs jį, puslapis rodo prisijungimo ekranus, o gavęs `403` iš `GET /api/auth/me` — atmetimo ekraną. `POST /api/pixels` išsaugo pikselį su sesijos naudotoju (FR-19).
 
-**Bodies that cannot be read.** Every route that takes a JSON body (`POST /api/pixels`, `/api/admin/*`) answers with the usual error body here too, never with an HTML page; `/api/admin/*` adds the code `invalid_request`. An error nobody expected is a `500` with `"error":"Internal server error"` (code `internal` under `/api/auth/*` and `/api/admin/*`); the details go to the server log only.
+**Neperskaitomas turinys.** Kiekvienas maršrutas, priimantis JSON turinį (`POST /api/pixels`, `/api/admin/*`), ir čia atsako įprastu klaidos turiniu, niekada HTML puslapiu; `/api/admin/*` prideda kodą `invalid_request`. Niekieno nenumatyta klaida yra `500` su `"error":"Internal server error"` (kodas `internal` po `/api/auth/*` ir `/api/admin/*`); išsami informacija patenka tik į serverio žurnalą.
 
-| Status | `error`                  | Case                                                 |
-| ------ | ------------------------ | ---------------------------------------------------- |
-| `400`  | `Malformed JSON body`    | `Content-Type: application/json`, but not valid JSON |
-| `413`  | `Request body too large` | The body is larger than the route takes (above)      |
-| `415`  | `Unsupported charset`    | A `charset` in `Content-Type` that is not `utf-*`    |
+| Būsena | `error`                  | Atvejis                                                   |
+| ------ | ------------------------ | --------------------------------------------------------- |
+| `400`  | `Malformed JSON body`    | `Content-Type: application/json`, bet ne galiojantis JSON |
+| `413`  | `Request body too large` | Turinys didesnis, nei priima maršrutas (žr. aukščiau)     |
+| `415`  | `Unsupported charset`    | `Content-Type` nurodytas `charset`, kuris nėra `utf-*`    |
 
 ### `GET /api/palette`
 
-The frontend requests the palette **once during initial page load**. It keeps the palette locally and does not fetch it again for ordinary pixel updates. A page reload or an explicit full reinitialization may fetch it again.
+Frontend paletės prašo **vieną kartą, pirmą kartą įkeliant puslapį**. Paletę jis laiko vietoje ir įprastų pikselių atnaujinimų metu iš naujo jos neparsisiunčia. Ją vėl gali parsisiųsti perkrovus puslapį arba aiškiai inicializavus viską iš naujo.
 
-**200 OK** — available colors:
+**200 OK** — galimos spalvos:
 
 ```json
 [
@@ -66,9 +66,9 @@ The frontend requests the palette **once during initial page load**. It keeps th
 ]
 ```
 
-`id` is the color identifier, and `color` is a `#RRGGBB` string. IDs may be non-consecutive. **Any negative color ID represents an unpainted pixel and must not be assigned to a palette color**. Clients must not use array indexes as color IDs.
+`id` yra spalvos identifikatorius, o `color` — eilutė `#RRGGBB`. ID gali eiti ne iš eilės. **Bet koks neigiamas spalvos ID reiškia nenudažytą pikselį ir negali būti priskirtas paletės spalvai**. Klientai negali naudoti masyvo indeksų kaip spalvų ID.
 
-**Error:** `500 Internal Server Error` if the palette cannot be retrieved:
+**Klaida:** `500 Internal Server Error`, jei paletės gauti nepavyksta:
 
 ```json
 { "success": false, "error": "Internal server error" }
@@ -76,17 +76,17 @@ The frontend requests the palette **once during initial page load**. It keeps th
 
 ### `GET /api/canvas/size`
 
-The canvas size does not change while the server runs. The backend reads it from the database once at start and serves it from memory. The frontend requests it **once during initial page load**, alongside the palette, and keeps it locally. It is not fetched again after a `reset`; a page reload or an explicit full reinitialization may fetch it again.
+Drobės dydis serveriui veikiant nesikeičia. Backend jį nuskaito iš duomenų bazės vieną kartą paleidimo metu ir pateikia iš atminties. Frontend jo prašo **vieną kartą, pirmą kartą įkeliant puslapį**, kartu su palete, ir laiko vietoje. Po `reset` jo iš naujo neprašoma; perkrovus puslapį arba aiškiai inicializavus viską iš naujo, jį galima parsisiųsti vėl.
 
-**200 OK** — canvas dimensions:
+**200 OK** — drobės matmenys:
 
 ```json
 { "width": 3, "height": 2 }
 ```
 
-A cell is addressed by its position `pos = y * width + x`, starting at the top-left; valid positions are `0 <= pos < width * height`.
+Langelis adresuojamas jo pozicija `pos = y * width + x`, skaičiuojant nuo viršutinio kairiojo kampo; galiojančios pozicijos: `0 <= pos < width * height`.
 
-**Error:** `500 Internal Server Error` if the size cannot be retrieved:
+**Klaida:** `500 Internal Server Error`, jei dydžio gauti nepavyksta:
 
 ```json
 { "success": false, "error": "Internal server error" }
@@ -94,9 +94,9 @@ A cell is addressed by its position `pos = y * width + x`, starting at the top-l
 
 ### `GET /api/canvas`
 
-The frontend requests the **full canvas snapshot once during initial page load**, alongside the palette and the canvas size. It does **not** poll this endpoint for routine updates. Later pixel changes arrive through WebSocket. A full snapshot is requested again after a `reset` or an explicit full reinitialization.
+Frontend **visos drobės momentinės kopijos prašo vieną kartą, pirmą kartą įkeliant puslapį**, kartu su palete ir drobės dydžiu. Įprastiems atnaujinimams jis šio galinio taško **neapklausia**. Vėlesni pikselių pakeitimai ateina per WebSocket. Visos momentinės kopijos vėl prašoma po `reset` arba aiškiai inicializavus viską iš naujo.
 
-**200 OK** — current canvas snapshot:
+**200 OK** — dabartinė drobės momentinė kopija:
 
 ```json
 {
@@ -106,36 +106,36 @@ The frontend requests the **full canvas snapshot once during initial page load**
 }
 ```
 
-- The snapshot does **not** contain the canvas dimensions: the frontend already has them from `GET /api/canvas/size`.
-- `pixels`: **flat array of color IDs**. Array index is the pixel `pos`; the array length is exactly `width * height` (dimensions from `GET /api/canvas/size`).
-- Any negative value (`colorId < 0`) represents an unpainted pixel, rendered with the canvas background. Palette color IDs must be non-negative; `0` is a valid color ID.
-- `eventId`, `timestamp`: identify the **last event included in this snapshot**. `timestamp` is a Unix timestamp in milliseconds. For an empty event log both are `0`.
+- Momentinėje kopijoje **nėra** drobės matmenų: frontend juos jau turi iš `GET /api/canvas/size`.
+- `pixels`: **plokščias spalvų ID masyvas**. Masyvo indeksas yra pikselio `pos`; masyvo ilgis lygiai `width * height` (matmenys iš `GET /api/canvas/size`).
+- Bet kokia neigiama reikšmė (`colorId < 0`) reiškia nenudažytą pikselį, piešiamą drobės fono spalva. Paletės spalvų ID turi būti neneigiami; `0` yra galiojantis spalvos ID.
+- `eventId`, `timestamp`: nurodo **paskutinį įvykį, įtrauktą į šią momentinę kopiją**. `timestamp` yra Unix laiko žymė milisekundėmis. Kai įvykių žurnalas tuščias, abu lygūs `0`.
 
-The snapshot and its `eventId`/`timestamp` must represent the **same event-history point**. The frontend must not miss updates between the HTTP snapshot and WebSocket subscription.
+Momentinė kopija ir jos `eventId`/`timestamp` turi atitikti **tą patį įvykių istorijos tašką**. Frontend neturi praleisti atnaujinimų tarp HTTP momentinės kopijos ir WebSocket prenumeratos.
 
-**Error:** `500 Internal Server Error` if the canvas snapshot cannot be loaded:
+**Klaida:** `500 Internal Server Error`, jei drobės momentinės kopijos įkelti nepavyksta:
 
 ```json
 { "success": false, "error": "Internal server error" }
 ```
 
-The server must not return a partial snapshot with `200 OK`.
+Serveris negali grąžinti dalinės momentinės kopijos su `200 OK`.
 
-**Compression.** The server keeps the snapshot serialized, and gzipped, until the next event changes it (MP-165), so 2000 pages loading at once do not each build and compress the same canvas. A client that accepts gzip (every browser) gets it with `Content-Encoding: gzip`, any other the plain JSON; both with `Vary: Accept-Encoding`. Caddy passes the gzipped response on as it is and compresses only the plain one.
+**Glaudinimas.** Serveris laiko momentinę kopiją jau serializuotą ir suglaudintą gzip, kol kitas įvykis ją pakeičia (MP-165), todėl 2000 vienu metu įkeliamų puslapių nekuria ir neglaudina kiekvienas tos pačios drobės. Klientas, priimantis gzip (bet kuri naršyklė), gauna ją su `Content-Encoding: gzip`, bet kuris kitas — gryną JSON; abu su `Vary: Accept-Encoding`. Caddy suglaudintą atsakymą perduoda tokį, koks jis yra, o glaudina tik gryną.
 
 ### `POST /api/pixels`
 
-The frontend computes `pos` using the canvas width obtained from `GET /api/canvas/size`. It sends **`pos`, not `x` and `y`**. `colorIndex` is a palette `id`, not its index in the palette array.
+Frontend apskaičiuoja `pos` pagal drobės plotį, gautą iš `GET /api/canvas/size`. Jis siunčia **`pos`, o ne `x` ir `y`**. `colorIndex` yra paletės `id`, o ne jos indeksas paletės masyve.
 
-**Request:** `Content-Type: application/json`
+**Užklausa:** `Content-Type: application/json`
 
 ```json
 { "pos": 4, "colorIndex": 12, "requestId": "3b241101-e2bb-4255-8caf-4136c566a962" }
 ```
 
-The backend validates that `pos` is an integer in `0 <= pos < width * height`, and that `colorIndex` is an integer matching an existing palette ID. The server must not trust client-side calculations without validation. `requestId` is optional, see [Retries](#retries-requestid).
+Backend tikrina, ar `pos` yra sveikasis skaičius intervale `0 <= pos < width * height` ir ar `colorIndex` yra sveikasis skaičius, atitinkantis esamą paletės ID. Serveris negali pasitikėti kliento skaičiavimais jų nepatikrinęs. `requestId` neprivalomas, žr. [Pakartotinės užklausos](#pakartotinės-užklausos-requestid).
 
-**201 Created:** the event id and the [cooldown](#cooldown) that starts with this pixel.
+**201 Created:** įvykio id ir [pauzė](#pauzė), kuri prasideda nuo šio pikselio.
 
 ```json
 {
@@ -147,47 +147,47 @@ The backend validates that `pos` is an integer in `0 <= pos < width * height`, a
 }
 ```
 
-**Error responses:**
+**Klaidų atsakymai:**
 
-| Status | Case                                             | JSON response                                                                               |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `400`  | Malformed body, a field missing or of wrong type | `{"success":false,"error":"colorIndex: Invalid input: expected number, received string"}`   |
-| `400`  | Body is not valid JSON                           | `{"success":false,"error":"Malformed JSON body"}`                                           |
-| `413`  | Body larger than 1 KiB                           | `{"success":false,"error":"Request body too large"}`                                        |
-| `400`  | Position outside the canvas                      | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`             |
-| `400`  | Integer that is not a palette ID                 | `{"success":false,"error":"Color not in palette"}`                                          |
-| `422`  | `requestId` used before for another pixel        | `{"success":false,"code":"request_id_reused","error":"This requestId was already used..."}` |
-| `423`  | The cell is in a [locked area](#locked-areas)    | `{"success":false,"code":"locked","error":"An administrator locked this area: ...",...}`    |
-| `429`  | The user's cooldown still runs                   | `{"success":false,"code":"cooldown","error":"Wait 45 s before placing another pixel.",...}` |
-| `429`  | Per-IP or per-user limit reached (no `code`)     | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
-| `500`  | Database insert failure                          | `{"success":false,"error":"Insert failed"}`                                                 |
+| Būsena | Atvejis                                                 | JSON atsakymas                                                                              |
+| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `400`  | Netinkamas turinys, trūksta lauko arba jo tipas netinka | `{"success":false,"error":"colorIndex: Invalid input: expected number, received string"}`   |
+| `400`  | Turinys nėra galiojantis JSON                           | `{"success":false,"error":"Malformed JSON body"}`                                           |
+| `413`  | Turinys didesnis nei 1 KiB                              | `{"success":false,"error":"Request body too large"}`                                        |
+| `400`  | Pozicija už drobės ribų                                 | `{"success":false,"error":"pos: pos must be less than 16384 (canvas 128x128)"}`             |
+| `400`  | Sveikasis skaičius, kuris nėra paletės ID               | `{"success":false,"error":"Color not in palette"}`                                          |
+| `422`  | `requestId` jau naudotas kitam pikseliui                | `{"success":false,"code":"request_id_reused","error":"This requestId was already used..."}` |
+| `423`  | Langelis yra [užrakintoje srityje](#užrakintos-sritys)  | `{"success":false,"code":"locked","error":"An administrator locked this area: ...",...}`    |
+| `429`  | Naudotojo pauzė dar nesibaigė                           | `{"success":false,"code":"cooldown","error":"Wait 45 s before placing another pixel.",...}` |
+| `429`  | Pasiekta riba pagal IP arba naudotoją (be `code`)       | `{"success":false,"error":"Too many pixel submissions, please try again later."}`           |
+| `500`  | Nepavyko įrašyti į duomenų bazę                         | `{"success":false,"error":"Insert failed"}`                                                 |
 
-The body is checked with the request schema from `@mifplace/shared` (`PlacePixelRequestSchema`, then the position check `positionSchema`). A `400` from that check carries the schema's message as one line, `field: message`, several problems joined with `; ` (`zodErrorMessage`). The exact wording comes from the schema and may change with it; clients show it, they do not parse it. `Color not in palette` and `Insert failed` are fixed strings of the backend.
+Turinys tikrinamas užklausos schema iš `@mifplace/shared` (`PlacePixelRequestSchema`, paskui pozicijos patikra `positionSchema`). Šios patikros `400` pateikia schemos pranešimą viena eilute, `field: message`, kelias problemas sujungdamas `; ` (`zodErrorMessage`). Tiksli formuluotė ateina iš schemos ir gali keistis kartu su ja; klientai ją rodo, bet neanalizuoja. `Color not in palette` ir `Insert failed` yra fiksuotos backend eilutės.
 
-### Retries: `requestId`
+### Pakartotinės užklausos: `requestId`
 
-When the answer to `POST /api/pixels` is lost (the network dropped, a `5xx`, the server restarted), the client cannot know whether the pixel was placed. It sends the request again, with the same `requestId` (MP-71, NFR-4):
+Kai atsakymas į `POST /api/pixels` prarandamas (nutrūko tinklas, `5xx`, serveris buvo paleistas iš naujo), klientas negali žinoti, ar pikselis buvo padėtas. Jis siunčia užklausą dar kartą, su tuo pačiu `requestId` (MP-71, NFR-4):
 
-- **`requestId`:** a string the client makes for one placement, 16 to 64 letters, digits, `-` or `_` (`RequestIdSchema` in `@mifplace/shared`); the page sends `crypto.randomUUID()`. It goes in the body, not in a header such as `Idempotency-Key`: the request schema checks it with the other fields, and a client cannot send the id without the body it belongs to. Optional: without it every request is a new pixel, as for older pages and `curl`. A wrong format is a `400` like any other field.
-- **A repeat** (the user already has a pixel with this `requestId`, same `pos` and `colorIndex`): `201` with the `eventId` of the first pixel and the [cooldown](#cooldown) state of now, measured from that pixel. Nothing is stored, the cooldown is not checked (the repeat is the pixel that started it) and nothing goes out on the [WebSocket](#2-websocket--apiws) again. This holds after a restart of the server and with no time limit: the id is kept with the event in the log (`events.request_id`, migration 010), and a unique index on `(user_id, request_id)` lets the database refuse a second pixel with the same id. The ids of different users do not meet.
-- **The same `requestId` with another `pos` or `colorIndex`:** `422` with `code` `request_id_reused`, nothing is stored. A new pixel needs a new id.
-- **The page** (`placePixel` in `frontend/src/api.ts`) retries when no answer comes or the answer is a `5xx`: twice, after 0.5 s and 1.5 s, always with the same `requestId`. It never retries a `4xx`: a `400`, a `401`, a `423` or a `429` will not change by asking again.
-- **A lock added after the first request** does not refuse its repeat: the pixel was placed before the lock, and the repeat answers with it.
+- **`requestId`:** eilutė, kurią klientas sukuria vienam padėjimui, 16–64 raidės, skaitmenys, `-` arba `_` (`RequestIdSchema` iš `@mifplace/shared`); puslapis siunčia `crypto.randomUUID()`. Jis dedamas į turinį, o ne į antraštę, pvz., `Idempotency-Key`: užklausos schema jį tikrina kartu su kitais laukais, ir klientas negali atsiųsti id be turinio, kuriam jis priklauso. Neprivalomas: be jo kiekviena užklausa yra naujas pikselis, kaip senesniems puslapiams ir `curl`. Netinkamas formatas yra `400`, kaip ir bet kurio kito lauko.
+- **Pakartojimas** (naudotojas jau turi pikselį su šiuo `requestId`, tuo pačiu `pos` ir `colorIndex`): `201` su pirmojo pikselio `eventId` ir dabartine [pauzės](#pauzė) būsena, skaičiuojama nuo to pikselio. Niekas neišsaugoma, pauzė netikrinama (pakartojimas ir yra tas pikselis, kuris ją pradėjo) ir niekas vėl nesiunčiama per [WebSocket](#2-websocket--apiws). Tai galioja ir po serverio paleidimo iš naujo, be jokio laiko apribojimo: id saugomas kartu su įvykiu žurnale (`events.request_id`, migracija 010), o unikalus indeksas ant `(user_id, request_id)` leidžia duomenų bazei atmesti antrą pikselį su tuo pačiu id. Skirtingų naudotojų id nesusikerta.
+- **Tas pats `requestId` su kitu `pos` ar `colorIndex`:** `422` su `code` `request_id_reused`, niekas neišsaugoma. Naujam pikseliui reikia naujo id.
+- **Puslapis** (`placePixel` faile `frontend/src/api.ts`) kartoja užklausą, kai atsakymas neateina arba atsakymas yra `5xx`: du kartus, po 0,5 s ir 1,5 s, visada su tuo pačiu `requestId`. `4xx` jis niekada nekartoja: `400`, `401`, `423` ar `429` nuo pakartotinio prašymo nepasikeis.
+- **Užraktas, pridėtas po pirmosios užklausos,** jos pakartojimo neatmeta: pikselis buvo padėtas prieš užraktą, ir pakartojimas atsako juo.
 
-### Cooldown
+### Pauzė
 
-One person places one pixel per cooldown (FR-8). The server checks it for every `POST /api/pixels`, in the same database transaction that stores the pixel, so several tabs, parallel requests or a script calling the API cannot place two (NFR-8). It is measured from the user's last pixel in the event log. Administrators have none (FR-14).
+Vienas asmuo per vieną pauzę padeda vieną pikselį (FR-8). Serveris tai tikrina kiekvienam `POST /api/pixels` toje pačioje duomenų bazės transakcijoje, kuri išsaugo pikselį, todėl keli skirtukai, lygiagrečios užklausos ar API kviečiantis scenarijus negali padėti dviejų (NFR-8). Pauzė skaičiuojama nuo paskutinio naudotojo pikselio įvykių žurnale. Administratoriams pauzės nėra (FR-14).
 
-- **Length:** `PIXEL_COOLDOWN_SECONDS` (default `60`; `0` turns it off), until an administrator sets another one with `POST /api/admin/cooldown` ([Administrators](#administrators-apiadmin)). That value is stored and applies from the next pixel on, also after a restart. A pixel is measured against the length in force when it is placed: a shorter cooldown frees a waiting user at once.
-- **The state** comes with every answer about placing, the same three fields (`CooldownStateSchema` in `@mifplace/shared`):
+- **Trukmė:** `PIXEL_COOLDOWN_SECONDS` (numatytoji `60`; `0` pauzę išjungia), kol administratorius nustato kitą su `POST /api/admin/cooldown` ([Administratoriai](#administratoriai-apiadmin)). Ta reikšmė išsaugoma ir galioja nuo kito pikselio, taip pat po paleidimo iš naujo. Pikselis lyginamas su trukme, galiojančia jo padėjimo metu: sutrumpinta pauzė laukiantį naudotoją atlaisvina iš karto.
+- **Būsena** pateikiama kiekviename atsakyme apie padėjimą, tie patys trys laukai (`CooldownStateSchema` iš `@mifplace/shared`):
 
-| Field             | Meaning                                                                                                  |
-| ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `cooldownMs`      | The length for this user now, in ms (for a progress bar); `0` for an administrator or when it is off     |
-| `nextPlacementAt` | When the next pixel is accepted, Unix ms by the server's clock; `null` when it can be placed now         |
-| `retryAfterMs`    | The same as a wait from the moment of the answer, so a client with a wrong clock can count down; `0` now |
+| Laukas            | Reikšmė                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `cooldownMs`      | Šio naudotojo dabartinė trukmė ms (eigos juostai); `0` administratoriui arba kai pauzė išjungta                             |
+| `nextPlacementAt` | Kada bus priimtas kitas pikselis, Unix ms pagal serverio laikrodį; `null`, kai jį galima padėti dabar                       |
+| `retryAfterMs`    | Tas pats kaip laukimo trukmė nuo atsakymo momento, kad klientas su netikslu laikrodžiu galėtų skaičiuoti atgal; `0` — dabar |
 
-**Rejected:** `429` with the header `Retry-After` (whole seconds, rounded up) and, besides the usual body, `code` `cooldown` and the state. Nothing is stored. The per-IP and per-user limits also answer `429`, but without a `code`: the `code` tells them apart.
+**Atmesta:** `429` su antrašte `Retry-After` (sveikos sekundės, suapvalinta į didesnę pusę) ir, be įprasto turinio, `code` `cooldown` bei būsena. Niekas neišsaugoma. Ribos pagal IP ir naudotoją taip pat atsako `429`, bet be `code`: būtent `code` juos atskiria.
 
 ```json
 {
@@ -200,25 +200,25 @@ One person places one pixel per cooldown (FR-8). The server checks it for every 
 }
 ```
 
-`error` is English, for developers; the page builds its own text from `retryAfterMs`.
+`error` yra angliškas, skirtas kūrėjams; puslapis savo tekstą sudaro iš `retryAfterMs`.
 
-**`GET /api/cooldown`:** the state of the signed-in user, for a page that has just opened (after a reload, in a new tab). Needs a session; `200`:
+**`GET /api/cooldown`:** prisijungusio naudotojo būsena, skirta ką tik atsidariusiam puslapiui (po perkrovimo, naujame skirtuke). Reikia sesijos; `200`:
 
 ```json
 { "success": true, "cooldownMs": 60000, "nextPlacementAt": 1760000060000, "retryAfterMs": 44500 }
 ```
 
-**The page** (`frontend/src/useCooldown.ts`) counts `retryAfterMs` down on `performance.now()` and does not place while it runs. It takes the state from every answer to a pixel (the `201` and the cooldown `429`) and asks `GET /api/cooldown` when it opens, when the tab becomes visible again and after the live connection comes back. That is at most a few requests a minute.
+**Puslapis** (`frontend/src/useCooldown.ts`) skaičiuoja `retryAfterMs` atgal pagal `performance.now()` ir, kol pauzė tęsiasi, pikselių nededa. Būseną jis ima iš kiekvieno atsakymo į pikselį (`201` ir pauzės `429`) ir klausia `GET /api/cooldown`, kai atsidaro, kai skirtukas vėl tampa matomas ir kai atsistato tiesioginis ryšys. Tai daugiausia kelios užklausos per minutę.
 
-### History: `GET /api/history`
+### Istorija: `GET /api/history`
 
-The History mode of the page plays the canvas back from the event log (FR-20, MP-49). It reads the log with this route, page by page from the start, and replays it itself; the server only reads the log (MP-111). The page keeps what it has read, also between visits (IndexedDB), so opening the mode again asks only for the events since.
+Puslapio režimas „Istorija“ atkuria drobę iš įvykių žurnalo (FR-20, MP-49). Jis skaito žurnalą šiuo maršrutu, dalimis nuo pradžios, ir pats jį atkuria; serveris žurnalą tik skaito (MP-111). Puslapis laiko tai, ką perskaitė, taip pat tarp apsilankymų (IndexedDB), todėl vėl atidarius režimą prašoma tik vėliau atsiradusių įvykių.
 
 ```text
 GET /api/history?afterEventId=0&afterTimestamp=0
 ```
 
-Both parameters are required and form a checkpoint, as for [`/api/ws`](#connecting-and-resuming): `0`/`0` is the start of the log, any other is an event of the log with its time. The answer has at most 50 000 events after the checkpoint, in log order (by id, as the server replays it):
+Abu parametrai privalomi ir sudaro kontrolinį tašką, kaip ir [`/api/ws`](#prisijungimas-ir-tęsimas): `0`/`0` yra žurnalo pradžia, bet kuris kitas — žurnalo įvykis su jo laiku. Atsakyme yra daugiausia 50 000 įvykių po kontrolinio taško, žurnalo tvarka (pagal id, kaip serveris jį atkuria):
 
 ```json
 {
@@ -231,53 +231,53 @@ Both parameters are required and form a checkpoint, as for [`/api/ws`](#connecti
 }
 ```
 
-- **Columns instead of entries.** Event `i` paints the cell `positions[i]` (as in `toPosition`) with the palette color `colorIds[i]`. The three arrays always have the same length. Restores of an administrator are events like any other, so they are in it too.
-- **Times as steps.** The time of event `i` is the time of event `i - 1` plus `timeDeltas[i]`; before the first event comes the checkpoint of the request (`afterTimestamp`), so on the first page the first step is the Unix time in milliseconds of the first pixel. A step can be negative: the log is in id order, and a server clock that went back gives a pixel an older time than the one before it.
-- **`eventId`, `timestamp`:** the last event of the page, the checkpoint of the next request; the request's own checkpoint when the page is empty. **`lastEventId`:** the newest event in the log when the page was read, for a progress bar. The history has more while `eventId` is below it.
-- **Nobody's name.** The history does not say who placed a pixel (NFR-11); there is no user in it.
-- **`409`** with `{"success":false,"code":"history_changed","error":"..."}`: the log has no event with the checkpoint's id and time. A backup was restored and ids were issued again ([ADR-0003](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/17727489)), so the pages read so far may not be this log: start again from `0`/`0`.
-- **`400`** with the usual error body when a parameter is missing or not a non-negative integer.
+- **Stulpeliai vietoj įrašų.** Įvykis `i` nudažo langelį `positions[i]` (kaip `toPosition`) paletės spalva `colorIds[i]`. Visi trys masyvai visada vienodo ilgio. Administratoriaus atkūrimai yra tokie pat įvykiai kaip ir kiti, todėl jie čia irgi yra.
+- **Laikai kaip žingsniai.** Įvykio `i` laikas lygus įvykio `i - 1` laikui plius `timeDeltas[i]`; prieš pirmąjį įvykį eina užklausos kontrolinis taškas (`afterTimestamp`), todėl pirmoje dalyje pirmasis žingsnis yra pirmojo pikselio Unix laikas milisekundėmis. Žingsnis gali būti neigiamas: žurnalas surikiuotas pagal id, o atgal pasukęs serverio laikrodis pikseliui suteikia ankstesnį laiką nei prieš jį buvusiam.
+- **`eventId`, `timestamp`:** paskutinis dalies įvykis, kitos užklausos kontrolinis taškas; jei dalis tuščia — pačios užklausos kontrolinis taškas. **`lastEventId`:** naujausias žurnalo įvykis tuo metu, kai dalis buvo skaitoma, eigos juostai. Istorijoje yra daugiau, kol `eventId` už jį mažesnis.
+- **Jokių vardų.** Istorija nesako, kas padėjo pikselį (NFR-11); naudotojų joje nėra.
+- **`409`** su `{"success":false,"code":"history_changed","error":"..."}`: žurnale nėra įvykio su kontrolinio taško id ir laiku. Buvo atkurta atsarginė kopija ir id išduoti iš naujo ([ADR-0003](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/17727489)), todėl iki šiol perskaitytos dalys gali nebūti šio žurnalo dalimis: reikia pradėti iš naujo nuo `0`/`0`.
+- **`400`** su įprastu klaidos turiniu, kai trūksta parametro arba jis nėra neneigiamas sveikasis skaičius.
 
-**Caching.** A full page is a closed part of the log, and the log only grows (ADR-0001), so it comes with `Cache-Control: private, max-age=3600`: a page that opens the History mode again within the hour does not ask the server again. The last page, which is not full and grows with every pixel, comes with `no-store`, as do the errors. A backup restored within that hour can leave a kept page that no longer matches the log; the page after it then gets the `409`.
+**Podėlis.** Pilna dalis yra uždara žurnalo atkarpa, o žurnalas tik auga (ADR-0001), todėl ji pateikiama su `Cache-Control: private, max-age=3600`: puslapis, per valandą vėl atidarantis režimą „Istorija“, serverio vėl neklausia. Paskutinė dalis, kuri nepilna ir auga su kiekvienu pikseliu, pateikiama su `no-store`, kaip ir klaidos. Per tą valandą atkurta atsarginė kopija gali palikti išsaugotą dalį, kuri nebeatitinka žurnalo; tada po jos einanti dalis gauna `409`.
 
-**Size and time.** Measured on a log of 1 000 000 events (the load-test seed, with random pauses between pixels): 20 pages, each read and encoded in 6 ms on average (10 ms at most), 11.3 MB of JSON in all, 4.4 MB as Caddy sends it compressed. It needs a session like every `/api` route.
+**Dydis ir laikas.** Išmatuota žurnale su 1 000 000 įvykių (apkrovos testo pradiniai duomenys, su atsitiktiniais tarpais tarp pikselių): 20 dalių, kiekviena perskaitoma ir užkoduojama vidutiniškai per 6 ms (daugiausia per 10 ms), iš viso 11,3 MB JSON, 4,4 MB tokio, kokį suglaudintą siunčia Caddy. Kaip ir kiekvienam `/api` maršrutui, reikia sesijos.
 
-**On the page.** The clock button beside the place button opens the mode on the same canvas, with the same zoom and drag; the bar under it becomes the player (`components/HistoryDock.vue`, the arithmetic in `timelapse.ts`). It plays the log in id order, from the canvas as it was at "Nuo" to the canvas at "Iki" (the whole log by default, both in whole minutes, local time). The speed is how much of the log a second of playback shows, from a minute to a day; the page picks the slowest that plays the period in a minute or less. A pause in the log (a night) plays for at most a second. Play and pause with the button or the space bar, any moment from the slider. Nothing can be placed meanwhile and the live pixels are drawn out of sight, without blooms, lights or the ticker; "Grįžti į gyvą drobę" or Escape shows the live canvas again. Each frame is drawn as one image (`drawCells` in `canvas.ts`). On the same 1 000 000 events the page reads and parses the 20 pages in about 25 ms beyond the network, keeps them as typed arrays of 16 bytes an event (26 MB with the room the arrays grow into), and the longest frame of the playback takes under 0.5 ms; going back from the slider replays from the empty canvas in 2 ms (Node 24, M-series Mac).
+**Puslapyje.** Laikrodžio mygtukas šalia pikselio dėjimo mygtuko atidaro režimą toje pačioje drobėje, su tuo pačiu priartinimu ir tempimu; juosta po ja tampa grotuvu (`components/HistoryDock.vue`, aritmetika — `timelapse.ts`). Jis groja žurnalą id tvarka, nuo drobės tokios, kokia ji buvo ties „Nuo“, iki drobės ties „Iki“ (pagal nutylėjimą visas žurnalas, abu laikai — sveikomis minutėmis, vietos laiku). Greitis — kiek žurnalo parodo viena grojimo sekundė, nuo minutės iki paros; puslapis parenka lėčiausią greitį, kuriuo laikotarpis sugrojamas per minutę ar greičiau. Pertrauka žurnale (naktis) grojama ne ilgiau kaip sekundę. Groti ir sustabdyti galima mygtuku arba tarpo klavišu, bet kurį momentą parinkti — slankikliu. Tuo metu nieko padėti negalima, o tiesioginiai pikseliai piešiami nematomai, be išryškėjimo efektų, švieselių ir veiklos juostos; „Grįžti į gyvą drobę“ arba Escape vėl parodo gyvą drobę. Kiekvienas kadras piešiamas kaip vienas vaizdas (`drawCells` faile `canvas.ts`). Su tais pačiais 1 000 000 įvykių puslapis 20 dalių perskaito ir išanalizuoja maždaug per 25 ms neskaičiuojant tinklo, laiko jas tipizuotuose masyvuose po 16 baitų įvykiui (26 MB su vieta, į kurią masyvai auga), o ilgiausias grojimo kadras užtrunka mažiau nei 0,5 ms; grįžimas atgal slankikliu atkuria drobę nuo tuščios per 2 ms (Node 24, M serijos Mac).
 
-**The copy in the browser** (`historyCache.ts`). The log read is also kept in IndexedDB, so after a reload or on the next visit the page reads it from there and asks the server only from its checkpoint on. The 4.4 MB of a million events are then downloaded once, not on every visit.
+**Kopija naršyklėje** (`historyCache.ts`). Perskaitytas žurnalas taip pat laikomas IndexedDB, todėl po perkrovimo ar kito apsilankymo metu puslapis jį skaito iš ten ir serverio klausia tik nuo savo kontrolinio taško. Milijono įvykių 4,4 MB tada parsisiunčiami vieną kartą, o ne per kiekvieną apsilankymą.
 
-- **Storage:** chunks of 50 000 events and a meta entry with the length and the checkpoint. A full chunk never changes, so a save writes only the last chunk, the new ones and the meta, in one transaction.
-- **A failed save:** the transaction is undone as a whole, so the copy keeps what it had, and the next save writes the same tail again, not the whole copy.
-- **Asking to keep it:** after the first save the page asks the browser to keep the site's data (`navigator.storage.persist()`), so that a short disk does not clear it. Chrome and Safari decide by themselves, Firefox asks the user; a no changes nothing else.
-- **Why the copy cannot silently differ from the log:** the log only grows, and a restored backup issues the ids again. If the copy's checkpoint (id and time) is in the log, the copy is the beginning of it. Otherwise the server answers `409`, the page reads the log from the start and replaces the whole copy.
-- **It is only a cache:** no IndexedDB, a private window, a full disk or a browser that cleared the site's data (Safari after 7 days without a visit) leave the page reading the log from the server, as without it.
-- **Nothing personal is kept:** the log has no users and is the same for everyone signed in.
+- **Saugojimas:** blokai po 50 000 įvykių ir meta įrašas su ilgiu ir kontroliniu tašku. Pilnas blokas niekada nesikeičia, todėl išsaugant rašomas tik paskutinis blokas, naujieji ir meta įrašas, vienoje transakcijoje.
+- **Nepavykęs išsaugojimas:** transakcija atšaukiama visa, todėl kopija išlaiko tai, ką turėjo, o kitas išsaugojimas vėl rašo tą pačią pabaigą, ne visą kopiją.
+- **Prašymas išsaugoti:** po pirmojo išsaugojimo puslapis prašo naršyklės išlaikyti svetainės duomenis (`navigator.storage.persist()`), kad pritrūkus vietos diske jie nebūtų išvalyti. Chrome ir Safari sprendžia patys, Firefox klausia naudotojo; neigiamas atsakymas nieko daugiau nekeičia.
+- **Kodėl kopija negali nepastebimai skirtis nuo žurnalo:** žurnalas tik auga, o atkurta atsarginė kopija id išduoda iš naujo. Jei kopijos kontrolinis taškas (id ir laikas) yra žurnale, kopija yra jo pradžia. Kitaip serveris atsako `409`, puslapis perskaito žurnalą nuo pradžios ir pakeičia visą kopiją.
+- **Tai tik podėlis:** be IndexedDB, privačiame lange, kai diskas pilnas arba kai naršyklė išvalė svetainės duomenis (Safari po 7 dienų be apsilankymo), puslapis skaito žurnalą iš serverio, kaip ir be kopijos.
+- **Nieko asmeniško nesaugoma:** žurnale nėra naudotojų, ir jis vienodas visiems prisijungusiems.
 
-### Accounts: `/api/auth/*`
+### Paskyros: `/api/auth/*`
 
-The accounts are Clerk's: signing up (Clerk's waitlist in production), signing in, passwords and email codes, sessions and every email. The server has no routes for them. It keeps one row per person in its own database (`users`) for the pixels, the role and the block, and answers two routes:
+Paskyras tvarko Clerk: registraciją (produkcinėje aplinkoje — per Clerk laukiančiųjų sąrašą), prisijungimą, slaptažodžius ir el. pašto kodus, sesijas ir visus el. laiškus. Serveris neturi jiems skirtų maršrutų. Savo duomenų bazėje (`users`) jis laiko po vieną eilutę kiekvienam asmeniui — pikseliams, vaidmeniui ir blokavimui — ir atsako į du maršrutus:
 
-| Route                  | Success                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| `GET /api/auth/me`     | `200` with `user`: who is signed in, and may use the canvas                       |
-| `GET /api/auth/config` | `200` with `publishableKey`: Clerk's publishable key, for a page built without it |
+| Maršrutas              | Sėkmė                                                                      |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `GET /api/auth/me`     | `200` su `user`: kas prisijungęs ir gali naudotis drobe                    |
+| `GET /api/auth/config` | `200` su `publishableKey`: Clerk viešasis raktas puslapiui, sukurtam be jo |
 
 ```json
 { "success": true, "user": { "email": "jonas@mif.stud.vu.lt", "role": "user" } }
 ```
 
-`role` is `user` or `admin`. The schemas are in `@mifplace/shared` (`auth.ts`). Both routes answer with `Cache-Control: no-store`.
+`role` yra `user` arba `admin`. Schemos yra `@mifplace/shared` (`auth.ts`). Abu maršrutai atsako su `Cache-Control: no-store`.
 
-**Rules**
+**Taisyklės**
 
-- **Who may use the canvas:** a Clerk account with a verified address in a domain of `ALLOWED_EMAIL_DOMAINS` or its subdomains (`vu.lt` by default), and not one with `+` before the `@` (it reaches the same mailbox, so one person could have many accounts). The account may have other addresses too: the server takes the first verified one that is allowed, the primary address first. Addresses are trimmed and lower-cased.
-- **The local account** is made on the first request of a person, with the verified addresses the server gets from the Clerk Backend API. An account of the earlier password sign-in with the same address is linked to the Clerk account instead, so its pixels stay its own.
-- **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when such an address first signs in; an address taken out of the list loses the role at the next start.
-- **Blocked accounts** (`POST /api/admin/users/:id/block`) are refused by every route, Clerk sessions or not.
-- **Deleting an account** happens in Clerk: the person deletes it in their Clerk profile, or an administrator in the Clerk Dashboard. Clerk tells the server with the [webhook](#clerk-webhook-post-apiwebhooksclerk), and the server marks the local account deleted (`deletedAt`) and closes its live connections. Nothing in it is erased: the address, the link to the Clerk user, the role, a block and the pixels stay. Signing up again in Clerk with the same address brings the person back to this account, active again, with its pixels and with its block, if it has one. A deletion whose webhook never arrived (the server was down, the endpoint not set up) is found at the next start: the server asks Clerk which of its linked users still exist and marks the rest the same way.
-- **Same site only:** a request other than `GET` with an `Origin` header of another site is refused (`403 forbidden_origin`). The page's own host is allowed, `WS_ALLOWED_ORIGINS` adds others.
+- **Kas gali naudotis drobe:** Clerk paskyra su patvirtintu adresu `ALLOWED_EMAIL_DOMAINS` domene ar jo subdomenuose (pagal nutylėjimą `vu.lt`), ir ne tokiu, kuriame prieš `@` yra `+` (toks adresas pasiekia tą pačią pašto dėžutę, todėl vienas asmuo galėtų turėti daug paskyrų). Paskyra gali turėti ir kitų adresų: serveris ima pirmąjį patvirtintą leidžiamą adresą, pirmiausia — pagrindinį. Adresų kraštuose pašalinami tarpai, raidės paverčiamos mažosiomis.
+- **Vietinė paskyra** sukuriama per pirmąją asmens užklausą, su patvirtintais adresais, kuriuos serveris gauna iš Clerk Backend API. Ankstesnio prisijungimo slaptažodžiu paskyra su tuo pačiu adresu vietoj to susiejama su Clerk paskyra, todėl jos pikseliai lieka jos.
+- **Vaidmenys:** `user` arba `admin` patvirtintoms paskyroms, kurių adresai yra `ADMIN_EMAILS`. Serveris sąrašą pritaiko kiekvieną kartą paleidžiamas ir kai toks adresas prisijungia pirmą kartą; iš sąrašo išbrauktas adresas vaidmenį praranda kitą kartą paleidus serverį.
+- **Užblokuotas paskyras** (`POST /api/admin/users/:id/block`) atmeta kiekvienas maršrutas, nesvarbu, ar yra Clerk sesija.
+- **Paskyros ištrynimas** vyksta Clerk: asmuo ją ištrina savo Clerk profilyje arba administratorius — Clerk Dashboard. Clerk apie tai praneša serveriui per [webhook](#clerk-webhook-post-apiwebhooksclerk), o serveris pažymi vietinę paskyrą kaip ištrintą (`deletedAt`) ir uždaro jos tiesioginius ryšius. Niekas joje neištrinama: adresas, ryšys su Clerk naudotoju, vaidmuo, blokavimas ir pikseliai lieka. Iš naujo užsiregistravęs Clerk su tuo pačiu adresu, asmuo grįžta į šią paskyrą, vėl aktyvią, su savo pikseliais ir su blokavimu, jei toks yra. Ištrynimas, kurio webhook neatėjo (serveris neveikė, galinis taškas nebuvo sukonfigūruotas), aptinkamas kitą kartą paleidus serverį: serveris klausia Clerk, kurie iš su juo susietų naudotojų dar egzistuoja, ir likusius pažymi taip pat.
+- **Tik ta pati svetainė:** ne `GET` užklausa su kitos svetainės `Origin` antrašte atmetama (`403 forbidden_origin`). Paties puslapio pagrindinis kompiuteris (host) leidžiamas, `WS_ALLOWED_ORIGINS` prideda kitų.
 
-**Errors** have the usual body plus a `code` the page can pick its text by. The same answers come from every route that needs a session:
+**Klaidos** turi įprastą turinį ir `code`, pagal kurį puslapis gali parinkti savo tekstą. Tokius pačius atsakymus pateikia kiekvienas maršrutas, kuriam reikia sesijos:
 
 ```json
 {
@@ -287,50 +287,50 @@ The accounts are Clerk's: signing up (Clerk's waitlist in production), signing i
 }
 ```
 
-| Status | `code`               | Case                                                                    |
-| ------ | -------------------- | ----------------------------------------------------------------------- |
-| `401`  | `unauthenticated`    | No Clerk session, or it expired or was revoked                          |
-| `403`  | `email_not_verified` | Signed in to Clerk, but the account has no verified address             |
-| `403`  | `email_not_allowed`  | No verified address is allowed: another domain, or an address with `+`  |
-| `403`  | `banned`             | The account is blocked                                                  |
-| `429`  | none                 | Per-IP limit reached (see rate limits above)                            |
-| `503`  | `internal`           | `config`: the server has no `CLERK_PUBLISHABLE_KEY`                     |
-| `500`  | `internal`           | Anything else, such as the Clerk Backend API failing on a first sign-in |
+| Būsena | `code`               | Atvejis                                                                   |
+| ------ | -------------------- | ------------------------------------------------------------------------- |
+| `401`  | `unauthenticated`    | Nėra Clerk sesijos arba ji baigė galioti ar buvo atšaukta                 |
+| `403`  | `email_not_verified` | Prisijungta prie Clerk, bet paskyra neturi patvirtinto adreso             |
+| `403`  | `email_not_allowed`  | Joks patvirtintas adresas neleidžiamas: kitas domenas arba adresas su `+` |
+| `403`  | `banned`             | Paskyra užblokuota                                                        |
+| `429`  | nėra                 | Pasiekta riba pagal IP (žr. užklausų ribas aukščiau)                      |
+| `503`  | `internal`           | `config`: serveris neturi `CLERK_PUBLISHABLE_KEY`                         |
+| `500`  | `internal`           | Visa kita, pvz., Clerk Backend API klaida pirmojo prisijungimo metu       |
 
 ### Clerk webhook: `POST /api/webhooks/clerk`
 
-Clerk calls it when a user is deleted (event `user.deleted`), so the server can mark that account deleted (see "Deleting an account" above). It needs no session and no same-site `Origin`: the request is signed by Clerk (Svix headers `svix-id`, `svix-timestamp`, `svix-signature`) with the secret of the endpoint, `CLERK_WEBHOOK_SIGNING_SECRET`. Without that setting the route does not exist (it answers like any `/api` route without a session, `401`), and the server says so in its log at start. Setting it up in the Clerk Dashboard: [deploy/README.md](deploy.md#first-setup).
+Clerk jį kviečia, kai naudotojas ištrinamas (įvykis `user.deleted`), kad serveris galėtų pažymėti tą paskyrą kaip ištrintą (žr. „Paskyros ištrynimas“ aukščiau). Jam nereikia nei sesijos, nei tos pačios svetainės `Origin`: užklausą pasirašo Clerk (Svix antraštės `svix-id`, `svix-timestamp`, `svix-signature`) galinio taško paslaptimi `CLERK_WEBHOOK_SIGNING_SECRET`. Be šio nustatymo maršruto nėra (jis atsako kaip bet kuris `/api` maršrutas be sesijos, `401`), ir serveris tai praneša žurnale paleidimo metu. Sukonfigūravimas Clerk Dashboard: [deploy/README.md](deploy.md#pirmasis-diegimas).
 
-| Status | Body                                                                     | Case                                                                                                         |
-| ------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `200`  | `{"success":true}`                                                       | `user.deleted`: the account is marked deleted, or there is none for that Clerk user, or it is marked already |
-| `200`  | `{"success":true}`                                                       | Any other event: nothing happens                                                                             |
-| `400`  | `{"success":false,"error":"Invalid webhook signature"}`                  | No signature, a wrong one, or one older than 5 minutes                                                       |
-| `400`  | `{"success":false,"error":"user.deleted without a user id"}`             | A signed `user.deleted` without `data.id`                                                                    |
-| `413`  | `{"success":false,"error":"Request body too large"}`                     | The body is larger than 64 KiB                                                                               |
-| `429`  | `{"success":false,"error":"Too many requests, please try again later."}` | `RATE_LIMIT_WEBHOOK_PER_MINUTE`                                                                              |
-| `500`  | `{"success":false,"error":"Internal server error"}`                      | The database failed                                                                                          |
+| Būsena | Turinys                                                                  | Atvejis                                                                                                          |
+| ------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `200`  | `{"success":true}`                                                       | `user.deleted`: paskyra pažymėta kaip ištrinta, arba tokiam Clerk naudotojui paskyros nėra, arba ji jau pažymėta |
+| `200`  | `{"success":true}`                                                       | Bet koks kitas įvykis: nieko nevyksta                                                                            |
+| `400`  | `{"success":false,"error":"Invalid webhook signature"}`                  | Parašo nėra, jis neteisingas arba senesnis nei 5 minutės                                                         |
+| `400`  | `{"success":false,"error":"user.deleted without a user id"}`             | Pasirašytas `user.deleted` be `data.id`                                                                          |
+| `413`  | `{"success":false,"error":"Request body too large"}`                     | Turinys didesnis nei 64 KiB                                                                                      |
+| `429`  | `{"success":false,"error":"Too many requests, please try again later."}` | `RATE_LIMIT_WEBHOOK_PER_MINUTE`                                                                                  |
+| `500`  | `{"success":false,"error":"Internal server error"}`                      | Duomenų bazės klaida                                                                                             |
 
-Clerk sends an event again later after any answer other than `2xx`, so a `500` or a refused signature (a wrong secret in `app.env`) is not lost once fixed. The signature covers the exact bytes of the body, so the server checks it before parsing the JSON. The log gets one line per event with the local user id, never the address: `Clerk webhook: user 42 was deleted in Clerk, the account is marked deleted`.
+Po bet kokio atsakymo, kuris nėra `2xx`, Clerk vėliau siunčia įvykį dar kartą, todėl po `500` ar atmesto parašo (neteisinga paslaptis `app.env`) įvykis, ištaisius klaidą, neprarandamas. Parašas apima tikslius turinio baitus, todėl serveris jį tikrina prieš analizuodamas JSON. Žurnale kiekvienam įvykiui įrašoma viena eilutė su vietiniu naudotojo id, niekada su adresu: `Clerk webhook: user 42 was deleted in Clerk, the account is marked deleted`.
 
-### Administrators: `/api/admin/*`
+### Administratoriai: `/api/admin/*`
 
-What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the Clerk session of an administrator, for example from the browser console of the page, where the browser sends Clerk's `__session` cookie by itself. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
+Ką administratorius gali daryti su paskyromis (FR-13), pauze (FR-16) ir drobe (FR-15, FR-17). Administratoriaus ekranų dar nėra: maršrutai kviečiami su administratoriaus Clerk sesija, pavyzdžiui, iš puslapio naršyklės konsolės, kur naršyklė Clerk slapuką `__session` siunčia pati. Kiekvienas veiksmas įrašomas į lentelę `admin_log` (kas, ką, kam, kada; pauzės pakeitimas — su nauja reikšme, drobės veiksmas — su detalėmis JSON formatu).
 
-| Route                                    | Body               | Does                                                                                               |
-| ---------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------- |
-| `GET /api/admin/users?query=<text>`      | none               | Up to 20 accounts whose address contains the text; a number also finds that user id, first         |
-| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Blocks the account: it cannot sign in, its Clerk sessions are revoked, its live connections closed |
-| `POST /api/admin/users/:id/unblock`      | none               | Lifts the block                                                                                    |
-| `POST /api/admin/users/:id/sessions/end` | none               | Signs every browser of the account out (revokes its Clerk sessions); its owner can sign in again   |
-| `GET /api/admin/cooldown`                | none               | The [cooldown](#cooldown) in force                                                                 |
-| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Sets the cooldown while the server runs                                                            |
-| `GET /api/admin/locks`                   | none               | The [locked areas](#locked-areas) in force, oldest first                                           |
-| `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)                      |
-| `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                                       |
-| `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                                |
+| Maršrutas                                | Turinys            | Ką daro                                                                                                |
+| ---------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `GET /api/admin/users?query=<text>`      | nėra               | Iki 20 paskyrų, kurių adrese yra tekstas; skaičius taip pat randa naudotoją su tokiu id, jį pirmą      |
+| `POST /api/admin/users/:id/block`        | `{ "reason" }`     | Užblokuoja paskyrą: ji negali prisijungti, jos Clerk sesijos atšaukiamos, tiesioginiai ryšiai uždaromi |
+| `POST /api/admin/users/:id/unblock`      | nėra               | Panaikina blokavimą                                                                                    |
+| `POST /api/admin/users/:id/sessions/end` | nėra               | Atjungia visas paskyros naršykles (atšaukia jos Clerk sesijas); savininkas gali vėl prisijungti        |
+| `GET /api/admin/cooldown`                | nėra               | Galiojanti [pauzė](#pauzė)                                                                             |
+| `POST /api/admin/cooldown`               | `{ "cooldownMs" }` | Nustato pauzę serveriui veikiant                                                                       |
+| `GET /api/admin/locks`                   | nėra               | Galiojančios [užrakintos sritys](#užrakintos-sritys), seniausios pirmos                                |
+| `POST /api/admin/locks`                  | `{ "area" }`       | Užrakina sritį: nuo kito pikselio ten pikselius dėti gali tik administratoriai (`201`)                 |
+| `DELETE /api/admin/locks/:id`            | nėra               | Panaikina užraktą                                                                                      |
+| `POST /api/admin/restore`                | žr. toliau         | [Atkuria sritį](#srities-atkūrimas) tokią, kokia ji buvo tam tikru momentu                             |
 
-`:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action (`sessions/end` adds `ended`, see below):
+`:id` yra paskyros `id` iš paieškos. Paieška atsako `{"success":true,"users":[...]}`, kiti maršrutai — `{"success":true,"user":{...}}` su paskyra po veiksmo (`sessions/end` prideda `ended`, žr. toliau):
 
 ```json
 {
@@ -346,48 +346,48 @@ What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to
 }
 ```
 
-`deletedAt` is when the owner deleted their Clerk account ([Accounts](#accounts-apiauth)), `null` for an account in use. A deleted account is still found and can still be blocked, so a block holds if the person signs up again with the same address.
+`deletedAt` — kada savininkas ištrynė savo Clerk paskyrą ([Paskyros](#paskyros-apiauth)); naudojamos paskyros — `null`. Ištrinta paskyra vis tiek randama ir gali būti užblokuota, todėl blokavimas galioja, jei asmuo vėl užsiregistruoja su tuo pačiu adresu.
 
-Times are Unix milliseconds. `sessions` is the number of signed-in browsers: the active sessions of the account in Clerk, which the server asks for every account it answers with (for a search, for all of them at once). It is `null` when Clerk failed or did not answer within 5 seconds, and for an account not linked to Clerk (a row left from the old password sign-in, without `clerk_user_id`); `null` means "not known", not `0`. After a block or `sessions/end` it is `0` (or `null` for an account not linked to Clerk).
+Laikai — Unix milisekundės. `sessions` yra prisijungusių naršyklių skaičius: aktyvios paskyros sesijos Clerk, kurių serveris klausia kiekvienai paskyrai, kurią pateikia atsakyme (paieškos atveju — visoms iš karto). Jis lygus `null`, kai Clerk grąžino klaidą arba neatsakė per 5 sekundes, ir su Clerk nesusietai paskyrai (eilutei, likusiai iš senojo prisijungimo slaptažodžiu, be `clerk_user_id`); `null` reiškia „nežinoma“, ne `0`. Po blokavimo ar `sessions/end` jis lygus `0` (arba `null` su Clerk nesusietai paskyrai).
 
-A block and `sessions/end` wait for Clerk to revoke every active session of the account, then close its live connections (WebSocket, close code `4401`), and answer only after that. `sessions/end` answers how many sessions Clerk revoked:
+Blokavimas ir `sessions/end` palaukia, kol Clerk atšauks visas aktyvias paskyros sesijas, tada uždaro jos tiesioginius ryšius (WebSocket, uždarymo kodas `4401`) ir tik tada atsako. `sessions/end` atsako, kiek sesijų Clerk atšaukė:
 
 ```json
 { "success": true, "user": { "id": 12, "sessions": 0, "...": "..." }, "ended": 2 }
 ```
 
-For an account not linked to Clerk nothing is asked of Clerk: `ended` is `0`, `sessions` is `null`, and its live connections are closed all the same.
+Su Clerk nesusietai paskyrai Clerk nieko neklausiama: `ended` lygus `0`, `sessions` — `null`, o jos tiesioginiai ryšiai vis tiek uždaromi.
 
-When Clerk fails or does not answer within 5 seconds, both routes answer `502` with the code `clerk_unavailable`, and the live connections are closed anyway. After a block the block is in force all the same (the account is refused on every request, Clerk session or not); only its Clerk sessions may be left, so the `error` text points to `sessions/end`. `sessions/end` can simply be repeated: it revokes whatever is still active. Each attempt is written to `admin_log` (`block`, `end_sessions`), also when Clerk then failed.
+Kai Clerk grąžina klaidą arba neatsako per 5 sekundes, abu maršrutai atsako `502` su kodu `clerk_unavailable`, o tiesioginiai ryšiai vis tiek uždaromi. Po blokavimo blokavimas vis tiek galioja (paskyra atmetama per kiekvieną užklausą, nesvarbu, ar yra Clerk sesija); gali likti tik jos Clerk sesijos, todėl `error` tekstas nurodo `sessions/end`. `sessions/end` galima tiesiog pakartoti: jis atšaukia tai, kas dar aktyvu. Kiekvienas bandymas įrašomas į `admin_log` (`block`, `end_sessions`), taip pat kai Clerk paskui grąžino klaidą.
 
-The cooldown routes take and answer milliseconds. `cooldownMs` is a whole number from `0` (off) to `86400000` (a day), or `null` to go back to `PIXEL_COOLDOWN_SECONDS`. Both answer:
+Pauzės maršrutai priima ir atsako milisekundėmis. `cooldownMs` yra sveikasis skaičius nuo `0` (išjungta) iki `86400000` (para) arba `null`, norint grįžti prie `PIXEL_COOLDOWN_SECONDS`. Abu atsako:
 
 ```json
 { "success": true, "cooldownMs": 30000, "defaultCooldownMs": 60000, "setByAdmin": true }
 ```
 
-`defaultCooldownMs` is `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` says whether `cooldownMs` is an administrator's value.
+`defaultCooldownMs` yra `PIXEL_COOLDOWN_SECONDS`, `setByAdmin` nurodo, ar `cooldownMs` yra administratoriaus nustatyta reikšmė.
 
-| Status | `code`              | Case                                                                                                                                                                 |
-| ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request`   | No `query`, no `reason`, a `cooldownMs` out of range, or the account is an administrator (take the address out of `ADMIN_EMAILS` first)                              |
-| `400`  | `invalid_request`   | An `area` that is not on the canvas or has its corners the wrong way round; a restore over 4096 cells, without a moment or with two, or with an `at` outside the log |
-| `401`  | `unauthenticated`   | No session                                                                                                                                                           |
-| `403`  | `forbidden`         | The signed-in user is not an administrator                                                                                                                           |
-| `404`  | `not_found`         | No account with that id (also for user 0); no lock in force with that id                                                                                             |
-| `502`  | `clerk_unavailable` | A block or `sessions/end`: Clerk failed or did not answer within 5 seconds, its sessions may not be revoked (the block is in force, the live connections are closed) |
+| Būsena | `code`              | Atvejis                                                                                                                                                                    |
+| ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_request`   | Nėra `query`, nėra `reason`, `cooldownMs` už leistino intervalo arba paskyra yra administratoriaus (pirma reikia išbraukti adresą iš `ADMIN_EMAILS`)                       |
+| `400`  | `invalid_request`   | `area`, kuri nėra drobėje arba kurios kampai sukeisti; atkūrimas, didesnis nei 4096 langeliai, be momento arba su dviem, arba su `at` už žurnalo ribų                      |
+| `401`  | `unauthenticated`   | Nėra sesijos                                                                                                                                                               |
+| `403`  | `forbidden`         | Prisijungęs naudotojas nėra administratorius                                                                                                                               |
+| `404`  | `not_found`         | Nėra paskyros su tokiu id (taip pat naudotojui 0); nėra galiojančio užrakto su tokiu id                                                                                    |
+| `502`  | `clerk_unavailable` | Blokavimas ar `sessions/end`: Clerk grąžino klaidą arba neatsakė per 5 sekundes, paskyros sesijos gali būti neatšauktos (blokavimas galioja, tiesioginiai ryšiai uždaryti) |
 
-The role is read from the database on every request, so a role taken away stops working at once.
+Vaidmuo skaitomas iš duomenų bazės per kiekvieną užklausą, todėl atimtas vaidmuo iš karto nustoja veikti.
 
-#### Areas
+#### Sritys
 
-An `area` is a rectangle of cells, `x0..x1` and `y0..y1` with both ends included, so one cell is `{"x0":5,"y0":7,"x1":5,"y1":7}`. The corners must be in order (`x0 <= x1`, `y0 <= y1`) and on the canvas (`x1 < width`, `y1 < height`). The schema is `CanvasAreaSchema` in `@mifplace/shared`.
+`area` yra langelių stačiakampis, `x0..x1` ir `y0..y1`, abu galai įskaitant, todėl vienas langelis yra `{"x0":5,"y0":7,"x1":5,"y1":7}`. Kampai turi būti tvarkingi (`x0 <= x1`, `y0 <= y1`) ir drobėje (`x1 < width`, `y1 < height`). Schema — `CanvasAreaSchema` iš `@mifplace/shared`.
 
-#### Locked areas
+#### Užrakintos sritys
 
-A locked area (FR-17) refuses pixels from everybody but the administrators. The server checks the lock in the same database transaction that stores the pixel, before the [cooldown](#cooldown). So it also refuses a pixel sent a moment after the lock, however many tabs send it. The database keeps locks (`canvas_locks`, migration 011), and they hold after a restart until an administrator lifts them. Lifting keeps the row with who lifted it and when.
+Užrakinta sritis (FR-17) atmeta visų, išskyrus administratorius, pikselius. Serveris užraktą tikrina toje pačioje duomenų bazės transakcijoje, kuri išsaugo pikselį, prieš [pauzę](#pauzė). Todėl jis atmeta ir pikselį, atsiųstą akimirką po užrakinimo, kad ir iš kiek skirtukų jis siunčiamas. Užraktai saugomi duomenų bazėje (`canvas_locks`, migracija 011) ir galioja po paleidimo iš naujo, kol administratorius juos panaikina. Panaikinus eilutė lieka su įrašu, kas ir kada užraktą panaikino.
 
-`POST /api/admin/locks` with `{ "area": {...} }` answers `201`. If a lock over exactly those cells is already in force, it answers `200` with that lock and adds none, so lifting it once opens the area. Overlapping areas are separate locks. `GET` answers `{"success":true,"locks":[...]}` and `DELETE /api/admin/locks/:id` answers `200` with the lock it lifted:
+`POST /api/admin/locks` su `{ "area": {...} }` atsako `201`. Jei užraktas lygiai tiems patiems langeliams jau galioja, atsakoma `200` su tuo užraktu ir naujas nepridedamas, todėl panaikinus jį vieną kartą sritis atrakinama. Persidengiančios sritys yra atskiri užraktai. `GET` atsako `{"success":true,"locks":[...]}`, o `DELETE /api/admin/locks/:id` atsako `200` su panaikintu užraktu:
 
 ```json
 {
@@ -401,7 +401,7 @@ A locked area (FR-17) refuses pixels from everybody but the administrators. The 
 }
 ```
 
-The server refuses a user's pixel inside the area with `423` and `code` `locked`. It stores nothing and starts no cooldown. The page says which area is locked, from `area` ("Sritis (10, 20)–(25, 31) užrakinta. Pasirink kitą langelį."), lets go of the cell and does not retry.
+Naudotojo pikselį srityje serveris atmeta su `423` ir `code` `locked`. Jis nieko neišsaugo ir pauzės nepradeda. Puslapis pagal `area` praneša, kuri sritis užrakinta („Sritis (10, 20)–(25, 31) užrakinta. Pasirink kitą langelį.“), atleidžia langelį ir užklausos nekartoja.
 
 ```json
 {
@@ -412,25 +412,25 @@ The server refuses a user's pixel inside the area with `423` and `code` `locked`
 }
 ```
 
-The canvas does not show locked areas yet. A user finds one by placing in it.
+Drobė užrakintų sričių dar nerodo. Naudotojas jas randa bandydamas ten padėti pikselį.
 
-#### Restoring an area
+#### Srities atkūrimas
 
-`POST /api/admin/restore` puts an area back the way it was at a moment (FR-15), for example after vandalism. Lock the area first, or the vandal can draw over it again at once.
+`POST /api/admin/restore` grąžina sritį į tokią būseną, kokia ji buvo tam tikru momentu (FR-15), pavyzdžiui, po vandalizmo. Pirmiausia sritį reikia užrakinti, kitaip vandalas gali tuoj pat vėl ją užpiešti.
 
 ```json
 { "area": { "x0": 10, "y0": 20, "x1": 25, "y1": 31 }, "at": 1760000000000, "blankColorId": 1 }
 ```
 
-- **The moment** is exactly one of two fields. `at` is a time in Unix ms and means the newest pixel placed at or before it. `eventId` is an event id from the log, and `0` is the empty canvas before the first pixel. For `at`, the server takes the event with the highest id whose time is not after `at`. These answer `400`: an `eventId` after the last event, and an `at` before the first pixel or after the server's clock. So a time in seconds instead of milliseconds fails, instead of restoring the area to an empty canvas.
-- **`dryRun: true`** answers what the restore would do and writes nothing: no pixels, no live message, no admin log row. Try it first. The answer says which moment the server picked (`toEventId` and its time `toEventAt`) and who placed pixels in the area after it (`changedBy`). If `changedBy` holds honest users too, the moment is too early.
-- **Fields:** the body has only `area`, one moment, `blankColorId` and `dryRun`. Any other field, in the body or inside `area`, is a `400` that names it, so a misspelt `dry_run` never runs a real restore.
-- **What it writes:** a cell whose colour now differs from its colour at the moment gets a new pixel of the administrator, with the time of the request. The restore deletes and changes nothing (ADR-0001). The history keeps the pixels it undid and the restore after them, and a timelapse (FR-20) and the history of a cell show both. Cells that did not change get nothing. A locked area does not stop a restore.
-- **Cells painted on an empty canvas:** a cell that had no colour at the moment and has one now cannot become unpainted again, because there is no event for that. Without `blankColorId` it keeps its colour, and the answer counts it in `blankCells`. `blankCells` also counts such cells that already have the blank colour, so it can be larger than `written`. With `blankColorId` (a palette id) it gets that colour. A cell with no colour then and now gets nothing either way.
-- **Undoing a restore:** restore the same area to `firstEventId - 1` of its answer. Every cell gets back its colour from before the restore, the cells painted with `blankColorId` too. Pixels placed in the area after the restore go as well. A restore that wrote nothing has `firstEventId` `null` and nothing to undo.
-- **Size and time:** at most 4096 cells (64 x 64) per request; a larger area takes several. The limit keeps one restore to one live message of about 70 KB. Measured on 1 000 000 events, a 64 x 64 restore that changes every cell takes about 9 ms. A dry run also reads every pixel of the area after the moment: going back to the first event of that log, 537 000 pixels, took about 120 ms. Both run in a write transaction, so other requests wait meanwhile.
-- **The open pages** get the new pixels on the [WebSocket](#2-websocket--apiws) like any others, in one `pixels` message (the restore is one step, and the server sends what came within 100 ms together). A page that reconnects later catches up from the log.
-- **The admin log** gets one `restore` row. It holds the area, the moment (`toEventId`, and `at` when given), `blankColorId` and `blankCells`. It also holds how many pixels the restore wrote and the ids of the first and the last, which are consecutive.
+- **Momentas** nurodomas lygiai vienu iš dviejų laukų. `at` yra laikas Unix ms ir reiškia naujausią pikselį, padėtą tuo metu ar anksčiau. `eventId` yra įvykio id iš žurnalo, o `0` — tuščia drobė prieš pirmąjį pikselį. Kai nurodytas `at`, serveris ima įvykį su didžiausiu id, kurio laikas ne vėlesnis nei `at`. `400` atsakoma į `eventId` po paskutinio įvykio ir į `at` prieš pirmąjį pikselį arba vėliau nei serverio laikrodis. Todėl laikas sekundėmis vietoj milisekundžių sukelia klaidą, o ne atkuria sritį į tuščią drobę.
+- **`dryRun: true`** (bandomasis vykdymas) atsako, ką atkūrimas padarytų, ir nieko nerašo: jokių pikselių, jokio tiesioginio pranešimo, jokios administratoriaus veiksmų žurnalo eilutės. Jį verta paleisti pirmiausia. Atsakymas nurodo, kurį momentą serveris parinko (`toEventId` ir jo laikas `toEventAt`), ir kas po jo dėjo pikselius srityje (`changedBy`). Jei `changedBy` yra ir sąžiningų naudotojų, momentas per ankstyvas.
+- **Laukai:** turinyje yra tik `area`, vienas momentas, `blankColorId` ir `dryRun`. Bet koks kitas laukas, turinyje ar `area` viduje, yra `400`, kuris jį įvardija, todėl su klaida parašytas `dry_run` niekada nepaleidžia tikro atkūrimo.
+- **Ką jis rašo:** langelis, kurio spalva dabar skiriasi nuo spalvos tuo momentu, gauna naują administratoriaus pikselį su užklausos laiku. Atkūrimas nieko netrina ir nekeičia (ADR-0001). Istorija išlaiko jo atšauktus pikselius ir po jų einantį atkūrimą, o timelapse (FR-20) ir langelio istorija rodo abu. Nepasikeitę langeliai nieko negauna. Užrakinta sritis atkūrimo nesustabdo.
+- **Tuščioje drobėje nudažyti langeliai:** langelis, kuris tuo momentu neturėjo spalvos, o dabar turi, negali vėl tapti nenudažytas, nes tam nėra įvykio. Be `blankColorId` jis išlaiko savo spalvą, o atsakymas jį įskaičiuoja į `blankCells`. `blankCells` taip pat skaičiuoja tokius langelius, kurie jau turi tuščio langelio spalvą, todėl jis gali būti didesnis už `written`. Su `blankColorId` (paletės id) langelis gauna tą spalvą. Langelis be spalvos ir tada, ir dabar bet kuriuo atveju nieko negauna.
+- **Atkūrimo atšaukimas:** tą pačią sritį reikia atkurti į jo atsakymo `firstEventId - 1`. Kiekvienas langelis atgauna spalvą, kurią turėjo prieš atkūrimą, taip pat ir nudažyti `blankColorId`. Pikseliai, padėti srityje po atkūrimo, taip pat dingsta. Atkūrimas, kuris nieko neįrašė, turi `firstEventId` `null`, ir atšaukti nėra ko.
+- **Dydis ir laikas:** daugiausia 4096 langeliai (64 x 64) per užklausą; didesnei sričiai reikia kelių užklausų. Riba vieną atkūrimą apriboja vienu maždaug 70 KB tiesioginiu pranešimu. Išmatuota su 1 000 000 įvykių: 64 x 64 atkūrimas, keičiantis kiekvieną langelį, užtrunka apie 9 ms. Bandomasis vykdymas taip pat perskaito kiekvieną srities pikselį po momento: grįžimas į pirmąjį to žurnalo įvykį, 537 000 pikselių, užtruko apie 120 ms. Abu vykdomi rašymo transakcijoje, todėl kitos užklausos tuo metu laukia.
+- **Atidaryti puslapiai** naujus pikselius gauna per [WebSocket](#2-websocket--apiws) kaip ir bet kuriuos kitus, viename `pixels` pranešime (atkūrimas yra vienas žingsnis, o serveris tai, kas atsirado per 100 ms, siunčia kartu). Vėliau prisijungiantis puslapis praleistus įvykius atsisiunčia iš žurnalo.
+- **Administratoriaus veiksmų žurnalas** gauna vieną `restore` eilutę. Joje yra sritis, momentas (`toEventId` ir `at`, jei jis nurodytas), `blankColorId` ir `blankCells`. Taip pat — kiek pikselių atkūrimas įrašė ir pirmojo bei paskutiniojo id, kurie eina iš eilės.
 
 `200`:
 
@@ -449,13 +449,13 @@ The canvas does not show locked areas yet. A user finds one by placing in it.
 }
 ```
 
-`toEventId` is the moment that was used and `toEventAt` its time (`null` for `0`). `changedBy` is `null` here: only a dry run answers it, as a list of who placed pixels in the area after the moment, most pixels first, with the id of their first pixel there and the times of their first and last (`[{ "userId": 42, "pixels": 39, "firstEventId": 5121, "firstAt": 1760000190000, "lastAt": 1760000370000 }]`). A restore to `firstEventId - 1` puts the area back to just before that user began. `changes` is how many cells differ from the moment: in a dry run the cells that would be written, otherwise the same as `written`. `firstEventId` and `lastEventId` are `null` when nothing was written. `blankCells` counts the cells painted on an empty canvas (see above).
+`toEventId` yra panaudotas momentas, o `toEventAt` — jo laikas (`0` atveju `null`). `changedBy` čia lygus `null`: jį pateikia tik bandomasis vykdymas, kaip sąrašą tų, kurie po momento dėjo pikselius srityje, daugiausia pikselių padėjusius pirmus, su jų pirmojo pikselio ten id ir pirmojo bei paskutiniojo pikselio laikais (`[{ "userId": 42, "pixels": 39, "firstEventId": 5121, "firstAt": 1760000190000, "lastAt": 1760000370000 }]`). Atkūrimas į `firstEventId - 1` grąžina sritį į būseną prieš pat tam naudotojui pradedant. `changes` — kiek langelių skiriasi nuo momento: bandomajame vykdyme — langeliai, kurie būtų įrašyti, kitaip — tas pats, kas `written`. `firstEventId` ir `lastEventId` lygūs `null`, kai nieko neįrašyta. `blankCells` skaičiuoja tuščioje drobėje nudažytus langelius (žr. aukščiau).
 
-#### An administrator's session, step by step
+#### Administratoriaus sesija žingsnis po žingsnio
 
-There is no admin page yet (MP-152). Sign in as an administrator, open the browser console on the canvas page and paste one block at a time, reading each answer before the next. The page's own origin and Clerk's `__session` cookie make the calls work. The corners of `area` are the coordinates the page shows under the mouse and in the loupe.
+Administratoriaus puslapio dar nėra (MP-152). Prisijunkite kaip administratorius, atidarykite naršyklės konsolę drobės puslapyje ir įklijuokite po vieną bloką, prieš kitą perskaitę kiekvieno atsakymą. Iškvietimai veikia dėl paties puslapio kilmės (origin) ir Clerk slapuko `__session`. `area` kampai yra koordinatės, kurias puslapis rodo po pele ir lupoje.
 
-Helpers, once. `admin` throws with the server's reason on any refusal, so a failed step stops there.
+Pagalbinės funkcijos, vieną kartą. `admin` bet kokio atmetimo atveju išmeta klaidą su serverio nurodyta priežastimi, todėl nepavykęs žingsnis ten ir sustoja.
 
 ```js
 const admin = async (method, path, body) => {
@@ -472,13 +472,13 @@ const time = (ms) => (ms === null ? 'the empty canvas' : new Date(ms).toLocaleTi
 const area = { x0: 50, y0: 52, x1: 77, y1: 66 };
 ```
 
-1. Stop the vandal. Keep `lock.id` for step 5.
+1. Sustabdykite vandalą. Išsaugokite `lock.id` 5 žingsniui.
 
 ```js
 const { lock } = await admin('POST', '/locks', { area });
 ```
 
-2. Look at everyone who painted the area, from the empty canvas on, and find the vandal's row. `blankColorId: 1` (white, as the page draws an empty cell) also clears what was scribbled on cells nobody had painted; without it those cells stay, counted in `blankCells`.
+2. Peržiūrėkite visus, kurie piešė srityje nuo tuščios drobės, ir suraskite vandalo eilutę. `blankColorId: 1` (balta, kaip puslapis piešia tuščią langelį) taip pat išvalo tai, kas buvo prikeverzota langeliuose, kurių niekas nebuvo nudažęs; be jo tie langeliai lieka, įskaičiuoti į `blankCells`.
 
 ```js
 const all = await admin('POST', '/restore', { area, eventId: 0, blankColorId: 1, dryRun: true });
@@ -487,7 +487,7 @@ console.table(
 );
 ```
 
-3. Look at the restore to just before the vandal's first pixel (here the vandal is user 42; `GET /api/admin/users?query=42` shows the account).
+3. Peržiūrėkite atkūrimą į momentą prieš pat pirmąjį vandalo pikselį (čia vandalas yra naudotojas 42; `GET /api/admin/users?query=42` parodo paskyrą).
 
 ```js
 const vandalId = 42; // put the userId of the vandal's row from the table of step 2 here
@@ -499,47 +499,47 @@ console.log(`back to ${time(dry.toEventAt)}: ${dry.changes} cells change`);
 console.table(dry.changedBy);
 ```
 
-4. Restore. The answer says how many cells it wrote; keep `firstEventId` for an undo.
+4. Atkurkite. Atsakymas nurodo, kiek langelių įrašyta; išsaugokite `firstEventId` atšaukimui.
 
 ```js
 const restored = await admin('POST', '/restore', { area, ...moment });
 console.log(`written: ${restored.written}, first event ${restored.firstEventId}`);
 ```
 
-5. Only if it was the wrong moment, undo it. When the area is safe, lift the lock.
+5. Tik jei momentas buvo neteisingas, atšaukite atkūrimą. Kai sritis saugi, panaikinkite užraktą.
 
 ```js
 // await admin('POST', '/restore', { area, eventId: restored.firstEventId - 1 });
 // await admin('DELETE', `/locks/${lock.id}`);
 ```
 
-Picking the moment: a moment a little too late leaves the vandal's first pixels in place, and `changedBy` cannot show that, because it only lists pixels after the moment. That is why step 2 starts from the empty canvas and step 3 uses the vandal's `firstEventId - 1`. If an honest user painted in the area after the vandal began, the table of step 3 lists them too: their pixels there go as well. `at` (a time in Unix ms) works in place of `eventId`, for example `Date.now() - 10 * 60_000`; a time before the first pixel is a `400` that says so.
+Momento parinkimas: šiek tiek per vėlyvas momentas palieka pirmuosius vandalo pikselius vietoje, o `changedBy` to parodyti negali, nes jame išvardyti tik pikseliai po momento. Todėl 2 žingsnis pradeda nuo tuščios drobės, o 3 žingsnis naudoja vandalo `firstEventId - 1`. Jei sąžiningas naudotojas piešė srityje vandalui jau pradėjus, 3 žingsnio lentelėje jis taip pat yra: jo pikseliai ten taip pat dingsta. Vietoj `eventId` tinka ir `at` (laikas Unix ms), pavyzdžiui, `Date.now() - 10 * 60_000`; laikas prieš pirmąjį pikselį duoda `400`, kuris tai ir pasako.
 
 ## 2. WebSocket — `/api/ws`
 
-WebSocket delivers **pixel updates from server to client**. Clients place pixels through HTTP `POST /api/pixels`. The connection also uses standard WebSocket **ping/pong control frames** for connection health; those are not application JSON pixel messages.
+WebSocket pristato **pikselių atnaujinimus iš serverio klientui**. Klientai pikselius deda per HTTP `POST /api/pixels`. Ryšys taip pat naudoja standartinius WebSocket **ping/pong valdymo kadrus** ryšio būsenai tikrinti; tai nėra programos JSON pikselių pranešimai.
 
-**Only for signed-in visitors.** The upgrade request needs Clerk's `__session` cookie, which the browser sends by itself (or an `Authorization: Bearer` header), of a person who may use the canvas; otherwise the server answers `401` instead of upgrading. When an administrator blocks the account or ends its sessions, the server closes its connections with code `4401`. A browser cannot see why an upgrade was refused, so when a connection is closed with `4401` or a new one is not accepted, the page asks `GET /api/auth/me` and shows the sign-in screens if nobody is signed in; otherwise it keeps reconnecting as described below. A plain drop, such as a restart of the server, does not make the pages ask.
+**Tik prisijungusiems lankytojams.** Protokolo keitimo (upgrade) užklausai reikia asmens, kuriam leidžiama naudotis drobe, Clerk slapuko `__session`, kurį naršyklė siunčia pati (arba antraštės `Authorization: Bearer`); kitaip serveris vietoj protokolo keitimo atsako `401`. Kai administratorius užblokuoja paskyrą ar užbaigia jos sesijas, serveris uždaro jos ryšius su kodu `4401`. Naršyklė nemato, kodėl protokolo keitimas atmestas, todėl kai ryšys uždaromas su `4401` arba naujas nepriimamas, puslapis klausia `GET /api/auth/me` ir, jei niekas neprisijungęs, rodo prisijungimo ekranus; kitaip jis toliau jungiasi iš naujo, kaip aprašyta toliau. Paprastas ryšio nutrūkimas, pvz., serverio paleidimas iš naujo, puslapių klausti neverčia.
 
-### Connecting and resuming
+### Prisijungimas ir tęsimas
 
-**Initial connection after the snapshot:**
+**Pirmasis prisijungimas po momentinės kopijos:**
 
 ```text
 /api/ws?afterEventId=102&afterTimestamp=1760000000000
 ```
 
-The two optional resume parameters form one logical checkpoint:
+Du neprivalomi tęsimo parametrai sudaro vieną loginį kontrolinį tašką:
 
-- **Both provided:** the server validates the event ID and timestamp, sends events strictly **after** that checkpoint (catch-up), then continues with new live events.
-- **Neither provided:** the server sends **only new events** after connection; it does not replay history.
-- **Only one provided, invalid values, unknown ID, mismatched timestamp, or checkpoint too old** (more than `WS_MAX_BACKLOG` events behind, 10,000 by default)**:** the server sends `reset`.
+- **Pateikti abu:** serveris patikrina įvykio ID ir laiko žymę, siunčia įvykius griežtai **po** to kontrolinio taško (praleistų įvykių atsiuntimas), tada tęsia naujais tiesioginiais įvykiais.
+- **Nepateiktas nė vienas:** serveris po prisijungimo siunčia **tik naujus įvykius**; istorijos jis nekartoja.
+- **Pateiktas tik vienas, netinkamos reikšmės, nežinomas ID, nesutampanti laiko žymė arba per senas kontrolinis taškas** (atsilieka daugiau nei `WS_MAX_BACKLOG` įvykių, pagal nutylėjimą 10 000)**:** serveris siunčia `reset`.
 
-Keeping `eventId` and `timestamp` separate replaces the previous combined `cursor` field. The timestamp remains necessary to detect reused IDs after a database restore (ADR-0003, R2).
+Atskiri `eventId` ir `timestamp` pakeičia ankstesnį bendrą lauką `cursor`. Laiko žymė lieka būtina, kad po duomenų bazės atkūrimo būtų galima aptikti pakartotinai panaudotus ID (ADR-0003, R2).
 
-### `pixels` — catch-up after disconnection
+### `pixels` — praleistų įvykių atsiuntimas po atsijungimo
 
-When a client reconnects after being offline, the server replays events it missed, in order. Example:
+Kai klientas vėl prisijungia po atsijungimo, serveris eilės tvarka atsiunčia jo praleistus įvykius. Pavyzdys:
 
 ```json
 {
@@ -553,11 +553,11 @@ When a client reconnects after being offline, the server replays events it misse
 }
 ```
 
-Each entry is `[eventId, pos, colorId]`. The client applies events in order and saves `eventId` and `timestamp` **only after successfully applying** the batch. The server must not create a gap between catch-up and live delivery. The client must not apply the same event twice: a live batch is one message for every client and may repeat events up to the client's checkpoint (stored before it connected, sent after), so the client skips every event whose `eventId` is not greater than its checkpoint.
+Kiekvienas įrašas yra `[eventId, pos, colorId]`. Klientas taiko įvykius eilės tvarka ir išsaugo `eventId` bei `timestamp` **tik sėkmingai pritaikęs** paketą. Serveris neturi palikti tarpo tarp praleistų įvykių atsiuntimo ir tiesioginio pristatymo. Klientas neturi pritaikyti to paties įvykio du kartus: tiesioginis paketas yra vienas pranešimas visiems klientams ir gali pakartoti įvykius iki kliento kontrolinio taško (išsaugotus prieš jam prisijungiant, išsiųstus po to), todėl klientas praleidžia kiekvieną įvykį, kurio `eventId` nėra didesnis už jo kontrolinį tašką.
 
-### `pixels` — live updates for all connected clients
+### `pixels` — tiesioginiai atnaujinimai visiems prisijungusiems klientams
 
-When any user successfully places a pixel via `POST /api/pixels`, the backend records the event and sends it to **all connected clients, including the sender**, as part of a live update batch:
+Kai bet kuris naudotojas sėkmingai padeda pikselį per `POST /api/pixels`, backend įrašo įvykį ir siunčia jį **visiems prisijungusiems klientams, įskaitant siuntėją**, kaip tiesioginio atnaujinimo paketo dalį:
 
 ```json
 {
@@ -568,56 +568,56 @@ When any user successfully places a pixel via `POST /api/pixels`, the backend re
 }
 ```
 
-The server batches live changes every **100 ms**, sending a JSON text message **only when at least one pixel changed**. It sends changed events, **not the entire canvas, palette, or dimensions**. The same message shape is used for catch-up and live updates so the frontend can use one handler; the distinction is _when_ the events are sent.
+Serveris tiesioginius pakeitimus sugrupuoja kas **100 ms** ir siunčia JSON tekstinį pranešimą **tik tada, kai pasikeitė bent vienas pikselis**. Jis siunčia pasikeitusius įvykius, **o ne visą drobę, paletę ar matmenis**. Praleistiems įvykiams ir tiesioginiams atnaujinimams naudojama ta pati pranešimo forma, kad frontend galėtų naudoti vieną apdorojimo funkciją; skiriasi tik tai, _kada_ įvykiai siunčiami.
 
-### `reset` — cannot resume
+### `reset` — tęsti neįmanoma
 
 ```json
 { "type": "reset" }
 ```
 
-Sent when the resume checkpoint is malformed, unknown, mismatched, or too far behind; the server then closes the connection (code 1000). The client requests a fresh `GET /api/canvas` snapshot and reconnects using the new `eventId` and `timestamp`. The palette and the canvas size need not be reloaded.
+Siunčiamas, kai tęsimo kontrolinis taškas netinkamas, nežinomas, nesutampa arba per daug atsilieka; tada serveris uždaro ryšį (kodas 1000). Klientas paprašo naujos `GET /api/canvas` momentinės kopijos ir vėl prisijungia su nauju `eventId` ir `timestamp`. Paletės ir drobės dydžio iš naujo įkelti nereikia.
 
-### `online` — how many pages are connected
+### `online` — kiek puslapių prisijungę
 
 ```json
 { "type": "online", "count": 7 }
 ```
 
-`count` is the number of open live connections, the receiving page included: open pages, not people (one person with two tabs counts twice; people cannot be told apart before sign-in). A page gets it right after it connects (after the catch-up `pixels`, if any; not with a `reset`), and every page gets it again when the number changes, at most once every `WS_ONLINE_MS` (2 seconds by default) and only if it differs from the last count that page got, so a page never gets the same count twice in a row. It does not touch the checkpoint. The page shows it while it is connected.
+`count` yra atvirų tiesioginių ryšių skaičius, įskaitant gaunantį puslapį: atidaryti puslapiai, ne žmonės (vienas žmogus su dviem skirtukais skaičiuojamas du kartus; prieš prisijungimą žmonių atskirti neįmanoma). Puslapis jį gauna iškart po prisijungimo (po praleistų įvykių `pixels`, jei jų yra; ne su `reset`), o kiekvienas puslapis jį gauna vėl, kai skaičius pasikeičia, ne dažniau kaip kas `WS_ONLINE_MS` (pagal nutylėjimą 2 sekundės) ir tik jei jis skiriasi nuo paskutinio to puslapio gauto skaičiaus, todėl puslapis niekada negauna to paties skaičiaus du kartus iš eilės. Kontrolinio taško jis neliečia. Puslapis jį rodo, kol yra prisijungęs.
 
-### Ping/pong — connection heartbeat
+### Ping/pong — ryšio gyvybės signalas
 
-The **backend starts a heartbeat timer for each WebSocket connection**. When no other activity has occurred for **15 seconds**, it sends a standard WebSocket **ping control frame**. The client replies with a **pong control frame**; browser WebSocket implementations normally handle this automatically, without application JavaScript.
+**Backend kiekvienam WebSocket ryšiui paleidžia gyvybės signalo (heartbeat) laikmatį**. Kai **15 sekundžių** nevyksta jokia kita veikla, jis siunčia standartinį WebSocket **ping valdymo kadrą**. Klientas atsako **pong valdymo kadru**; naršyklių WebSocket realizacijos paprastai tai daro automatiškai, be programos JavaScript kodo.
 
-- **Server → client:** WebSocket `ping` control frame (not JSON).
-- **Client → server:** WebSocket `pong` control frame (not JSON). The client sends no application messages; the server closes a connection that sends one (code 1003).
-- **If no pong arrives:** the server marks the connection as unresponsive, closes it, and releases its connection resources. (suggested: 10 seconds after ping).
-- The client can detect a closed connection and reconnect with increasing delay and jitter. Neither ping nor pong changes pixel data or the saved event checkpoint.
+- **Serveris → klientas:** WebSocket `ping` valdymo kadras (ne JSON).
+- **Klientas → serveris:** WebSocket `pong` valdymo kadras (ne JSON). Klientas programos pranešimų nesiunčia; serveris uždaro ryšį, kuris tokį atsiunčia (kodas 1003).
+- **Jei pong neateina:** serveris pažymi ryšį kaip neatsakantį, uždaro jį ir atlaisvina jo išteklius. (siūloma: 10 sekundžių po ping).
+- Klientas gali aptikti uždarytą ryšį ir vėl prisijungti su didėjančia delsa ir atsitiktiniu svyravimu (jitter). Nei ping, nei pong nekeičia pikselių duomenų ar išsaugoto įvykių kontrolinio taško.
 
-**Connection recovery:** On disconnect, reconnect using the last **successfully applied** `eventId` and `timestamp`. If the client cannot safely reconcile events, it reloads the snapshot.
+**Ryšio atkūrimas:** atsijungus reikia vėl prisijungti naudojant paskutinius **sėkmingai pritaikytus** `eventId` ir `timestamp`. Jei klientas negali saugiai suderinti įvykių, jis iš naujo įkelia momentinę kopiją.
 
-### Polling instead of the WebSocket: `GET /api/events`
+### Apklausa vietoj WebSocket: `GET /api/events`
 
-Cloudflare, in front of production, holds only about 1400 WebSockets from one client address and answers further upgrades with `503` itself, without reaching the server ([load test](load-test.md), MP-163). Many students behind one campus address could meet that. So a page whose socket is refused **3 times in a row** (closed without ever opening) stops reconnecting in a loop and asks for the updates over HTTP instead:
+Cloudflare, esantis prieš produkcinę aplinką, iš vieno kliento adreso išlaiko tik apie 1400 WebSocket ryšių ir į tolesnius protokolo keitimo prašymus pats atsako `503`, užklausai nepasiekiant serverio ([apkrovos testas](load-test.md), MP-163). Daug studentų už vieno universiteto adreso gali su tuo susidurti. Todėl puslapis, kurio WebSocket ryšys atmetamas **3 kartus iš eilės** (uždaromas niekada neatsidaręs), nustoja be perstojo jungtis iš naujo ir atnaujinimų klausia per HTTP, apklausos (polling) būdu:
 
 ```text
 GET /api/events?afterEventId=102&afterTimestamp=1760000000000
 ```
 
-Both parameters are required and mean what they mean for `/api/ws`. The answer is one live message, the same the socket would send first when connecting with that checkpoint, with `Cache-Control: no-store`:
+Abu parametrai privalomi ir reiškia tą patį, ką ir `/api/ws`. Atsakymas yra vienas tiesioginis pranešimas, tas pats, kurį WebSocket ryšys išsiųstų pirmiausia prisijungus su tuo kontroliniu tašku, su `Cache-Control: no-store`:
 
-- **`pixels`** with the events after the checkpoint that went out to the sockets so far, in order. Events stored but not yet sent come with the next poll, as they come with the next batch on a socket. Nothing new: `pixels` is empty and `eventId`/`timestamp` are the checkpoint of the request.
-- **`reset`**: the checkpoint is unknown, mismatched or more than `WS_MAX_BACKLOG` events behind. The page loads `GET /api/canvas` again and goes on from its checkpoint.
-- **`400`** with the usual error body when a parameter is missing or not a non-negative integer.
+- **`pixels`** su įvykiais po kontrolinio taško, kurie iki šiol buvo išsiųsti WebSocket ryšiams, eilės tvarka. Išsaugoti, bet dar neišsiųsti įvykiai ateina su kita apklausa, kaip WebSocket ryšiu jie ateina su kitu paketu. Jei nieko naujo nėra, `pixels` tuščias, o `eventId`/`timestamp` yra užklausos kontrolinis taškas.
+- **`reset`**: kontrolinis taškas nežinomas, nesutampa arba atsilieka daugiau nei `WS_MAX_BACKLOG` įvykių. Puslapis vėl įkelia `GET /api/canvas` ir tęsia nuo jo kontrolinio taško.
+- **`400`** su įprastu klaidos turiniu, kai trūksta parametro arba jis nėra neneigiamas sveikasis skaičius.
 
-It needs a session like every `/api` route (a `401` makes the page ask `GET /api/auth/me`). No `online` count comes this way, and a polling page is not counted in it. The page polls every 2 to 4 seconds (4 s with a jitter of up to half, so a pixel waits under 4 s, within the 5 s of NFR-1), waits longer after each failed poll (doubling up to 30 s), and tries the socket again every 30 to 60 seconds; once a socket opens it is live again and stops polling. It shows "Atnaujinama kas kelias sekundes" instead of the live dot meanwhile.
+Kaip ir kiekvienam `/api` maršrutui, reikia sesijos (`401` priverčia puslapį klausti `GET /api/auth/me`). Šiuo būdu `online` skaičius neateina, ir apklausiantis puslapis į jį neįskaičiuojamas. Puslapis apklausia kas 2–4 sekundes (4 s su atsitiktiniu sutrumpinimu iki pusės, todėl pikselis laukia mažiau nei 4 s, neviršydamas NFR-1 nustatytų 5 s), po kiekvienos nepavykusios apklausos laukia ilgiau (dvigubindamas iki 30 s) ir kas 30–60 sekundžių vėl bando WebSocket; kai ryšys atsidaro, puslapis vėl gauna tiesioginius atnaujinimus ir nustoja apklausti. Tuo metu vietoj gyvo ryšio taško jis rodo „Atnaujinama kas kelias sekundes“.
 
-## 3. Frontend/backend flow
+## 3. Frontend ir backend sąveikos eiga
 
-1. **Initial page load:** once Clerk has signed the visitor in and `GET /api/auth/me` answers `200`, frontend requests `GET /api/palette`, `GET /api/canvas/size` and `GET /api/canvas` once, stores the palette, dimensions, full flat color array, `eventId`, and `timestamp`.
-2. **Subscribe:** frontend opens `/api/ws?afterEventId=<eventId>&afterTimestamp=<timestamp>`; backend sends any events missed since the snapshot, then streams live updates.
-3. **Place pixel:** frontend calculates `pos = y * width + x` and sends `POST /api/pixels` with `pos`, `colorIndex` and a new `requestId` (the same one again on a retry); backend validates, answers a repeat with the first pixel, checks the cooldown, saves, and broadcasts the event to all connected clients. The answer carries the cooldown that starts; after a reload the page asks `GET /api/cooldown`.
-4. **Apply updates:** frontend changes only the positions specified by incoming `pixels` events; it does not fetch the full canvas again after each update.
-5. **Recover:** after a disconnect, frontend reconnects using its last applied checkpoint. If it receives `reset`, it fetches a new full canvas snapshot and subscribes again. It keeps the existing palette and canvas size unless it needs a full reinitialization. If the socket is refused 3 times in a row, it polls `GET /api/events` from its checkpoint instead and tries the socket now and then.
-6. **Connection health:** backend sends WebSocket ping frames after 15 seconds of inactivity; clients respond with pong; dead connections are closed to free server resources.
+1. **Pirmasis puslapio įkėlimas:** kai Clerk prijungia lankytoją ir `GET /api/auth/me` atsako `200`, frontend vieną kartą paprašo `GET /api/palette`, `GET /api/canvas/size` ir `GET /api/canvas`, išsaugo paletę, matmenis, visą plokščią spalvų masyvą, `eventId` ir `timestamp`.
+2. **Prenumerata:** frontend atidaro `/api/ws?afterEventId=<eventId>&afterTimestamp=<timestamp>`; backend atsiunčia nuo momentinės kopijos praleistus įvykius, tada transliuoja tiesioginius atnaujinimus.
+3. **Pikselio padėjimas:** frontend apskaičiuoja `pos = y * width + x` ir siunčia `POST /api/pixels` su `pos`, `colorIndex` ir nauju `requestId` (kartojant — vėl tuo pačiu); backend patikrina užklausą, į pakartojimą atsako pirmuoju pikseliu, patikrina pauzę, išsaugo ir išsiunčia įvykį visiems prisijungusiems klientams. Atsakyme yra prasidedanti pauzė; po perkrovimo puslapis klausia `GET /api/cooldown`.
+4. **Atnaujinimų taikymas:** frontend keičia tik pozicijas, nurodytas gautuose `pixels` įvykiuose; po kiekvieno atnaujinimo visos drobės iš naujo neparsisiunčia.
+5. **Atkūrimas:** atsijungęs frontend vėl prisijungia su paskutiniu pritaikytu kontroliniu tašku. Gavęs `reset`, jis parsisiunčia naują visos drobės momentinę kopiją ir vėl prenumeruoja. Esamą paletę ir drobės dydį jis išlaiko, nebent reikia visiško inicializavimo iš naujo. Jei WebSocket ryšys atmetamas 3 kartus iš eilės, jis vietoj to apklausia `GET /api/events` nuo savo kontrolinio taško ir retkarčiais vėl bando WebSocket.
+6. **Ryšio būsena:** po 15 sekundžių neveiklumo backend siunčia WebSocket ping kadrus; klientai atsako pong; neveikiantys ryšiai uždaromi, kad būtų atlaisvinti serverio ištekliai.

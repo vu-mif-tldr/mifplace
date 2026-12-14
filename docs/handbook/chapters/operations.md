@@ -1,6 +1,6 @@
 # Eksploatavimas ir saugumas
 
-VU/place veikia kaip vienas Docker konteineris vienoje virtualiojoje mašinoje (VM), už Caddy ir Cloudflare tarpinio serverio, o duomenys laikomi viename SQLite faile. Šis skyrius skirtas tam, kas sistemą prižiūri: kaip susijusios jos dalys, kokie yra nustatymai, kaip išleidžiama versija, grąžinama ankstesnė versija ir atkuriami duomenys, ką stebėti, kaip apsaugota paslauga ir ką ji saugo apie žmones. Komandos žingsnis po žingsnio pateiktos C priede [Diegimo instrukcija](../appendices/deploy.md) (anglų kalba).
+VU/place veikia kaip vienas Docker konteineris vienoje virtualiojoje mašinoje (VM), už Caddy ir Cloudflare tarpinio serverio, o duomenys laikomi viename SQLite faile. Šis skyrius skirtas tam, kas sistemą prižiūri: kaip susijusios jos dalys, kokie yra nustatymai, kaip išleidžiama versija, grąžinama ankstesnė versija ir atkuriami duomenys, ką stebėti, kaip apsaugota paslauga ir ką ji saugo apie žmones. Komandos žingsnis po žingsnio pateiktos E priede [Diegimo instrukcija](../appendices/deploy.md).
 
 ## Produkcinė aplinka
 

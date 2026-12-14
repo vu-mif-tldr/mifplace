@@ -1,7 +1,8 @@
-# Deployment
+# Diegimo instrukcija
 
-The app runs at <https://vu.place> on the team VPS (netcup). Visitors first see the sign-in of
-Clerk; Clerk is in waitlist mode, so only people approved in the Clerk Dashboard get an account.
+Programa veikia adresu <https://vu.place> komandos VPS (netcup). Lankytojai pirmiausia mato Clerk
+prisijungimą; Clerk veikia laukiančiųjų sąrašo režimu, todėl paskyrą gauna tik Clerk Dashboard
+patvirtinti asmenys.
 
 ```text
 browser ── HTTPS ──> Cloudflare ──> Caddy on the host ── 127.0.0.1:3002 ──> container "app" ──> SQLite in volume "data"
@@ -10,46 +11,46 @@ browser ── HTTPS ──> Cloudflare ──> Caddy on the host ── 127.0.0
                                                                                └── Clerk (sign-in, waitlist, emails)
 ```
 
-- **Image.** [`Dockerfile`](../../../Dockerfile) in the repository root. The backend serves the built
-  frontend itself, so there is one container and one port; the Vite dev server (5173) is for local
-  development only.
-- **Build.** [`docker.yml`](../../../.github/workflows/docker.yml) publishes the image on every merge to
-  `main` as `ghcr.io/vu-mif-tldr/mifplace:main` and `:sha-<commit>`. A release
-  ([`release.yml`](../../../.github/workflows/release.yml), by hand) adds the version tags to one of them. Pull requests only build it, and
-  only when they change the Dockerfile or the dependencies. A rebuild by hand: Actions → "Docker
-  image" → Run workflow on `main`. The server only pulls images, it never builds them.
-- **Database.** The SQLite file lives in the named volume `data`. The container creates it on the
-  first start and applies pending migrations on every start.
-- **Accounts and email** are Clerk's: sign-in, the waitlist and every email. The app sends no mail.
-  Our Lithuanian email templates are in [`clerk-emails/`](../../../deploy/clerk-emails/README.md).
-- **Caddy** runs on the host as a system service. The same server also serves other sites, so
-  only add to `/etc/caddy/Caddyfile`, do not replace it.
+- **Atvaizdas.** [`Dockerfile`](../../../Dockerfile) saugyklos šakniniame kataloge. Backend pats pateikia
+  sukompiliuotą frontend, todėl yra vienas konteineris ir vienas prievadas; Vite kūrimo serveris (5173)
+  skirtas tik vietiniam kūrimui.
+- **Kompiliavimas.** [`docker.yml`](../../../.github/workflows/docker.yml) po kiekvieno sujungimo į
+  `main` publikuoja atvaizdą kaip `ghcr.io/vu-mif-tldr/mifplace:main` ir `:sha-<commit>`. Išleidimas
+  ([`release.yml`](../../../.github/workflows/release.yml), rankiniu būdu) vienam iš jų prideda versijos žymas. Pull request atvaizdą tik
+  sukompiliuoja, ir tik tada, kai keičia Dockerfile arba priklausomybes. Perkompiliuoti rankiniu būdu: Actions → „Docker
+  image“ → Run workflow šakoje `main`. Serveris atvaizdus tik atsisiunčia, niekada jų nekompiliuoja.
+- **Duomenų bazė.** SQLite failas yra pavadintame tome (named volume) `data`. Konteineris jį sukuria
+  pirmą kartą paleidžiamas ir kiekvieno paleidimo metu pritaiko dar nepritaikytas migracijas.
+- **Paskyras ir el. paštą** tvarko Clerk: prisijungimą, laukiančiųjų sąrašą ir visus el. laiškus. Programa laiškų nesiunčia.
+  Mūsų lietuviški el. laiškų šablonai yra kataloge [`clerk-emails/`](../../../deploy/clerk-emails/README.md).
+- **Caddy** veikia serveryje kaip sisteminė paslauga. Tas pats serveris aptarnauja ir kitas svetaines, todėl
+  `/etc/caddy/Caddyfile` galima tik papildyti, bet ne pakeisti.
 
-Files in this directory: [`compose.prod.yaml`](../../../deploy/compose.prod.yaml) (the app container, saved on the
-server as `/srv/mifplace-prod/compose.yaml`) and [`Caddyfile`](../../../deploy/Caddyfile) (the global options,
-the security headers and the site blocks for Caddy).
+Šio katalogo failai: [`compose.prod.yaml`](../../../deploy/compose.prod.yaml) (programos konteineris, serveryje
+išsaugomas kaip `/srv/mifplace-prod/compose.yaml`) ir [`Caddyfile`](../../../deploy/Caddyfile) (Caddy globalios parinktys,
+saugumo antraštės ir svetainių blokai).
 
-## First setup
+## Pirmasis diegimas
 
-Needs SSH access to the server with `sudo`.
+Reikia SSH prieigos prie serverio su `sudo`.
 
-1. **DNS.** The domain is registered at Spaceship, its DNS is on Cloudflare (Free plan). In
-   Cloudflare → `vu.place` → DNS → Records: `A` `vu.place` with the server address and `CNAME`
-   `www` → `vu.place`, both proxied (orange cloud); the zone settings are in
+1. **DNS.** Domenas užregistruotas Spaceship, jo DNS – Cloudflare (Free planas). Cloudflare →
+   `vu.place` → DNS → Records: `A` `vu.place` su serverio adresu ir `CNAME`
+   `www` → `vu.place`, abu per proxy (oranžinis debesėlis); zonos nustatymai aprašyti skyriuje
    [Cloudflare proxy](#cloudflare-proxy).
 
-2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
-   `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
-   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Paths, all on the
-   application domain: Sign-up `/sign-up`, Sign-in `/`, Waitlist `/`, After sign-out of all
-   sessions `/` (`paths` of the instance config: `sign_up`, `sign_in`, `waitlist`,
-   `after_sign_out_all`). Clerk's links (invitations, the waitlist, signing out) then lead to the
-   page in Lithuanian, not to the Account Portal, which stays in English; the user profile and
-   the features that are off still have their pages there. Take the keys from API keys.
-   Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook). Put in the email
-   templates from [`clerk-emails/`](../../../deploy/clerk-emails/README.md).
+2. **Clerk.** Clerk Dashboard, programos produkciniame egzemplioriuje: pridėkite domeną
+   `vu.place` ir jo DNS įrašus Cloudflare, **DNS only** (pilkas debesėlis), kol Clerk parodys juos
+   patvirtintus. Configure → Restrictions → Sign-up mode **Waitlist**. Keliai (Paths), visi
+   programos domene: Sign-up `/sign-up`, Sign-in `/`, Waitlist `/`, After sign-out of all
+   sessions `/` (egzemplioriaus konfigūracijos `paths`: `sign_up`, `sign_in`, `waitlist`,
+   `after_sign_out_all`). Tada Clerk nuorodos (kvietimai, laukiančiųjų sąrašas, atsijungimas) veda į
+   lietuvišką puslapį, o ne į Account Portal, kuris lieka angliškas; naudotojo profilis ir
+   išjungtos funkcijos savo puslapius vis dar turi ten. Raktus paimkite skiltyje API keys.
+   Pridėkite webhook galinį tašką, kaip aprašyta skyriuje [Clerk webhook](#clerk-webhook). Įkelkite el. laiškų
+   šablonus iš [`clerk-emails/`](../../../deploy/clerk-emails/README.md).
 
-3. **Firewall.** Only SSH, HTTP and HTTPS are open:
+3. **Ugniasienė.** Atviri tik SSH, HTTP ir HTTPS:
 
    ```sh
    sudo ufw allow OpenSSH
@@ -58,14 +59,14 @@ Needs SSH access to the server with `sudo`.
    sudo ufw enable
    ```
 
-   Docker writes its own iptables rules and bypasses ufw: a port published as `3002:3000` would be
-   open to the internet. That is why `compose.prod.yaml` publishes it on `127.0.0.1` only.
+   Docker rašo savo iptables taisykles ir apeina ufw: kaip `3002:3000` publikuotas prievadas būtų
+   atviras internetui. Todėl `compose.prod.yaml` jį publikuoja tik adresu `127.0.0.1`.
 
-4. **Docker.** Install Docker Engine with the Compose plugin following
-   <https://docs.docker.com/engine/install/> (the page for the server's distribution).
-   Check: `docker compose version`.
+4. **Docker.** Įdiekite Docker Engine su Compose papildiniu pagal
+   <https://docs.docker.com/engine/install/> (serverio distribucijos puslapį).
+   Patikra: `docker compose version`.
 
-5. **The app.**
+5. **Programa.**
 
    ```sh
    sudo mkdir -p /srv/mifplace-prod && cd /srv/mifplace-prod
@@ -76,13 +77,13 @@ Needs SSH access to the server with `sudo`.
    curl -s http://127.0.0.1:3002/health   # {"status":"ok",...}
    ```
 
-   If the pull fails with `denied` or `unauthorized`, the package is private: make it public in
-   GitHub → organization `vu-mif-tldr` → Packages → `mifplace` → Package settings → Change
-   visibility. The repository is public, so there is nothing secret in the image.
+   Jei atsisiuntimas nepavyksta su `denied` arba `unauthorized`, paketas yra privatus: padarykite jį viešą
+   GitHub → organizacija `vu-mif-tldr` → Packages → `mifplace` → Package settings → Change
+   visibility. Saugykla vieša, todėl atvaizde nieko slapto nėra.
 
-6. **Caddy.** Add to `/etc/caddy/Caddyfile` following [`Caddyfile`](../../../deploy/Caddyfile): the global
-   options block first (merge its `servers` block into an existing one), then the `(to_app)` and
-   `(security)` snippets and the `vu.place` and `www.vu.place` blocks:
+6. **Caddy.** Papildykite `/etc/caddy/Caddyfile` pagal [`Caddyfile`](../../../deploy/Caddyfile): pirmiausia globalių
+   parinkčių blokas (jo `servers` bloką sujunkite su jau esamu), tada fragmentai `(to_app)` ir
+   `(security)` bei blokai `vu.place` ir `www.vu.place`:
 
    ```sh
    sudo nano /etc/caddy/Caddyfile
@@ -90,25 +91,25 @@ Needs SSH access to the server with `sudo`.
    sudo systemctl reload caddy
    ```
 
-7. **Check.** <https://vu.place> shows the sign-in screen; "Join the waitlist" adds an address to
-   the waitlist in the Clerk Dashboard (Waitlist), where it can be approved: Clerk then emails an
-   invitation, whose link opens `https://vu.place/sign-up?__clerk_ticket=…` with the sign-up form
-   in Lithuanian. An approved person who signs in with a VU address sees the canvas. If the page
-   does not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued. See
-   also the checks in [Cloudflare proxy](#cloudflare-proxy).
+7. **Patikra.** <https://vu.place> rodo prisijungimo ekraną; **Užsirašyti į laukimo sąrašą** prideda adresą
+   į laukiančiųjų sąrašą Clerk Dashboard (Waitlist), kur jį galima patvirtinti: tada Clerk išsiunčia
+   kvietimą, kurio nuoroda atveria `https://vu.place/sign-up?__clerk_ticket=…` su lietuviška registracijos
+   forma. Patvirtintas asmuo, prisijungęs VU adresu, mato drobę. Jei puslapis
+   neatsidaro, `sudo journalctl -u caddy -n 50` parodo, ar sertifikatas buvo išduotas. Taip pat žr.
+   patikras skyriuje [Cloudflare proxy](#cloudflare-proxy).
 
 ## Clerk webhook
 
-When a person deletes their account in Clerk (or an administrator deletes it in the Clerk
-Dashboard), Clerk calls `POST https://vu.place/api/webhooks/clerk` and the app marks the local account
-deleted and closes its live connections. The row keeps its address, its pixels and a block
-([docs/api.md](api.md#clerk-webhook-post-apiwebhooksclerk)). The first start of this
-version adds the column (migration 015), so copy the database first (see [Update](#update)).
-Without the webhook the app finds such accounts only at its next start.
+Kai asmuo ištrina savo paskyrą Clerk (arba administratorius ją ištrina Clerk
+Dashboard), Clerk iškviečia `POST https://vu.place/api/webhooks/clerk`, o programa pažymi vietinę paskyrą
+ištrinta ir uždaro jos tiesioginius ryšius. Eilutėje lieka adresas, pikseliai ir blokavimas
+([docs/api.md](api.md#clerk-webhook-post-apiwebhooksclerk)). Pirmą kartą paleista ši
+versija prideda stulpelį (migracija 015), todėl pirmiausia nukopijuokite duomenų bazę (žr. [Atnaujinimas](#atnaujinimas)).
+Be webhook programa tokias paskyras randa tik kitą kartą paleidžiama.
 
-1. Clerk Dashboard → the production instance → Configure → **Webhooks** → Add Endpoint. Endpoint
-   URL `https://vu.place/api/webhooks/clerk`, subscribe to the event **`user.deleted`** only, Create.
-2. On the page of the new endpoint, copy the **Signing Secret** (`whsec_...`) into `app.env`:
+1. Clerk Dashboard → produkcinis egzempliorius → Configure → **Webhooks** → Add Endpoint. Endpoint
+   URL `https://vu.place/api/webhooks/clerk`, prenumeruokite tik įvykį **`user.deleted`**, Create.
+2. Naujo galinio taško puslapyje nukopijuokite **Signing Secret** (`whsec_...`) į `app.env`:
 
    ```sh
    cd /srv/mifplace-prod
@@ -117,39 +118,39 @@ Without the webhook the app finds such accounts only at its next start.
    sudo docker compose logs app | grep 'Clerk webhook'
    ```
 
-   The log must say `Clerk webhook: POST /api/webhooks/clerk (user.deleted)`, not
+   Žurnale turi būti `Clerk webhook: POST /api/webhooks/clerk (user.deleted)`, o ne
    `Clerk webhook: off`.
 
-3. **Check.** On the endpoint page → Testing, send the example `user.deleted`. Its Message
-   Attempts must show `200`, and the app log the line
+3. **Patikra.** Galinio taško puslapyje → Testing išsiųskite pavyzdinį `user.deleted`. Jo Message
+   Attempts turi rodyti `200`, o programos žurnale turi būti eilutė
    `Clerk webhook: user.deleted for a user without an account here (or marked already), nothing to do`
-   (the example user does not exist here). A `400` means a secret that does not belong to this
-   endpoint: the app logs `Refused 400 POST /api/webhooks/clerk: webhook signature`. Clerk
-   retries a failed event for some days, so a fixed secret still gets it.
+   (pavyzdinio naudotojo čia nėra). `400` reiškia, kad paslaptis nepriklauso šiam
+   galiniam taškui: programa įrašo `Refused 400 POST /api/webhooks/clerk: webhook signature`. Clerk
+   nepavykusį įvykį siunčia pakartotinai kelias dienas, todėl pataisius paslaptį jis vis tiek ateis.
 
-**Cloudflare must not challenge this path.** Clerk's sender (Svix) is a server: it cannot solve a
-challenge, it only sees a `403` and retries until it gives up. Checked on 2026-12-13: Bot Fight
-Mode is off, the zone has no custom WAF rules, Security Level is Medium, and a `POST` to the path
-reaches the app (`401` from the app, no `cf-mitigated` header). Keep it that way:
+**Cloudflare neturi tikrinti (challenge) šio kelio.** Clerk siuntėjas (Svix) yra serveris: jis negali įveikti
+patikros, mato tik `403` ir bando iš naujo, kol pasiduoda. Patikrinta 2026-12-13: Bot Fight
+Mode išjungtas, zona neturi savų WAF taisyklių, Security Level – Medium, o `POST` šiuo keliu
+pasiekia programą (`401` iš programos, be `cf-mitigated` antraštės). Taip ir palikite:
 
-- **Bot Fight Mode** (Security → Settings → Bot traffic) stays **off**. On the Free plan it cannot
-  be switched off for one path: no WAF rule can skip it.
-- **Under Attack mode**, or a raised Security Level, challenges every request, the webhook too.
-  If either is ever needed, add a custom rule first (Security → WAF → Custom rules): field URI
-  Path, equals `/api/webhooks/clerk`, action **Skip** with "All remaining custom rules" and
-  "Security Level" (and "Browser Integrity Check" if Clerk's attempts show `403`).
-- After a change there, send a test event again (step 3); Security → Events shows any request
-  Cloudflare challenged or blocked.
+- **Bot Fight Mode** (Security → Settings → Bot traffic) lieka **išjungtas**. Free plane jo negalima
+  išjungti vienam keliui: jokia WAF taisyklė jo neapeina.
+- **Under Attack mode** arba padidintas Security Level tikrina kiekvieną užklausą, taip pat ir webhook.
+  Jei kada nors prireiktų vieno iš jų, pirmiausia pridėkite savą taisyklę (Security → WAF → Custom rules): laukas URI
+  Path, equals `/api/webhooks/clerk`, veiksmas **Skip** su „All remaining custom rules“ ir
+  „Security Level“ (ir „Browser Integrity Check“, jei Clerk bandymai rodo `403`).
+- Ką nors ten pakeitę, vėl išsiųskite bandomąjį įvykį (3 žingsnis); Security → Events rodo visas užklausas,
+  kurias Cloudflare tikrino arba blokavo.
 
-At every start the app also asks Clerk which of its linked users still exist (Backend API, 100
-per request) and marks the accounts of the deleted ones: `sudo docker compose logs app | grep
-'Clerk accounts'`. If Clerk cannot be asked, that line says so and the app starts anyway. If not a
-single user is found (the keys of another Clerk instance in `app.env`), nothing is changed.
+Kiekvieno paleidimo metu programa taip pat klausia Clerk, kurie iš susietų naudotojų dar egzistuoja (Backend API, po 100
+per užklausą), ir pažymi ištrintųjų paskyras: `sudo docker compose logs app | grep
+'Clerk accounts'`. Jei Clerk paklausti nepavyksta, ta eilutė tai nurodo, o programa vis tiek pasileidžia. Jei
+nerandamas nė vienas naudotojas (`app.env` įrašyti kito Clerk egzemplioriaus raktai), niekas nekeičiama.
 
 ## Cloudflare proxy
 
-With the proxy on (orange cloud), browsers connect to Cloudflare and Cloudflare connects to
-Caddy: attacks and bots are filtered before they reach the VPS.
+Įjungus proxy (oranžinis debesėlis), naršyklės jungiasi prie Cloudflare, o Cloudflare – prie
+Caddy: atakos ir robotai išfiltruojami dar nepasiekę VPS.
 
 ```text
 browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host ──> container
@@ -157,41 +158,41 @@ browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host �
                      the user's address       passed on as X-Forwarded-For
 ```
 
-- **The users' addresses.** Requests now come from Cloudflare's addresses. The global options
-  block of [`Caddyfile`](../../../deploy/Caddyfile) trusts Cloudflare's ranges and takes the user's address from
-  `CF-Connecting-IP`, and every `reverse_proxy` sends the app exactly that address in
-  `X-Forwarded-For` (`import to_app`), so `TRUST_PROXY=uniquelocal` stays as it is. A request
-  that bypasses Cloudflare keeps its own address; its headers are not believed. Cloudflare's
-  ranges rarely change; compare them with <https://www.cloudflare.com/ips/> now and then.
-- **Certificates.** Caddy keeps getting them from Let's Encrypt itself. Behind the proxy the
-  TLS-ALPN challenge fails and Caddy uses the HTTP challenge on port 80, which Cloudflare passes
-  through. So in Cloudflare → SSL/TLS → Edge Certificates, **Always Use HTTPS stays off**: Caddy
-  redirects HTTP to HTTPS itself, except the challenge. SSL/TLS → Overview: **Full (strict)**,
-  since Caddy's certificates are valid ones.
-- **Other zone settings.** SSL/TLS → Edge Certificates → Minimum TLS Version: 1.2. Caching →
-  Configuration → Browser Cache TTL: **Respect Existing Headers**, otherwise Cloudflare tells
-  browsers to keep files for 4 hours whatever the app says.
-- **WebSocket.** Cloudflare closes a WebSocket after 100 seconds without traffic; the app pings
-  an idle connection after 15 seconds, so `/api/ws` is not affected.
-- **Clerk.** The `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,
-  `clk2._domainkey`, `pdk1._domainkey.clkmail2` and `pdk2._domainkey.clkmail2` records stay
-  **DNS only**, as Clerk requires.
-- **Mail.** Only Clerk sends mail for the domain, from the `clkmail*` subdomains with its own
-  DKIM keys. So `vu.place` itself has the SPF record `v=spf1 -all` (nothing sends from it) and
-  `_dmarc` has `v=DMARC1; p=none;`; there are no MX records. A new mail sender for `vu.place` needs
-  its SPF include in place of `-all`.
+- **Naudotojų adresai.** Užklausos dabar ateina iš Cloudflare adresų. [`Caddyfile`](../../../deploy/Caddyfile) globalių
+  parinkčių blokas pasitiki Cloudflare adresų intervalais ir naudotojo adresą ima iš
+  `CF-Connecting-IP`, o kiekvienas `reverse_proxy` programai siunčia būtent šį adresą antraštėje
+  `X-Forwarded-For` (`import to_app`), todėl `TRUST_PROXY=uniquelocal` lieka nepakeistas. Užklausa,
+  apeinanti Cloudflare, išlaiko savo adresą; jos antraštėmis nepasitikima. Cloudflare
+  adresų intervalai keičiasi retai; kartais palyginkite juos su <https://www.cloudflare.com/ips/>.
+- **Sertifikatai.** Caddy ir toliau pats juos gauna iš Let's Encrypt. Už proxy
+  TLS-ALPN patikra nepavyksta, todėl Caddy naudoja HTTP patikrą per 80 prievadą, kurį Cloudflare praleidžia.
+  Todėl Cloudflare → SSL/TLS → Edge Certificates **Always Use HTTPS lieka išjungtas**: Caddy
+  pats nukreipia HTTP į HTTPS, išskyrus patikrą. SSL/TLS → Overview: **Full (strict)**,
+  nes Caddy sertifikatai galiojantys.
+- **Kiti zonos nustatymai.** SSL/TLS → Edge Certificates → Minimum TLS Version: 1.2. Caching →
+  Configuration → Browser Cache TTL: **Respect Existing Headers**, kitaip Cloudflare liepia
+  naršyklėms laikyti failus 4 valandas, nepaisant to, ką nurodo programa.
+- **WebSocket.** Cloudflare uždaro WebSocket po 100 sekundžių be duomenų srauto; programa neaktyviam
+  ryšiui siunčia ping po 15 sekundžių, todėl `/api/ws` tai neliečia.
+- **Clerk.** Įrašai `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,
+  `clk2._domainkey`, `pdk1._domainkey.clkmail2` ir `pdk2._domainkey.clkmail2` lieka
+  **DNS only**, kaip reikalauja Clerk.
+- **Paštas.** Domeno vardu laiškus siunčia tik Clerk, iš `clkmail*` subdomenų su savo
+  DKIM raktais. Todėl pats `vu.place` turi SPF įrašą `v=spf1 -all` (iš jo niekas nesiunčia), o
+  `_dmarc` – `v=DMARC1; p=none;`; MX įrašų nėra. Naujam `vu.place` laiškų siuntėjui reikia
+  jo SPF include vietoje `-all`.
 
-**Checks.** `curl -sI https://vu.place | grep -iE '^(server|cf-ray)'` shows `server: cloudflare`
-and a `cf-ray`. The app logs refused requests (rate limits, bodies above the limit) with the
-client's address: `sudo docker compose logs app | grep Refused` must show the users' addresses,
-never Cloudflare's (`104.16.` to `104.27.`, `172.64.` to `172.71.`, `162.158.`, `188.114.`, ...).
-A Cloudflare address there means a `reverse_proxy` without `import to_app`, or a Caddyfile
-without the global options block.
+**Patikros.** `curl -sI https://vu.place | grep -iE '^(server|cf-ray)'` rodo `server: cloudflare`
+ir `cf-ray`. Programa atmestas užklausas (užklausų ribos, per didelis turinys) įrašo į žurnalą su
+kliento adresu: `sudo docker compose logs app | grep Refused` turi rodyti naudotojų adresus,
+niekada ne Cloudflare (`104.16.`–`104.27.`, `172.64.`–`172.71.`, `162.158.`, `188.114.`, ...).
+Cloudflare adresas ten reiškia `reverse_proxy` be `import to_app` arba Caddyfile
+be globalių parinkčių bloko.
 
-## Update
+## Atnaujinimas
 
-After a merge to `main` and a green "Docker image" run. If the update brings a migration, copy
-the database first: migrations only go forward (see [Rollback](#rollback)).
+Po sujungimo į `main` ir sėkmingo „Docker image“ vykdymo. Jei atnaujinimas atneša migraciją, pirmiausia nukopijuokite
+duomenų bazę: migracijos vykdomos tik pirmyn (žr. [Grąžinimas į ankstesnę versiją](#grąžinimas-į-ankstesnę-versiją)).
 
 ```sh
 cd /srv/mifplace-prod
@@ -207,17 +208,17 @@ sudo docker compose up -d
 curl -s http://127.0.0.1:3002/health
 ```
 
-The old container is stopped before the new one starts, so the site is down for a few seconds.
-Never run two containers on the same database file.
+Senas konteineris sustabdomas prieš paleidžiant naują, todėl svetainė kelias sekundes nepasiekiama.
+Niekada neleiskite dviejų konteinerių su tuo pačiu duomenų bazės failu.
 
-Which build runs: `curl -s http://127.0.0.1:3002/health` shows its commit in `commit`.
+Kuri versija veikia: `curl -s http://127.0.0.1:3002/health` lauke `commit` rodo jos commit.
 
-## Rollback
+## Grąžinimas į ankstesnę versiją
 
-Every image is also tagged with its commit (`sha-` and the first 7 characters of the hash), and a
-released one with its version (`0.4.1`, see [Versions](development.md#versions)); GitHub →
-repository → Packages → `mifplace` lists them. Pin the version in `.env` next
-to `compose.yaml`, so that a later `up -d` keeps it:
+Kiekvienas atvaizdas taip pat pažymėtas savo commit (`sha-` ir pirmieji 7 maišos simboliai), o
+išleistas – ir savo versija (`0.4.1`, žr. [Versijos](development.md#versijos)); GitHub →
+saugykla → Packages → `mifplace` juos visus išvardija. Įrašykite versiją į `.env` šalia
+`compose.yaml`, kad vėlesnis `up -d` ją išlaikytų:
 
 ```sh
 cd /srv/mifplace-prod
@@ -225,12 +226,12 @@ echo MIFPLACE_TAG=0.4.1 | sudo tee .env
 sudo docker compose up -d
 ```
 
-Back to the latest `main`: delete `.env`, then `pull` and `up -d`.
+Grįžimas prie naujausio `main`: ištrinkite `.env`, tada `pull` ir `up -d`.
 
-Migrations only go forward. If the newer version has already applied a migration, the older image
-refuses to start with "Database schema version N is newer than the code supports": restore the
-copy made before the update. With the container stopped, replace the file in the volume and
-delete its `-wal` and `-shm` files:
+Migracijos vykdomos tik pirmyn. Jei naujesnė versija jau pritaikė migraciją, senesnis atvaizdas
+atsisako pasileisti su „Database schema version N is newer than the code supports“: atkurkite
+prieš atnaujinimą padarytą kopiją. Sustabdę konteinerį, pakeiskite failą tome ir
+ištrinkite jo `-wal` ir `-shm` failus:
 
 ```sh
 cd /srv/mifplace-prod
@@ -241,7 +242,7 @@ sudo cp backups/pre-update-<time>.db "$VOL/mifplace.db"   # into the existing fi
 sudo docker compose up -d
 ```
 
-## Operations
+## Priežiūra
 
 ```sh
 cd /srv/mifplace-prod
@@ -249,7 +250,7 @@ sudo docker compose ps          # state and health
 sudo docker compose logs -f     # app logs (rotated, at most 30 MB)
 ```
 
-`sudo docker compose down -v` stops the app and **deletes the production database**. Never run it
-without a copy.
+`sudo docker compose down -v` sustabdo programą ir **ištrina produkcinę duomenų bazę**. Niekada nevykdykite
+šios komandos neturėdami kopijos.
 
-Regular backups are not set up yet (MP-73).
+Reguliarios atsarginės kopijos dar nesukonfigūruotos (MP-73).

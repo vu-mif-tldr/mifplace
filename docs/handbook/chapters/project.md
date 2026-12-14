@@ -131,7 +131,7 @@ Užduočių sąrašas (backlog) buvo Jira projekte MP. Jis pradėtas 2026-10-07 
 
 ### Confluence
 
-Confluence buvo saugoma tai, ką reikėjo nuspręsti ir išlaikyti: kurso užduotis, technologijų rinkinys, Git ir Jira darbo eiga su Definition of Done (sujungta į `main`, patikros sėkmingos, priėmimo kriterijai įvykdyti), reikalavimai nuo v0.2 ir aštuoni architektūrinių sprendimų įrašai (ADR-0001–ADR-0008). Apkrovos testo rezultatams skirtas atskiras puslapis su rekomendacijomis; visa ataskaita pateikta priede [Apkrovos testo ataskaita](../appendices/load-test.md) (anglų kalba). Dokumentai, kurie keičiasi kartu su kodu (API aprašas, paruošimo ir eksploatavimo instrukcijos), saugomi repozitorijoje kaip Markdown failai.
+Confluence buvo saugoma tai, ką reikėjo nuspręsti ir išlaikyti: kurso užduotis, technologijų rinkinys, Git ir Jira darbo eiga su Definition of Done (sujungta į `main`, patikros sėkmingos, priėmimo kriterijai įvykdyti), reikalavimai nuo v0.2 ir aštuoni architektūrinių sprendimų įrašai (ADR-0001–ADR-0008). Apkrovos testo rezultatams skirtas atskiras puslapis su rekomendacijomis; visa ataskaita pateikta priede [Apkrovos testo ataskaita](../appendices/load-test.md). Dokumentai, kurie keičiasi kartu su kodu (API aprašas, paruošimo ir eksploatavimo instrukcijos), saugomi repozitorijoje kaip Markdown failai.
 
 ### GitHub
 
@@ -140,7 +140,7 @@ Confluence buvo saugoma tai, ką reikėjo nuspręsti ir išlaikyti: kurso užduo
 - **Integracinės šakos** surinkdavo didesnę funkciją, kol ji patekdavo į `main`: `feature/auth` (4 pull request, sujungta 2026-11-27), `feature/mvp` (6, sujungta 2026-12-08) ir `feature/launch` (3, sujungta 2026-12-12). Kiekvieną jų buvo galima peržiūrėti mažais žingsniais, o į `main` funkcija pateko vientisa.
 - **CI** (GitHub Actions) vykdoma kiekvienam pull request: tipų tikrinimas, lint, Prettier, surinkimas ir visi testai, padengimo duomenys siunčiami į Codecov, taip pat `npm audit` ir CodeQL. Docker atvaizdas pull request metu kuriamas tik tada, kai keičiasi Dockerfile arba priklausomybės.
 - **Automatinė kodo peržiūra.** Nuo 2026-10-21 (#23) kiekvieną pull request dar peržiūri Claude per `anthropics/claude-code-action` ir pastabas paskelbia komentarais.
-- **Atvaizdai ir versijos.** Kiekvienas sujungimas į `main` paskelbia atvaizdą `ghcr.io/vu-mif-tldr/mifplace:main`. Versija išleidžiama rankiniu būdu iš Actions skirtuko. Serveris tik parsisiunčia atvaizdus; atnaujinimo žingsniai aprašyti [Diegimo instrukcijoje](../appendices/deploy.md) (anglų kalba).
+- **Atvaizdai ir versijos.** Kiekvienas sujungimas į `main` paskelbia atvaizdą `ghcr.io/vu-mif-tldr/mifplace:main`. Versija išleidžiama rankiniu būdu iš Actions skirtuko. Serveris tik parsisiunčia atvaizdus; atnaujinimo žingsniai aprašyti [Diegimo instrukcijoje](../appendices/deploy.md).
 
 ### Komunikacija
 
