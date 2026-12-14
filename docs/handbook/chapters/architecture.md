@@ -1,6 +1,6 @@
 # Architektūra
 
-VU/place – tai vienas Node.js procesas vienoje virtualiojoje mašinoje (VM). Jis laiko visą drobę atmintyje, kiekvieną pikselį prieš atsakydamas įrašo į tik papildomą (append-only) įvykių žurnalą SQLite duomenų bazėje ir kiekvieną pakeitimą kas 100 ms paketais siunčia visiems atvertiems puslapiams. Prisijungimą tvarko Clerk; prieš procesą stovi Cloudflare ir Caddy. Architektūra pasirinkta fakulteto dydžio renginiui, kuriame dalyvauja 2000 žmonių, ir išmatuota pagal jį: vienas procesoriaus branduolys aptarnauja 2000 naudotojų, kurių kiekvienas deda po pikselį per minutę, o `POST /api/pixels` p95 yra 2,5 ms – keturiasdešimt kartų mažiau nei leidžiamos 100 ms ([Apkrovos testo ataskaita](../../load-test.md#in-short), anglų kalba).
+VU/place – tai vienas Node.js procesas vienoje virtualiojoje mašinoje (VM). Jis laiko visą drobę atmintyje, kiekvieną pikselį prieš atsakydamas įrašo į tik papildomą (append-only) įvykių žurnalą SQLite duomenų bazėje ir kiekvieną pakeitimą kas 100 ms paketais siunčia visiems atvertiems puslapiams. Prisijungimą tvarko Clerk; prieš procesą stovi Cloudflare ir Caddy. Architektūra pasirinkta fakulteto dydžio renginiui, kuriame dalyvauja 2000 žmonių, ir išmatuota pagal jį: vienas procesoriaus branduolys aptarnauja 2000 naudotojų, kurių kiekvienas deda po pikselį per minutę, o `POST /api/pixels` p95 yra 2,5 ms – keturiasdešimt kartų mažiau nei leidžiamos 100 ms ([Apkrovos testo ataskaita](../appendices/load-test.md#in-short), anglų kalba).
 
 ## Trumpai
 
@@ -31,16 +31,16 @@ flowchart TB
     clerk <-.->|"sesijos patikra, webhook"| vm
 ```
 
-| Dalis           | Kas tai                                                                                                               | Kur apibrėžta                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Puslapis        | Vue 3 vieno puslapio programa (SPA), kurią pateikia pats backend                                                      | [`frontend/src/`](../../../frontend/src/App.vue)                                               |
-| Serveris        | Node 24, Express 5, `ws`, `better-sqlite3`: HTTP API, WebSocket, statiniai failai                                     | [`backend/src/boot.ts`](../../../backend/src/boot.ts)                                          |
-| Duomenų bazė    | Vienas SQLite failas WAL režimu: įvykių žurnalas, paskyros, nustatymai, išsaugota drobė                               | [`db/migrations/`](../../../db/migrations/README.md)                                           |
-| Bendra sutartis | API kaip zod schemos: serveris jomis tikrina užklausas, puslapis – atsakymus                                          | [`shared/src/api.ts`](../../../shared/src/api.ts)                                              |
-| Clerk           | Paskyros, laukiančiųjų sąrašas, sesijos ir visi el. laiškai; serveris saugo po vieną vietinę eilutę kiekvienam žmogui | [`backend/src/auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                              |
-| Cloudflare      | DNS, TLS iki naršyklės, filtravimas; lankytojo adresą perduoda antraštėje `CF-Connecting-IP`                          | [`deploy/README.md`](../../../deploy/README.md#cloudflare-proxy)                               |
-| Caddy           | TLS iki Cloudflare, `zstd`/`gzip`, saugumo antraštės, lankytojo adresas antraštėje `X-Forwarded-For`                  | [`deploy/Caddyfile`](../../../deploy/Caddyfile)                                                |
-| MCP serveris    | Tik skaitymo įrankis Claude Code kūrėjo kompiuteryje: schema, paletė, langelio istorija                               | [`mcp/src/app.ts`](../../../mcp/src/app.ts), [Kūrėjo vadovas](../../development.md#mcp-server) |
+| Dalis           | Kas tai                                                                                                               | Kur apibrėžta                                                                                          |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Puslapis        | Vue 3 vieno puslapio programa (SPA), kurią pateikia pats backend                                                      | [`frontend/src/`](../../../frontend/src/App.vue)                                                       |
+| Serveris        | Node 24, Express 5, `ws`, `better-sqlite3`: HTTP API, WebSocket, statiniai failai                                     | [`backend/src/boot.ts`](../../../backend/src/boot.ts)                                                  |
+| Duomenų bazė    | Vienas SQLite failas WAL režimu: įvykių žurnalas, paskyros, nustatymai, išsaugota drobė                               | [`db/migrations/`](../../../db/migrations/README.md)                                                   |
+| Bendra sutartis | API kaip zod schemos: serveris jomis tikrina užklausas, puslapis – atsakymus                                          | [`shared/src/api.ts`](../../../shared/src/api.ts)                                                      |
+| Clerk           | Paskyros, laukiančiųjų sąrašas, sesijos ir visi el. laiškai; serveris saugo po vieną vietinę eilutę kiekvienam žmogui | [`backend/src/auth/clerk.ts`](../../../backend/src/auth/clerk.ts)                                      |
+| Cloudflare      | DNS, TLS iki naršyklės, filtravimas; lankytojo adresą perduoda antraštėje `CF-Connecting-IP`                          | [`deploy/README.md`](../appendices/deploy.md#cloudflare-proxy)                                         |
+| Caddy           | TLS iki Cloudflare, `zstd`/`gzip`, saugumo antraštės, lankytojo adresas antraštėje `X-Forwarded-For`                  | [`deploy/Caddyfile`](../../../deploy/Caddyfile)                                                        |
+| MCP serveris    | Tik skaitymo įrankis Claude Code kūrėjo kompiuteryje: schema, paletė, langelio istorija                               | [`mcp/src/app.ts`](../../../mcp/src/app.ts), [Kūrėjo vadovas](../appendices/development.md#mcp-server) |
 
 Sistemos dydį lemiantys skaičiai:
 
@@ -48,10 +48,10 @@ Sistemos dydį lemiantys skaičiai:
 | --------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
 | Drobė                       | 128 × 128 = 16 384 langeliai, 16 spalvų             | migracijos 003, 004                                                       |
 | Pauzė                       | 60 s kiekvienam žmogui, administratoriams netaikoma | `PIXEL_COOLDOWN_SECONDS`, [cooldown.ts](../../../backend/src/cooldown.ts) |
-| Projektinė apkrova          | 2000 naudotojų, po pikselį per minutę: 32,8 px/s    | [Apkrovos testas](../../load-test.md)                                     |
+| Projektinė apkrova          | 2000 naudotojų, po pikselį per minutę: 32,8 px/s    | [Apkrovos testas](../appendices/load-test.md)                             |
 | Realaus laiko paketas       | kas 100 ms, tik jei kas nors pasikeitė              | `WS_BATCH_MS`                                                             |
 | Atviri realaus laiko ryšiai | ne daugiau kaip 2000, 10 vienam naudotojui          | `WS_MAX_CONNECTIONS`, `WS_MAX_CONNECTIONS_PER_USER`                       |
-| Įvykių žurnalo augimas      | apie 51 baitas vienam įvykiui su indeksais          | [Apkrovos testas](../../load-test.md#in-short)                            |
+| Įvykių žurnalo augimas      | apie 51 baitas vienam įvykiui su indeksais          | [Apkrovos testas](../appendices/load-test.md#in-short)                    |
 
 ## Serverio komponentai
 
@@ -159,9 +159,9 @@ Ką užtikrina kiekvienas žingsnis:
 5. **Atsakyme** yra `eventId` ir prasidedanti pauzė (`cooldownMs`, `nextPlacementAt`, `retryAfterMs`); visos reikšmės apskaičiuojamos iš vienos laiko žymos, įrašytos kartu su įvykiu.
 6. **Paketas** išsiunčiamas ne vėliau kaip po 100 ms. Siuntėjas savo pikselį gauna atgal kaip ir visi kiti; nupiešti jį dukart nekenksminga.
 
-Atsisakymai kyla iš tos pačios transakcijos ir nieko nekeičia: `423` – [užrakintai sričiai](../../api.md#locked-areas), `429` su `code: "cooldown"` ir `Retry-After` – [pauzei](../../api.md#cooldown), `422` – `requestId`, panaudotam kitam pikseliui.
+Atsisakymai kyla iš tos pačios transakcijos ir nieko nekeičia: `423` – [užrakintai sričiai](../appendices/api.md#locked-areas), `429` su `code: "cooldown"` ir `Retry-After` – [pauzei](../appendices/api.md#cooldown), `422` – `requestId`, panaudotam kitam pikseliui.
 
-**Pakartojimai.** Kai atsakymas negaunamas arba gaunamas `5xx`, puslapis negali žinoti, ar pikselis padėtas. Jis tą patį turinį siunčia dar kartą po 0,5 s ir po 1,5 s su tuo pačiu `requestId` (MP-71, [api.md](../../api.md#retries-requestid)). Transakcija pirmąjį įvykį randa pagal unikalų indeksą `(user_id, request_id)` ir atsako `201` su jo `eventId`; niekas neįrašoma ir neišsiunčiama dukart, o už pakartojimą pauzė neskaičiuojama. Identifikatorius saugomas žurnale, todėl tai galioja ir serveriui persikrovus.
+**Pakartojimai.** Kai atsakymas negaunamas arba gaunamas `5xx`, puslapis negali žinoti, ar pikselis padėtas. Jis tą patį turinį siunčia dar kartą po 0,5 s ir po 1,5 s su tuo pačiu `requestId` (MP-71, [api.md](../appendices/api.md#retries-requestid)). Transakcija pirmąjį įvykį randa pagal unikalų indeksą `(user_id, request_id)` ir atsako `201` su jo `eventId`; niekas neįrašoma ir neišsiunčiama dukart, o už pakartojimą pauzė neskaičiuojama. Identifikatorius saugomas žurnale, todėl tai galioja ir serveriui persikrovus.
 
 ## Būsena: žurnalas, atmintis ir išsaugota drobė
 
@@ -202,7 +202,7 @@ flowchart TB
 | Prieš MP-165              | 1320 / 1452           |                      570 |                       1378 |
 | Po MP-165                 | 599 / 741             |                      158 |                        679 |
 
-Šaltinis: [po MP-165](../../load-test.md#after-mp-165-the-snapshot-once-per-change), pirmasis kiekvieno varianto paleidimas.
+Šaltinis: [po MP-165](../appendices/load-test.md#after-mp-165-the-snapshot-once-per-change), pirmasis kiekvieno varianto paleidimas.
 
 **Išsaugota drobė ir greitas paleidimas (MP-166).** Žurnalo atkūrimas vienu CPU kainuoja 0,24 µs vienam įvykiui, todėl paleidimo laikas augtų kartu su žurnalu. Dėl to [`CanvasSaver`](../../../backend/src/canvas-snapshot.ts) langelius ir kontrolinį tašką įrašo į vienos eilutės lentelę `canvas_snapshot` kas 10 000 įvykių arba 300 s, paleidžiant ir išjungiant. Kito paleidimo metu [`restoreCanvas`](../../../backend/src/canvas-log.ts) šią eilutę naudoja tik tada, jei žurnale vis dar yra jos paskutinis įvykis su ta pačia laiko žyma ir drobė yra to paties dydžio; kitaip atkuriamas visas žurnalas. Ištrinti šią eilutę visada saugu.
 
@@ -212,13 +212,13 @@ flowchart TB
 | Iš išsaugotos drobės, po jos 0 įvykių      |             0,2 ms |        0,2 ms |
 | Iš išsaugotos drobės, po jos 10 000 įvykių | nuo 1,9 iki 3,8 ms |     nematuota |
 
-Šaltinis: [Paleidimas ir momentinė kopija](../../load-test.md#start-and-snapshot). Paskutinė eilutė – daugiausia, ką po gedimo tenka atkurti esant numatytiesiems nustatymams.
+Šaltinis: [Paleidimas ir momentinė kopija](../appendices/load-test.md#start-and-snapshot). Paskutinė eilutė – daugiausia, ką po gedimo tenka atkurti esant numatytiesiems nustatymams.
 
 **Vienintelis rašytojas.** Kol serveris veikia, jis yra vienintelis procesas, rašantis į duomenų bazę (ADR-0005). Būtent dėl to galima pasitikėti atmintimi: negali atsirasti eilutės, kurios nematė drobė, realaus laiko srautas ir pauzės patikra. MCP serveris savo duomenų bazę atveria tik skaitymui; kūrimo scenarijai rašo tik tada, kai serveris sustabdytas. Kaina – serverio negalima paleisti dviem egzemplioriais neperprojektavus sistemos.
 
 ## Realaus laiko atnaujinimai
 
-Apie kitų žmonių pikselius puslapis sužino per vieną WebSocket ryšį, `/api/ws`, o kai jungtis atmetama, pereina prie apklausos (polling): kas kelias sekundes kreipiasi į `GET /api/events`. Abiem būdais perduodami tie patys pranešimai ([API aprašas, 2 skyrius](../../api.md#2-websocket--apiws)).
+Apie kitų žmonių pikselius puslapis sužino per vieną WebSocket ryšį, `/api/ws`, o kai jungtis atmetama, pereina prie apklausos (polling): kas kelias sekundes kreipiasi į `GET /api/events`. Abiem būdais perduodami tie patys pranešimai ([API aprašas, 2 skyrius](../appendices/api.md#2-websocket--apiws)).
 
 | Serveris → puslapis | Kada                                                                                  | Turinys                                                             |
 | ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -251,7 +251,7 @@ stateDiagram-v2
 
 `reset` bet kurioje būsenoje ryšį uždaro galutinai: puslapis vėl įkelia `GET /api/canvas` ir pradeda iš naujo nuo `connecting` su nauju kontroliniu tašku. Prieš jungiantis iš naujo laukiama 0,5 s, vėliau kiekvieną kartą dvigubai ilgiau, iki 30 s; kiekviena delsa atsitiktinai parenkama tarp pusės ir viso šio laiko, kad puslapiai, praradę tą patį serverį, negrįžtų tą pačią akimirką. Uždarymas su kodu `4401` (sesija baigėsi: blokavimas, atsijungimas, ištrinta paskyra) arba jungtis, kuri taip ir neatsidarė, priverčia puslapį kreiptis į `GET /api/auth/me`, ir jei niekas nebėra prisijungęs, rodomas prisijungimo ekranas.
 
-**Vienas Buffer kiekvienam paketui (MP-164).** Broadcaster kiekvieną paketą paverčia baitais vieną kartą ir tą patį `Buffer` perduoda kiekvienai jungčiai ([`registry.ts`](../../../backend/src/live/registry.ts)). `ws` Buffer nekopijuoja, o Node jį jungčiai perduoda pagal nuorodą, todėl 2000 atsiliekančių klientų laiko vieną kiekvieno paketo kopiją, o ne 2000. Kai, kaip anksčiau, buvo siunčiama eilutė (string), Node kiekvienai jungčiai nukopijuodavo eilėje laukiantį tekstą į vietinį (native) buferį ir rezervuodavo po tris baitus kiekvienam simboliui. Atkartojamame teste su 2000 lėtų klientų, vienu CPU ir 1 GB ([MP-164](../../load-test.md#mp-164-memory-of-the-websocket-buffers)):
+**Vienas Buffer kiekvienam paketui (MP-164).** Broadcaster kiekvieną paketą paverčia baitais vieną kartą ir tą patį `Buffer` perduoda kiekvienai jungčiai ([`registry.ts`](../../../backend/src/live/registry.ts)). `ws` Buffer nekopijuoja, o Node jį jungčiai perduoda pagal nuorodą, todėl 2000 atsiliekančių klientų laiko vieną kiekvieno paketo kopiją, o ne 2000. Kai, kaip anksčiau, buvo siunčiama eilutė (string), Node kiekvienai jungčiai nukopijuodavo eilėje laukiantį tekstą į vietinį (native) buferį ir rezervuodavo po tris baitus kiekvienam simboliui. Atkartojamame teste su 2000 lėtų klientų, vienu CPU ir 1 GB ([MP-164](../appendices/load-test.md#mp-164-memory-of-the-websocket-buffers)):
 
 | Siunčiama kaip             | Eilėje, iš viso | Buffers MiB | RSS MiB |
 | -------------------------- | --------------: | ----------: | ------: |
@@ -260,7 +260,7 @@ stateDiagram-v2
 
 **Atminties biudžetas.** Dvi ribos apriboja, kiek gali kainuoti lėti klientai. Ryšys, kurio eilėje yra daugiau nei 256 KiB, nutraukiamas (`WS_MAX_BUFFERED_BYTES`). Visos eilės kartu gali užimti 64 MiB (`WS_MAX_BUFFERED_TOTAL`), kiekvieną bendrą paketą skaičiuojant vieną kartą; registras seka kiekvieną paketą, kol paskutinė jungtis jį išsiunčia. Viršijus biudžetą, nutraukiami labiausiai atsilikę ryšiai, kol likusieji tilps. Biudžetas tikrinamas po kiekvieno paketo, po kiekvieno atskiro 16 KiB ar didesnio pranešimo (praleistų įvykių atsiuntimo) ir kas 5 s. Atjungtas puslapis vėl prisijungia ir praleistus įvykius gauna iš žurnalo, kaip po bet kurio nutrūkusio ryšio.
 
-**Apklausa kaip atsarginis būdas (MP-163).** Apkrovos testas produkcinėje VM parodė, kad Cloudflare iš vieno kliento adreso išlaiko tik apie 1300–1480 WebSocket jungčių, o tolesnius atnaujinimus (upgrade) pats atmeta su `503`; serveris jų net nemato ([Cloudflare riba](../../load-test.md#cloudflares-limit-of-websockets-mp-163)). Auditorija, esanti už vieno universiteto NAT adreso, galėtų šią ribą pasiekti. Todėl puslapis, kurio jungtis atmetama 3 kartus iš eilės, kas 2–4 s kreipiasi į `GET /api/events?afterEventId=…&afterTimestamp=…`. Atsakymas yra lygiai tas pats praleistų įvykių rinkinys, kurį gautų prisijungianti jungtis, sukurtas to paties kodo (`LiveServer.eventsAfter`), todėl apklausą vykdantis puslapis nieko nepraleidžia ir grįžta prie realaus laiko ryšio neperkraudamas. Vietiniame teste, kai serveris atmesdavo jungtis virš 1400, 600 apklausą vykdančių puslapių siuntė apie 200 užklausų per sekundę, serveris naudojo 14 % branduolio, o seniausias apklausos būdu gautas įvykis savo puslapį pasiekė per 4,0 s – neviršydamas NFR-1 nustatytų 5 s.
+**Apklausa kaip atsarginis būdas (MP-163).** Apkrovos testas produkcinėje VM parodė, kad Cloudflare iš vieno kliento adreso išlaiko tik apie 1300–1480 WebSocket jungčių, o tolesnius atnaujinimus (upgrade) pats atmeta su `503`; serveris jų net nemato ([Cloudflare riba](../appendices/load-test.md#cloudflares-limit-of-websockets-mp-163)). Auditorija, esanti už vieno universiteto NAT adreso, galėtų šią ribą pasiekti. Todėl puslapis, kurio jungtis atmetama 3 kartus iš eilės, kas 2–4 s kreipiasi į `GET /api/events?afterEventId=…&afterTimestamp=…`. Atsakymas yra lygiai tas pats praleistų įvykių rinkinys, kurį gautų prisijungianti jungtis, sukurtas to paties kodo (`LiveServer.eventsAfter`), todėl apklausą vykdantis puslapis nieko nepraleidžia ir grįžta prie realaus laiko ryšio neperkraudamas. Vietiniame teste, kai serveris atmesdavo jungtis virš 1400, 600 apklausą vykdančių puslapių siuntė apie 200 užklausų per sekundę, serveris naudojo 14 % branduolio, o seniausias apklausos būdu gautas įvykis savo puslapį pasiekė per 4,0 s – neviršydamas NFR-1 nustatytų 5 s.
 
 | Nustatymas                              | Numatytoji reikšmė | Ką riboja                                                                |
 | --------------------------------------- | -----------------: | ------------------------------------------------------------------------ |
@@ -500,7 +500,7 @@ flowchart TB
 | Paleidimas           | Pirma migracijos, tada serveris; būsenos patikra `GET /health` kas 30 s                            | Naujas atvaizdas atsineša savo schemą                                                                              |
 | Programos žurnalai   | `json-file`, 3 × 10 MB                                                                             | Pagal nutylėjimą Docker žurnalus laiko neribotai                                                                   |
 
-Atnaujinant senasis konteineris sustabdomas prieš paleidžiant naująjį: svetainė kelias sekundes neveikia, bet du procesai niekada nerašo į tą patį failą (ADR-0005). Gavęs `SIGTERM`, serveris išsaugo drobę, uždaro visas WebSocket jungtis su kodu `1001`, o puslapiai vėl prisijungia ir gauna praleistus įvykius nuo savo kontrolinių taškų. Migracijos vykdomos tik pirmyn, todėl prieš atnaujinimą, kuris atneša migraciją, instrukcija liepia nukopijuoti duomenų bazę `better-sqlite3` tiesioginės atsarginės kopijos (online backup) funkcija ([Diegimo instrukcija](../../../deploy/README.md#update)).
+Atnaujinant senasis konteineris sustabdomas prieš paleidžiant naująjį: svetainė kelias sekundes neveikia, bet du procesai niekada nerašo į tą patį failą (ADR-0005). Gavęs `SIGTERM`, serveris išsaugo drobę, uždaro visas WebSocket jungtis su kodu `1001`, o puslapiai vėl prisijungia ir gauna praleistus įvykius nuo savo kontrolinių taškų. Migracijos vykdomos tik pirmyn, todėl prieš atnaujinimą, kuris atneša migraciją, instrukcija liepia nukopijuoti duomenų bazę `better-sqlite3` tiesioginės atsarginės kopijos (online backup) funkcija ([Diegimo instrukcija](../appendices/deploy.md#update)).
 
 Reguliarių atsarginių kopijų nėra. Vienintelės kopijos – tos, kurios daromos prieš atnaujinimą toje pačioje VM. Kasdienės atsarginės kopijos (MP-73) greitai tikriausiai nebus, o jei ji ir atsiras, taip pat liks šioje VM, todėl neapsaugos nuo pačios VM praradimo.
 

@@ -1,6 +1,6 @@
 # Eksploatavimas ir saugumas
 
-VU/place veikia kaip vienas Docker konteineris vienoje virtualiojoje mašinoje (VM), už Caddy ir Cloudflare tarpinio serverio, o duomenys laikomi viename SQLite faile. Šis skyrius skirtas tam, kas sistemą prižiūri: kaip susijusios jos dalys, kokie yra nustatymai, kaip išleidžiama versija, grąžinama ankstesnė versija ir atkuriami duomenys, ką stebėti, kaip apsaugota paslauga ir ką ji saugo apie žmones. Komandos žingsnis po žingsnio pateiktos C priede [Diegimo instrukcija](../../../deploy/README.md) (anglų kalba).
+VU/place veikia kaip vienas Docker konteineris vienoje virtualiojoje mašinoje (VM), už Caddy ir Cloudflare tarpinio serverio, o duomenys laikomi viename SQLite faile. Šis skyrius skirtas tam, kas sistemą prižiūri: kaip susijusios jos dalys, kokie yra nustatymai, kaip išleidžiama versija, grąžinama ankstesnė versija ir atkuriami duomenys, ką stebėti, kaip apsaugota paslauga ir ką ji saugo apie žmones. Komandos žingsnis po žingsnio pateiktos C priede [Diegimo instrukcija](../appendices/deploy.md) (anglų kalba).
 
 ## Produkcinė aplinka
 
@@ -192,7 +192,7 @@ Turinys, kuris nėra galiojantis JSON, gauna `400`, kita nei UTF-8 koduotė – 
 
 ### Slaptieji duomenys
 
-Produkcinės aplinkos paslaptys yra Clerk slaptasis raktas ir webhook pasirašymo paslaptis. Jos yra tik Clerk Dashboard ir serverio faile `app.env` (savininkas root, teisės `600`); jų nėra nei git'e, nei atvaizde, nei CI. Atvaizdas viešas ir neturi nieko slapto. CI kūrimui nereikia jokių mūsų paslapčių: atvaizdus jis įkelia su GitHub integruotu žetonu, o padengimo duomenis į Codecov siunčia naudodamas GitHub OIDC tapatybę. Automatinė kodo peržiūra naudoja vieną repozitorijos paslaptį – savo Claude Code žetoną. Vietiniam kūrimui naudojama atskira Clerk kūrimo instancija; jos slaptasis raktas duodamas paprašius ir niekada neįtraukiamas į commit (žr. [Kūrėjo vadovas](../../development.md)).
+Produkcinės aplinkos paslaptys yra Clerk slaptasis raktas ir webhook pasirašymo paslaptis. Jos yra tik Clerk Dashboard ir serverio faile `app.env` (savininkas root, teisės `600`); jų nėra nei git'e, nei atvaizde, nei CI. Atvaizdas viešas ir neturi nieko slapto. CI kūrimui nereikia jokių mūsų paslapčių: atvaizdus jis įkelia su GitHub integruotu žetonu, o padengimo duomenis į Codecov siunčia naudodamas GitHub OIDC tapatybę. Automatinė kodo peržiūra naudoja vieną repozitorijos paslaptį – savo Claude Code žetoną. Vietiniam kūrimui naudojama atskira Clerk kūrimo instancija; jos slaptasis raktas duodamas paprašius ir niekada neįtraukiamas į commit (žr. [Kūrėjo vadovas](../appendices/development.md)).
 
 ### Priklausomybės ir kodo skenavimas
 

@@ -103,7 +103,7 @@ Joks pakeitimas nepatenka į `main` be pull request ir pritariančios peržiūro
 - force push ir `main` ištrynimas neleidžiami;
 - taisyklės galioja ir repozitorijos administratoriams; viena prižiūrėtojo paskyra gali apeiti peržiūros reikalavimą.
 
-Kiekviena užduotis gauna savo trumpalaikę šaką (`feature/…`, `fix/…`, `docs/…`, dažniausiai su Jira raktu, pvz., `…/MP-164-ws-buffer-memory`) ir vieną pull request; po sujungimo šaka ištrinama. Iki 2026-12-14 buvo sujungti 122 pull request. Peržiūrėtojas pull request mato CI rezultatą, Codecov komentarą ir automatinės peržiūros komentarus prie eilučių. Kūrėjų darbo eiga aprašyta priede [Kūrėjo vadovas](../../development.md#pull-requests-and-ci) (anglų kalba).
+Kiekviena užduotis gauna savo trumpalaikę šaką (`feature/…`, `fix/…`, `docs/…`, dažniausiai su Jira raktu, pvz., `…/MP-164-ws-buffer-memory`) ir vieną pull request; po sujungimo šaka ištrinama. Iki 2026-12-14 buvo sujungti 122 pull request. Peržiūrėtojas pull request mato CI rezultatą, Codecov komentarą ir automatinės peržiūros komentarus prie eilučių. Kūrėjų darbo eiga aprašyta priede [Kūrėjo vadovas](../appendices/development.md#pull-requests-and-ci) (anglų kalba).
 
 ## Statinės patikros
 
@@ -119,7 +119,7 @@ Trys įrankiai patikrina kodą dar prieš paleidžiant testus. Kiekvienas vykdom
 
 ## Našumas
 
-Apkrovos testas parodė, kad vienas Node procesas viename CPU su didele atsarga aptarnauja 2000 naudotojų. Jis rado vieną silpnąją vietą – visų naudotojų puslapio įkėlimą vienu metu, kurios trukmė vėliau sumažinta perpus (MP-165). Visa ataskaita – B priedas [Apkrovos testo ataskaita](../../load-test.md) (anglų kalba); šis skyrius yra jos santrauka.
+Apkrovos testas parodė, kad vienas Node procesas viename CPU su didele atsarga aptarnauja 2000 naudotojų. Jis rado vieną silpnąją vietą – visų naudotojų puslapio įkėlimą vienu metu, kurios trukmė vėliau sumažinta perpus (MP-165). Visa ataskaita – B priedas [Apkrovos testo ataskaita](../appendices/load-test.md) (anglų kalba); šis skyrius yra jos santrauka.
 
 **Apkrovos modelis** (MP-66): 2000 naudotojų, kiekvienas deda po vieną pikselį per minutę (tiek leidžia pauzė), iš viso 32,8 pikselio per sekundę. Kiekvienas naudotojas puslapį įkelia vieną kartą; visi 2000 jį perkrauna tuo pačiu metu, kaip po diegimo; visi 2000 puslapių laiko atvirą WebSocket ryšį. Tai keturis kartus daugiau nei 500 ryšių ir daugiau nei 25 pikseliai per sekundę pagal NFR-3. Įrankis – [k6](https://grafana.com/docs/k6/latest/); serveris – produkcinis build su produkcinėmis ribomis. Testai vykdyti su vietiniu procesu, su Docker, apribotu iki 1 CPU ir 1 GiB, ir su produkcine VM per Cloudflare ir Caddy.
 

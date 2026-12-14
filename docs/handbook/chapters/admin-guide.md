@@ -5,7 +5,7 @@
 - **Clerk Dashboard** – paskyroms: čia tvirtinami žmonės iš laukiančiųjų sąrašo ir trinamos paskyros.
 - **VU/place administravimo API** `https://vu.place/api/admin/…` – visam kitam: naudotojų blokavimui, sričių užrakinimui ir atkūrimui, pauzei. Jis kviečiamas su `curl` arba iš naršyklės konsolės.
 
-Kiekviena užklausa ir atsakymas aprašyti [API apraše](../../api.md#administrators-apiadmin) (anglų kalba). Šiame skyriuje pateikiami receptai.
+Kiekviena užklausa ir atsakymas aprašyti [API apraše](../appendices/api.md#administrators-apiadmin) (anglų kalba). Šiame skyriuje pateikiami receptai.
 
 ## Kas yra administratorius
 
@@ -65,7 +65,7 @@ Jei kvietimas atsako `401` su `"code":"unauthenticated"`, žetonas nebegalioja: 
 
 Užklausoms su turiniu dar reikia `-H 'Content-Type: application/json'`. Užklausa su kitos svetainės `Origin` antrašte atmetama (`403 forbidden_origin`); `curl` šios antraštės nesiunčia.
 
-Kai reikia kelių žingsnių iš eilės, patogiau API kviesti iš to paties puslapio konsolės: naršyklė sesiją siunčia pati, ir joks žetonas pakeliui nepasibaigia. [API apraše](../../api.md#an-administrators-session-step-by-step) yra paruošta pagalbinė funkcija ir visa taisymo sesija.
+Kai reikia kelių žingsnių iš eilės, patogiau API kviesti iš to paties puslapio konsolės: naršyklė sesiją siunčia pati, ir joks žetonas pakeliui nepasibaigia. [API apraše](../appendices/api.md#an-administrators-session-step-by-step) yra paruošta pagalbinė funkcija ir visa taisymo sesija.
 
 ### Atsakymai
 
@@ -259,7 +259,7 @@ Paskirtis: grąžinti sritį į tokią būseną, kokia ji buvo ankstesnę akimir
 
 ![Prieš ir po: juodos keverzonės ir mėlyni pikseliai ant VU ženklo, tada atkurta sritis](../assets/guides/restore.png)
 
-[API apraše](../../api.md#restoring-an-area) aprašytas kiekvienas laukas. Saugi tvarka:
+[API apraše](../appendices/api.md#restoring-an-area) aprašytas kiekvienas laukas. Saugi tvarka:
 
 1. **Užrakinkite sritį**, kad vandalas jos neuždažytų vėl, kol dirbate ([Srities užrakinimas](#srities-užrakinimas)).
 2. **Pažiūrėkite, kas joje piešė**, nuo tuščios drobės (`eventId` `0`), nieko neįrašydami (`dryRun`):

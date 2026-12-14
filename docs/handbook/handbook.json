@@ -66,20 +66,20 @@
           "file": "chapters/glossary.md"
         },
         {
-          "file": "../development.md",
-          "title": "Kūrėjo vadovas (anglų kalba)"
+          "file": "appendices/development.md",
+          "title": "Kūrėjo vadovas"
         },
         {
-          "file": "../api.md",
-          "title": "API aprašas (anglų kalba)"
+          "file": "appendices/api.md",
+          "title": "API aprašas"
         },
         {
-          "file": "../load-test.md",
-          "title": "Apkrovos testo ataskaita (anglų kalba)"
+          "file": "appendices/load-test.md",
+          "title": "Apkrovos testo ataskaita"
         },
         {
-          "file": "../../deploy/README.md",
-          "title": "Diegimo instrukcija (anglų kalba)"
+          "file": "appendices/deploy.md",
+          "title": "Diegimo instrukcija"
         }
       ]
     }
