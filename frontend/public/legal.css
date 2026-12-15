@@ -1,0 +1,194 @@
+/* The look of the rules (terms.html) and the privacy policy (privacy.html): pages of their own
+   outside the app like 404.html, no scripts and no fonts of the app. The ground of the sign-in
+   screen with the text on one card, wide enough to read. */
+:root {
+  color-scheme: dark;
+  --stage: #7a003f;
+  --stage-deep: #5c0030;
+  --ink: #2b0016;
+  --glow: #ff99aa;
+  --muted: rgb(255 255 255 / 78%);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+  padding: 40px 16px 56px;
+  box-sizing: border-box;
+  color: #ffffff;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background:
+    radial-gradient(70% 55% at 50% 100%, rgb(255 153 170 / 26%), transparent) fixed,
+    linear-gradient(rgb(255 255 255 / 5%) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgb(255 255 255 / 5%) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--stage);
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 36px 40px 40px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--stage-deep) 88%, transparent);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 8%) inset,
+    0 30px 80px -20px rgb(0 0 0 / 55%);
+}
+
+/* The sign and the way back, over the title */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffffff;
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand img {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.back {
+  flex: none;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back:hover {
+  background: rgb(255 255 255 / 90%);
+}
+
+h1 {
+  margin: 0;
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.updated {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: rgb(255 255 255 / 60%);
+}
+
+h2 {
+  margin: 36px 0 0;
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+h3 {
+  margin: 22px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+p,
+li {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+p {
+  margin: 12px 0 0;
+}
+
+ul {
+  margin: 12px 0 0;
+  padding-left: 22px;
+}
+
+li + li {
+  margin-top: 6px;
+}
+
+strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+a {
+  color: #ffffff;
+  text-decoration-color: rgb(255 255 255 / 45%);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: #ffffff;
+}
+
+/* The short version at the top */
+.summary {
+  margin-top: 24px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 7%);
+}
+
+.summary p:first-child,
+.summary ul:first-child {
+  margin-top: 0;
+}
+
+footer {
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  font-size: 14px;
+  color: rgb(255 255 255 / 60%);
+}
+
+footer a {
+  color: inherit;
+}
+
+@media (max-width: 560px) {
+  body {
+    padding: 16px 10px 32px;
+  }
+
+  main {
+    padding: 24px 20px 28px;
+    border-radius: 22px;
+  }
+
+  h1 {
+    font-size: 30px;
+  }
+}
+
+code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}

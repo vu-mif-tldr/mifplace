@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { Show, UserButton } from '@clerk/vue';
+import { PRIVACY_PATH, TERMS_PATH } from '@mifplace/shared';
 import type { LiveState } from '../live';
 import type { Hole } from '../strip';
+import { legalTexts } from '../texts';
 import BrandMark from './BrandMark.vue';
 import LiveStatus from './LiveStatus.vue';
 import PixelStrip from './PixelStrip.vue';
 
 // The bar over the canvas, standing on the strip of pixels (PixelStrip), which sets its
 // height: the sign and the name of the site on the left; on the right how many pages are open,
-// with a green light while the live connection is up, and the Clerk account menu. While the
+// with a green light while the live connection is up, and the Clerk account menu (with links
+// to the rules and the privacy policy, FR-26). While the
 // connection is not up, its state in words instead. The pixels keep out of the way of both
 // sides: their boxes are measured and given to the strip as holes.
 defineProps<{
@@ -76,7 +79,43 @@ onUnmounted(() => observer?.disconnect());
           {{ online }}
         </span>
         <Show when="signed-in">
-          <UserButton />
+          <UserButton>
+            <UserButton.MenuItems>
+              <UserButton.Link :label="legalTexts.terms" :href="TERMS_PATH">
+                <template #labelIcon>
+                  <!-- A page with lines -->
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M4 1.5h5.5L12.5 4.5v10h-8.5z M6.5 7.5h4 M6.5 10h4 M6.5 12.5h2.5" />
+                  </svg>
+                </template>
+              </UserButton.Link>
+              <UserButton.Link :label="legalTexts.privacy" :href="PRIVACY_PATH">
+                <template #labelIcon>
+                  <!-- A padlock -->
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="3" y="7" width="10" height="7.5" rx="1.5" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+                  </svg>
+                </template>
+              </UserButton.Link>
+            </UserButton.MenuItems>
+          </UserButton>
         </Show>
       </span>
     </div>

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { LEGAL_PAGES } from '@mifplace/shared';
 import { clerkAppearance } from './clerkAppearance';
 
 // Clerk takes plain colours, so clerkAppearance.ts repeats some of style.css: they must not drift
@@ -22,5 +23,13 @@ describe('clerkAppearance', () => {
     const logo = clerkAppearance.options.logoImageUrl;
     expect(logo).toBe('/logo.svg');
     expect(existsSync(new URL(`../public${logo}`, import.meta.url))).toBe(true);
+  });
+
+  it('links the footer of its windows to the rules and the privacy policy, pages of the page', () => {
+    const { termsPageUrl, privacyPageUrl } = clerkAppearance.options;
+    expect([termsPageUrl, privacyPageUrl]).toEqual(['/terms', '/privacy']);
+    for (const file of Object.values(LEGAL_PAGES)) {
+      expect(existsSync(new URL(`../public/${file}`, import.meta.url))).toBe(true);
+    }
   });
 });

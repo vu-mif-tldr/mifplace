@@ -115,6 +115,14 @@ export const authTexts = {
     'Tinka tik @vu.lt arba @*.vu.lt adresai (pvz., vardas.pavarde@mif.stud.vu.lt), be „+“ ženklo.',
 };
 
+// The links to the rules and the privacy policy (FR-26): the sign-in screen, the sign-up form
+// and the account menu (components/LegalLinks.vue, components/TopBar.vue)
+export const legalTexts = {
+  label: 'Taisyklės ir privatumas',
+  terms: 'Naudojimosi taisyklės',
+  privacy: 'Privatumo politika',
+};
+
 // What to say when an account request fails, by the code of the answer (auth.ts). The English
 // text of the server is for developers and is not shown.
 const AUTH_ERRORS: Record<string, string> = {

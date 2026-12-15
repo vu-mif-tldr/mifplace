@@ -2,10 +2,22 @@
 import { mount } from '@vue/test-utils';
 import PixelStrip from './PixelStrip.vue';
 import TopBar from './TopBar.vue';
+import { legalTexts } from '../texts';
 
+// The account menu with its custom links: each link as an <a>, its icon slot inside
 vi.mock('@clerk/vue', () => ({
   Show: { props: ['when'], template: '<div :data-show="when"><slot /></div>' },
-  UserButton: { template: '<div class="clerk-user-button" />' },
+  UserButton: Object.assign(
+    { template: '<div class="clerk-user-button"><slot /></div>' },
+    {
+      MenuItems: { template: '<div class="clerk-menu-items"><slot /></div>' },
+      Link: {
+        props: ['label', 'href'],
+        template:
+          '<a class="clerk-menu-link" :href="href">{{ label }}<slot name="labelIcon" /></a>',
+      },
+    }
+  ),
 }));
 
 // happy-dom measures nothing: the boxes are stubbed per class, and the ResizeObserver calls
@@ -51,6 +63,17 @@ describe('TopBar', () => {
       { left: 0, top: 22, right: 160, bottom: 58 },
       { left: 212, top: 22, right: 360, bottom: 58 },
     ]);
+  });
+
+  it('links the rules and the privacy policy from the account menu (FR-26)', () => {
+    const wrapper = mount(TopBar, { props: { liveState: 'connected', online: 7 } });
+    const links = wrapper.findAll('.clerk-menu-items .clerk-menu-link');
+    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
+      [legalTexts.terms, '/terms'],
+      [legalTexts.privacy, '/privacy'],
+    ]);
+    // Clerk shows a custom link only with an icon
+    for (const link of links) expect(link.find('svg').exists()).toBe(true);
   });
 
   it('leaves out a side with nothing in it yet', async () => {

@@ -8,7 +8,8 @@ import { createApp, listen } from './app.js';
 import { serializeCanvas } from './canvas-state.js';
 
 // The page and its files (frontend/dist): the page, the sign-up page of an invitation (the
-// same page) and the 404 page for everything else.
+// same page), the rules and the privacy policy (FR-26) and the 404 page for everything else.
+// No route here asks for a session: the app is made without Clerk.
 
 let dir: string;
 let server: Server;
@@ -18,6 +19,8 @@ beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'mifplace-pages-'));
   writeFileSync(path.join(dir, 'index.html'), '<p>the page</p>');
   writeFileSync(path.join(dir, '404.html'), '<p>not found</p>');
+  writeFileSync(path.join(dir, 'terms.html'), '<p>the rules</p>');
+  writeFileSync(path.join(dir, 'privacy.html'), '<p>the privacy policy</p>');
   const app = createApp({
     canvasSize: { width: 10, height: 10 },
     palette: [{ id: 0, color: '#000000' }],
@@ -52,7 +55,21 @@ describe('pages', () => {
     }
   );
 
-  it.each(['/no-such-page', '/sign-up/more'])('answers %s with the 404 page', async (url) => {
-    expect(await get(url)).toEqual({ status: 404, text: '<p>not found</p>' });
+  it.each([
+    ['/terms', '<p>the rules</p>'],
+    ['/terms/', '<p>the rules</p>'],
+    ['/terms.html', '<p>the rules</p>'],
+    ['/privacy', '<p>the privacy policy</p>'],
+    ['/privacy/', '<p>the privacy policy</p>'],
+    ['/privacy?from=clerk', '<p>the privacy policy</p>'],
+  ])('serves %s without a session', async (url, text) => {
+    expect(await get(url)).toEqual({ status: 200, text });
   });
+
+  it.each(['/no-such-page', '/sign-up/more', '/terms/more'])(
+    'answers %s with the 404 page',
+    async (url) => {
+      expect(await get(url)).toEqual({ status: 404, text: '<p>not found</p>' });
+    }
+  );
 });

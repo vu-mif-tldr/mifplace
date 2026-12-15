@@ -4,6 +4,9 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "noEmit": true,
+    // vite.config.ts imports ../shared/src/legal.ts by its file name, as Vite's native config
+    // loader will need
+    "allowImportingTsExtensions": true,
     "jsx": "preserve",
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "vitest/globals"]
