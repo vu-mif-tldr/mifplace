@@ -195,7 +195,7 @@ VS Code su plėtiniais Prettier (`esbenp.prettier-vscode`), ESLint (`dbaeumer.vs
 
 ### Versijos
 
-Kiekvienas sujungimas į `main` publikuoja atvaizdą `main` ir `sha-<commit>`, bet versijos nesukuria. Versija `X.Y.Z` išleidžiama rankiniu būdu: Actions → „Release“ → Run workflow šakoje `main`, pasirinkus **patch** (Z didėja), **minor** (Y didėja, Z grįžta į 0) arba **major** (X didėja, Y ir Z grįžta į 0), skaičiuojant nuo paskutinės žymos (tag). Išleidžiamas paskutinis `main` commit, kai jo „Docker image“ vykdymas sėkmingas.
+Kiekvienas sujungimas į `main` publikuoja atvaizdą `main` ir `sha-<commit>`, bet versijos nesukuria. Versija `X.Y.Z` išleidžiama rankiniu būdu: Actions → „Release“ → Run workflow šakoje `main`, pasirinkus **patch_x_y_Z** (Z didėja), **minor_x_Y_z** (Y didėja, Z grįžta į 0) arba **major_X_y_z** (X didėja, Y ir Z grįžta į 0), skaičiuojant nuo paskutinės žymos (tag). Išleidžiamas paskutinis `main` commit, kai jo „Docker image“ vykdymas sėkmingas.
 
 Išleidimas to commit atvaizdui prideda Docker žymas `X.Y.Z` ir `X.Y` (be perkompiliavimo) ir sukuria git žymą `vX.Y.Z` su GitHub release, kuriame išvardyti pull request nuo ankstesnės versijos. Kode versija niekur nesaugoma: kiekvieno `package.json` `version` lieka `1.0.0`, o atvaizdas jos nežino. Atvaizdas žino tik savo commit (pirmuosius 7 maišos simbolius): tai `GET /health` laukas `commit` (ne Docker kompiliavime – `dev`).
 
