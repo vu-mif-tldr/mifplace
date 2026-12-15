@@ -217,7 +217,9 @@ Produkte nėra keturių juodraščio reikalavimų su prioritetu M (būtina) ir S
 | NFR-5: kasdienė atsarginė kopija už serverio ribų | –           | Tik kopija prieš kiekvieną atnaujinimą (MP-73)          | Neplanuota: automatinė atsarginė kopija liktų toje pačioje VM                                     |
 | NFR-14: lietuvių ir anglų kalbos                  | –           | Tik lietuvių                                            | Visi tekstai yra viename faile (`frontend/src/texts.ts`), todėl šalia jų galima pridėti angliškus |
 
-Taisyklių ir privatumo politikos puslapiai (FR-26) buvo paskutinis neįgyvendintas M reikalavimas. Jų Jira užduotis (MP-168) atidaryta 2026-12-14, o puslapiai veikia nuo 2026-12-15 (v0.5.1).
+Taisyklių ir privatumo politikos puslapiai (FR-26) buvo paskutinis neįgyvendintas M reikalavimas. Jų Jira užduotis (MP-168) atidaryta 2026-12-14, o puslapiai veikia nuo 2026-12-15 (v0.5.1). Užduotis uždaryta be vieno kriterijaus: politikos tekstą dėl BDAR turėjo peržiūrėti teisininkas, bet to nebuvo padaryta ir nebus, nes projektas netrukus baigiamas.
+
+Ištrintų paskyrų duomenų ištrynimas po metų ir senesnių nei metai atsarginių kopijų ištrynimas, kurį numatė privatumo politika, neįgyvendintas (MP-171, Won't fix). Projektas bus uždarytas 2027 m. pradžioje, per vieną–tris mėnesius, todėl iki tol nė viena ištrinta paskyra ir nė viena kopija metų nesulauks. Baigiant projektą ištrinama duomenų bazė su visais asmens duomenimis, visos jos atsarginės kopijos ir Clerk programa su paskyromis; tai dabar nurodyta ir politikoje. Iki tol prašymai ištrinti žmogaus duomenis vykdomi rankiniu būdu.
 
 ### Kas toliau
 
@@ -225,7 +227,7 @@ Taisyklių ir privatumo politikos puslapiai (FR-26) buvo paskutinis neįgyvendin
 2. Administratoriaus puslapis, veikiantis per esamą administratoriaus API (MP-152).
 3. Epikai po paleidimo: šilumos žemėlapis (MP-135) ir fakulteto ekranas (MP-138). Istorijos režimas jau daro tai, ką aprašė laiko mašinos epikas (MP-134): visa istorija atkuriama naršyklėje.
 4. Testuojant rasti prieinamumo trūkumai: drobės valdymas klaviatūra (MP-159) ir 44 px lietimo sritys telefonuose (MP-160); testas tikruose telefonuose (MP-144).
-5. Angliški tekstai (NFR-14). Privatumo politikos peržiūra su teisininku dėl BDAR (MP-168) ir ištrintų paskyrų duomenų ištrynimas po metų, kaip žada politika (MP-171).
+5. Angliški tekstai (NFR-14).
 6. Atvira MP-163 dalis: kiek adresų naudoja eduroam ir kaip per Cloudflare veikia atsarginis būdas – apklausa (polling); jį dar reikia išmatuoti.
 
 ## Ko išmokome
