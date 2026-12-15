@@ -1,6 +1,6 @@
 # Kūrėjo vadovas
 
-Viskas, ko reikia norint dirbti su mifplace savo kompiuteryje. Produkcinė aplinka: [deploy/README.md](deploy.md). API sutartis: [api.md](api.md).
+Viskas, ko reikia norint dirbti su VU/place savo kompiuteryje. Produkcinė aplinka: [deploy/README.md](deploy.md). API sutartis: [api.md](api.md).
 
 ## Paruošimas
 
@@ -118,7 +118,7 @@ Prisijungimą tvarko Clerk: jis saugo paskyras, slaptažodžius ir el. pašto ko
 
 ### Be prieigos prie Clerk Dashboard
 
-Clerk programos „VU Place“ raktus mato tik jos savininkas. Komandos nariui Dashboard nereikia, užtenka kūrimo egzemplioriaus slaptojo rakto:
+Clerk programos „VU/place“ raktus mato tik jos savininkas. Komandos nariui Dashboard nereikia, užtenka kūrimo egzemplioriaus slaptojo rakto:
 
 1. Paprašykite savininko **kūrimo** egzemplioriaus `CLERK_SECRET_KEY` (`sk_test_…`). Jis perduodamas asmenine žinute arba per slaptažodžių tvarkyklę, niekada ne per git, užduotį (issue) ar grupės pokalbį.
 2. Paruoškite aplinką kaip įprasta (`npm install`, `npm run setup`), tada įrašykite raktą į `.env`: `CLERK_SECRET_KEY=sk_test_…`. `CLERK_PUBLISHABLE_KEY` jau yra iš `.env.example`.

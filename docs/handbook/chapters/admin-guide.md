@@ -27,18 +27,18 @@ sudo docker compose logs app | grep Administrators
 
 Paskutinė komanda parodo eilutę, pavyzdžiui, `Administrators: 2 in ADMIN_EMAILS, 1 given the role, 0 lost it`. Kol programa paleidžiama iš naujo, svetainė kelias sekundes neveikia; atviri puslapiai prisijungia iš naujo patys.
 
-Clerk Dashboard paskyra su šiuo vaidmeniu nesusijusi. Kad galėtų tvirtinti registracijas, žmogui reikia prieigos prie programos „VU Place“ Clerk Dashboard; ją suteikia programos savininkas.
+Clerk Dashboard paskyra su šiuo vaidmeniu nesusijusi. Kad galėtų tvirtinti registracijas, žmogui reikia prieigos prie programos „VU/place“ Clerk Dashboard; ją suteikia programos savininkas.
 
 ## Laukiančiųjų patvirtinimas
 
 Produkcinė aplinka veikia Clerk laukiančiųjų sąrašo režimu: be kvietimo niekas negali užsiregistruoti. Svetainėje paspaudęs **Užsirašyti į laukimo sąrašą**, žmogus patenka į laukiančiųjų sąrašą (žr. [Naudotojo vadovas](user-guide.md#įsirašymas-į-laukiančiųjų-sąrašą)).
 
-1. Atidarykite [Clerk Dashboard](https://dashboard.clerk.com), programą **VU Place**, aplinką **Production**.
+1. Atidarykite [Clerk Dashboard](https://dashboard.clerk.com), programą **VU/place**, aplinką **Production**.
 2. Atidarykite puslapį **Waitlist**. Jame išvardyti laukiantys adresai.
 3. Patikrinkite adresą. Drobe gali naudotis tik VU adresas (`vu.lt` arba jo subdomenas, be `+`).
 4. Eilutės dešinėje atidarykite meniu (**…**) ir pasirinkite **Invite**. Norėdami atmesti, pasirinkite **Revoke**.
 
-Clerk išsiunčia kvietimą **Tavo vieta VU Place drobėje jau laukia**. Jo nuoroda atidaro `https://vu.place/sign-up`, kur žmogus susikuria slaptažodį ir patenka į drobę. Atmestą įrašą vėliau galima pakviesti mygtuku **Re-invite**.
+Clerk išsiunčia kvietimą **Tavo vieta VU/place drobėje jau laukia**. Jo nuoroda atidaro `https://vu.place/sign-up`, kur žmogus susikuria slaptažodį ir patenka į drobę. Atmestą įrašą vėliau galima pakviesti mygtuku **Re-invite**.
 
 Pakviestas žmogus su ne VU adresu gauna paskyrą, tačiau drobė pirmiausia paprašo pridėti ir patvirtinti VU adresą. Adresą su `+` atmeta pats Clerk.
 

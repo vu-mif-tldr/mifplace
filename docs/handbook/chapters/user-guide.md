@@ -17,7 +17,7 @@ Prisijungimą ir paskyras tvarko Clerk – išorinė prisijungimo paslauga. Cler
 1. Atidarykite https://vu.place. Matysite prisijungimo ekraną.
 2. Paspauskite **Užsirašyti į laukimo sąrašą**.
 3. Įveskite savo VU el. pašto adresą ir paspauskite **Užsirašyti**.
-4. Lange pasirodys užrašas **Ačiū, kad užsirašei į laukimo sąrašą!**. Clerk taip pat atsiųs laišką „Tu jau VU Place laukimo sąraše“.
+4. Lange pasirodys užrašas **Ačiū, kad užsirašei į laukimo sąrašą!**. Clerk taip pat atsiųs laišką „Tu jau VU/place laukimo sąraše“.
 
 ![Svetainės https://vu.place prisijungimo ekranas](../assets/guides/sign-in.png)
 
@@ -29,7 +29,7 @@ Prisijungimą ir paskyras tvarko Clerk – išorinė prisijungimo paslauga. Cler
 
 ## Kvietimo priėmimas
 
-Kai komanda Jus patvirtina, Clerk atsiunčia laišką **Tavo vieta VU Place drobėje jau laukia**. Laiške nurodyta, kiek dienų kvietimas galioja.
+Kai komanda Jus patvirtina, Clerk atsiunčia laišką **Tavo vieta VU/place drobėje jau laukia**. Laiške nurodyta, kiek dienų kvietimas galioja.
 
 1. Laiške paspauskite **Priimti kvietimą**. Nuoroda atidaro `https://vu.place/sign-up`.
 2. Forma **Užpildyk trūkstamus laukus** prašo tik slaptažodžio: Jūsų adresą jau patvirtino kvietimas.
