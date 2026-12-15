@@ -1,6 +1,6 @@
 # Development
 
-Everything needed to work on mifplace locally. Production: [deploy/README.md](../deploy/README.md). API contract: [api.md](api.md).
+Everything needed to work on VU/place locally. Production: [deploy/README.md](../deploy/README.md). API contract: [api.md](api.md).
 
 ## Setup
 
@@ -119,7 +119,7 @@ Sign-in is Clerk's: Clerk keeps the accounts, the passwords and email codes, the
 
 ### Without access to the Clerk Dashboard
 
-Only the owner of the Clerk application "VU Place" sees its keys. A teammate does not need the Dashboard, only the development secret key:
+Only the owner of the Clerk application "VU/place" sees its keys. A teammate does not need the Dashboard, only the development secret key:
 
 1. Ask the owner for `CLERK_SECRET_KEY` of the **development** instance (`sk_test_…`). It comes in a private message or a password manager, never in git, an issue or a group chat.
 2. Set up as usual (`npm install`, `npm run setup`), then put the key into `.env`: `CLERK_SECRET_KEY=sk_test_…`. `CLERK_PUBLISHABLE_KEY` is already there from `.env.example`.

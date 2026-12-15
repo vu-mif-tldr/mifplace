@@ -74,7 +74,7 @@ with what to do if it was not the person, in the words of the sign-in windows:
 - The informal "tu", like the rest of the site.
 - Lithuanian plurals depend on the number (1 diena, 3 dienos, 10 dienų) and a template cannot
   choose: write `d.` after a number of days (`galioja {{invitation.expires_in_days}} d.`).
-- `{{app.name}}` ("VU Place") does not decline: put it where its case does not show, not where
+- `{{app.name}}` ("VU/place") does not decline: put it where its case does not show, not where
   the name itself would need an ending. Good: `prie {{app.name}}`, `į {{app.name}}`,
   `{{app.name}} drobėje`.
 - Clerk fills some values in English (`{{requested_at}}`, `{{session_created_at}}`,
