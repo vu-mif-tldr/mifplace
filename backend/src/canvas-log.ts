@@ -30,6 +30,8 @@ export interface RestoredCanvas {
   canvas: CanvasStore;
   // The last event of the saved canvas it started from; null when it replayed the whole log
   saved: Checkpoint | null;
+  // When that canvas was saved (Unix ms); null without one
+  savedAt: number | null;
   // Why the saved canvas was not used; undefined when it was
   skipped?: string;
   // Events applied from the log on top of the saved canvas (or all of them)
@@ -44,11 +46,16 @@ export function restoreCanvas(mifDb: MifDb, size: CanvasSize): RestoredCanvas {
   const skipped = whySkip(mifDb, size, saved);
   if (skipped !== undefined || !saved) {
     const canvas = new CanvasStore(size);
-    return { canvas, saved: null, skipped, replayed: replay(mifDb, canvas, 0) };
+    return { canvas, saved: null, savedAt: null, skipped, replayed: replay(mifDb, canvas, 0) };
   }
   const checkpoint = { eventId: saved.last_event_id, timestamp: saved.last_event_at };
   const canvas = CanvasStore.fromSaved(size, saved.pixels, checkpoint);
-  return { canvas, saved: checkpoint, replayed: replay(mifDb, canvas, checkpoint.eventId) };
+  return {
+    canvas,
+    saved: checkpoint,
+    savedAt: saved.saved_at,
+    replayed: replay(mifDb, canvas, checkpoint.eventId),
+  };
 }
 
 // Why the saved canvas cannot be the start, undefined when it can

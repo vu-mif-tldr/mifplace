@@ -313,6 +313,115 @@ Clerk jį kviečia, kai naudotojas ištrinamas (įvykis `user.deleted`), kad ser
 
 Po bet kokio atsakymo, kuris nėra `2xx`, Clerk vėliau siunčia įvykį dar kartą, todėl po `500` ar atmesto parašo (neteisinga paslaptis `app.env`) įvykis, ištaisius klaidą, neprarandamas. Parašas apima tikslius turinio baitus, todėl serveris jį tikrina prieš analizuodamas JSON. Žurnale kiekvienam įvykiui įrašoma viena eilutė su vietiniu naudotojo id, niekada su adresu: `Clerk webhook: user 42 was deleted in Clerk, the account is marked deleted`.
 
+### Būsena: `GET /health`
+
+Viešas, be sesijos ir be užklausų ribos: Docker `HEALTHCHECK` (kas 30 s), apkrovos testui ir išorinei stebėsenai. Todėl jis skaito tik tai, kas pigu (skaitiklius atmintyje, proceso atmintį, kelis `stat` kvietimus, `SELECT 1`), niekada nekreipia į Clerk ir nerodo nei klaidų pranešimų, nei failų vardų, nei nustatymų; jie yra [`GET /api/admin/health`](#būsena-administratoriams-get-apiadminhealth). Atsakymas niekada nesaugomas podėlyje (`Cache-Control: no-store`) ir baigiasi naujos eilutės simboliu, todėl po `curl -s` komandinės eilutės raginimas prasideda atskiroje eilutėje (taip pat ir `GET /api/admin/health`).
+
+```json
+{
+  "status": "ok",
+  "warnings": [],
+  "commit": "f31f091",
+  "DB": { "status": "ok", "latencyMs": "0.02" },
+  "WS": {
+    "open": 412,
+    "buffered": 0,
+    "bufferedMemory": 0,
+    "slowDropped": 0,
+    "overBudgetDropped": 0,
+    "terminated": 3
+  },
+  "uptimeSeconds": 86400,
+  "memory": { "rssMb": 180, "limitMb": 2048 },
+  "eventLoop": { "p99Ms": 3.4 },
+  "disk": { "freeMb": 31500 },
+  "canvas": { "unsavedEvents": 120, "saveFailing": false }
+}
+```
+
+| `status`   | HTTP  | Atvejis                                                              |
+| ---------- | ----- | -------------------------------------------------------------------- |
+| `ok`       | `200` | Viskas gerai                                                         |
+| `degraded` | `200` | Serveris veikia, bet tai, kas nurodyta `warnings`, reikia patikrinti |
+| `down`     | `503` | `SELECT 1` nepavyko: duomenų bazė neatsako (`DB.status` yra `down`)  |
+
+`degraded` sąmoningai yra `200`: Docker konteinerį laiko veikiančiu tinkamai ir neperkrauna, o išorinė stebėsena mato būseną ir priežastį. `warnings` pateikiami šia tvarka:
+
+| Perspėjimas           | Kada                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `disk_low`            | Duomenų bazės diske laisva mažiau nei 1 GiB. Diskui prisipildžius SQLite atmeta kiekvieną pikselį, nors `SELECT 1` dar atsako |
+| `memory_high`         | Rezidentinė atmintis viršija 80 % konteinerio ribos (`mem_limit`); pasiekus ribą konteineris nutraukiamas                     |
+| `event_loop_slow`     | Įvykių ciklo vėlavimo 99-asis procentilis per paskutinę minutę viršija 200 ms: laukia kiekviena užklausa ir žinutė            |
+| `canvas_save_failing` | Paskutinis drobės išsaugojimas kitam paleidimui nepavyko (MP-166); perspėjimas dingsta po kito sėkmingo išsaugojimo           |
+| `writes_failing`      | Per paskutines 5 minutes pikselio įrašymas nepavyko ne dėl pauzės, užrakto ar pakartoto `requestId`                           |
+
+Laukai:
+
+- `commit`: pirmieji 7 atvaizdo commit simboliai (`dev`, kai paleista ne iš Docker atvaizdo).
+- `DB.latencyMs`: kiek truko `SELECT 1`, eilutė su dviem skaitmenimis po kablelio.
+- `WS`: atviri WebSocket ryšiai, jiems eilėje laukiantys baitai ir jų užimama atmintis (bendras paketas skaičiuojamas vieną kartą), taip pat kiek klientų atjungta dėl per didelio lėtumo, viršyto atminties biudžeto ar negauto pong.
+- `uptimeSeconds`: nuo serverio paleidimo. Netikėtai mažas skaičius reiškia perkrovimą, pavyzdžiui, konteinerį, nutrauktą pasiekus atminties ribą.
+- `memory.rssMb`: proceso rezidentinė atmintis MiB; `limitMb`: konteinerio riba, `null`, kai jos nėra.
+- `eventLoop.p99Ms`: įvykių ciklo vėlavimas per paskutinę pilną minutę (pirmą minutę po paleidimo — iki šiol).
+- `disk.freeMb`: laisva vieta duomenų bazės diske; `disk` yra `null`, kai jos perskaityti nepavyksta.
+- `canvas.unsavedEvents`: įvykiai, kurių išsaugota drobė dar neturi ir kuriuos kitas paleidimas atkurtų iš žurnalo; `saveFailing` — kaip `canvas_save_failing`.
+
+Be stebėsenos objekto (atskirų maršrutų testuose) atsakymas baigiasi ties `WS`.
+
+#### Būsena administratoriams: `GET /api/admin/health`
+
+Ta pati patikra su viskuo, ką serveris apie save žino, [administratoriui](#administratoriai-apiadmin): pilni skaičiai baitais, klaidų pranešimai ir keli nustatymai. Kaip ir kiti administratoriaus maršrutai, jis yra už sesijos patikros ir administratoriaus užklausų ribos ir atsako `200`, kad ir kokia būsena (`401` be sesijos, `403` visiems kitiems).
+
+```json
+{
+  "success": true,
+  "status": "degraded",
+  "warnings": ["writes_failing"],
+  "commit": "f31f091",
+  "DB": { "status": "ok", "latencyMs": "0.02" },
+  "WS": { "open": 412, "...": "..." },
+  "startedAt": 1797347276436,
+  "uptimeSeconds": 86400,
+  "node": "v24.11.0",
+  "memory": {
+    "rss": 188743680,
+    "heapUsed": 61865984,
+    "heapTotal": 80740352,
+    "external": 9437184,
+    "arrayBuffers": 4194304,
+    "limit": 2147483648
+  },
+  "eventLoop": { "windowSeconds": 60, "p50Ms": 0.9, "p99Ms": 3.4, "maxMs": 12.1 },
+  "disk": { "freeBytes": 33030144000, "totalBytes": 84552294400 },
+  "database": { "bytes": 52428800, "walBytes": 4194304 },
+  "canvas": {
+    "lastEventId": 120345,
+    "lastEventAt": 1797347270000,
+    "savedUpTo": 120225,
+    "savedAt": 1797347100000,
+    "unsavedEvents": 120,
+    "lastSaveError": null
+  },
+  "writes": {
+    "failures": 1,
+    "lastFailure": { "at": 1797347200000, "message": "database or disk is full" }
+  },
+  "start": { "canvasLoadMs": 35, "canvasReplayedEvents": 1520 },
+  "clerkWebhook": true
+}
+```
+
+Laikai — Unix milisekundės, dydžiai — baitai. Be to, ką rodo `GET /health`:
+
+- `startedAt`, `node`: kada serveris paleistas ir jo Node versija.
+- `memory`: `process.memoryUsage()` be pakeitimų: rezidentinė atmintis, naudojamas ir rezervuotas V8 heap, atmintis už heap ribų ir vien Buffer objektuose; `limit` — konteinerio riba, `null`, kai jos nėra.
+- `eventLoop`: paskutinio pilno `windowSeconds` ilgio lango vėlavimo mediana, 99-asis procentilis ir didžiausias vėlavimas.
+- `disk`: laisva ir visa vieta; `database`: duomenų bazės failas ir jo įrašymo žurnalas (WAL).
+- `canvas`: paskutinis įvykis atmintyje ir jo laikas (`null` iki pirmo pikselio), paskutinis išsaugotos drobės įvykis ir kada ji išsaugota (`0` ir `null`, kai neišsaugota), taip pat paskutinis nepavykęs išsaugojimas, kuris lieka ir po vėlesnio sėkmingo (perspėjimas dingsta).
+- `writes`: nuo paleidimo nepavykę pikselių įrašymai, neskaitant pauzės, užrakto ir pakartoto `requestId`, ir paskutinis iš jų. Kiekvienas taip pat įrašomas į žurnalą kaip `Insert failed:`.
+- `start`: kiek paleidžiant truko drobės sukūrimas atmintyje ir kiek įvykių atkurta iš žurnalo.
+- `clerkWebhook`: ar įjungtas `POST /api/webhooks/clerk` (`CLERK_WEBHOOK_SIGNING_SECRET`).
+
 ### Administratoriai: `/api/admin/*`
 
 Ką administratorius gali daryti su paskyromis (FR-13), pauze (FR-16) ir drobe (FR-15, FR-17). Administratoriaus ekranų dar nėra: maršrutai kviečiami su administratoriaus Clerk sesija, pavyzdžiui, iš puslapio naršyklės konsolės, kur naršyklė Clerk slapuką `__session` siunčia pati. Kiekvienas veiksmas įrašomas į lentelę `admin_log` (kas, ką, kam, kada; pauzės pakeitimas — su nauja reikšme, drobės veiksmas — su detalėmis JSON formatu).
@@ -329,6 +438,7 @@ Ką administratorius gali daryti su paskyromis (FR-13), pauze (FR-16) ir drobe (
 | `POST /api/admin/locks`                  | `{ "area" }`       | Užrakina sritį: nuo kito pikselio ten pikselius dėti gali tik administratoriai (`201`)                 |
 | `DELETE /api/admin/locks/:id`            | nėra               | Panaikina užraktą                                                                                      |
 | `POST /api/admin/restore`                | žr. toliau         | [Atkuria sritį](#srities-atkūrimas) tokią, kokia ji buvo tam tikru momentu                             |
+| `GET /api/admin/health`                  | nėra               | [Serverio būsena](#būsena-administratoriams-get-apiadminhealth) su detalėmis                           |
 
 `:id` yra paskyros `id` iš paieškos. Paieška atsako `{"success":true,"users":[...]}`, kiti maršrutai — `{"success":true,"user":{...}}` su paskyra po veiksmo (`sessions/end` prideda `ended`, žr. toliau):
 

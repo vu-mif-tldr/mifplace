@@ -130,6 +130,7 @@ describe('restoreCanvas (MP-166)', () => {
 
     const restored = restoreCanvas(mif, size);
     assert.equal(restored.saved, null);
+    assert.equal(restored.savedAt, null);
     assert.equal(restored.skipped, 'no saved canvas');
     assert.equal(restored.replayed, 2);
     assert.deepEqual(restored.canvas.snapshot(), loadCanvas(mif, size).snapshot());
@@ -159,6 +160,8 @@ describe('restoreCanvas (MP-166)', () => {
 
     const restored = restoreCanvas(mif, size);
     assert.deepEqual(restored.saved, { eventId: 500, timestamp: 1000 + 500 * 7 });
+    // When it was saved, for GET /health (the saver here uses the clock)
+    assert.equal(typeof restored.savedAt, 'number');
     assert.equal(restored.skipped, undefined);
     assert.equal(restored.replayed, 300);
     assert.deepEqual(restored.canvas.snapshot(), loadCanvas(mif, size).snapshot());

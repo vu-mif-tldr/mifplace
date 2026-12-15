@@ -1,6 +1,7 @@
 import type { CanvasSnapshotRow } from '@mifplace/db';
 import type { CanvasStore } from './canvas-state.js';
 import { wholeNumber } from './env-number.js';
+import type { CanvasSaveStatus, Failure } from './health.js';
 import type { Checkpoint } from './live/protocol.js';
 
 // Saving the canvas now and then (MP-166), so the next start replays only the events after it
@@ -43,8 +44,15 @@ export interface CanvasSnapshotStore {
   saveCanvasSnapshot(snapshot: CanvasSnapshotRow): void;
 }
 
+// The canvas already in the database: its checkpoint and, when known, when it was written
+export interface SavedCanvas extends Checkpoint {
+  savedAt?: number | null;
+}
+
 export class CanvasSaver {
   private saved: Checkpoint;
+  private savedAt: number | null;
+  private lastError: Failure | null = null;
   private sinceSave = 0;
   private timer: NodeJS.Timeout | undefined;
 
@@ -54,10 +62,16 @@ export class CanvasSaver {
     private readonly store: CanvasSnapshotStore,
     private readonly canvas: CanvasStore,
     private readonly options: CanvasSnapshotOptions,
-    saved: Checkpoint,
+    saved: SavedCanvas,
     private readonly clock: () => number = Date.now
   ) {
-    this.saved = { ...saved };
+    this.saved = { eventId: saved.eventId, timestamp: saved.timestamp };
+    this.savedAt = saved.eventId === 0 ? null : (saved.savedAt ?? null);
+  }
+
+  // For GET /health: what is saved and whether the last save failed
+  status(): CanvasSaveStatus {
+    return { savedUpTo: this.saved.eventId, savedAt: this.savedAt, lastError: this.lastError };
   }
 
   // The last saved checkpoint
@@ -93,6 +107,7 @@ export class CanvasSaver {
     this.sinceSave = 0;
     if (eventId === 0) return false;
     if (eventId === this.saved.eventId && timestamp === this.saved.timestamp) return false;
+    const at = this.clock();
     try {
       this.store.saveCanvasSnapshot({
         last_event_id: eventId,
@@ -100,13 +115,16 @@ export class CanvasSaver {
         width: this.canvas.size.width,
         height: this.canvas.size.height,
         pixels: this.canvas.pixelBytes(),
-        saved_at: this.clock(),
+        saved_at: at,
       });
     } catch (error) {
-      console.error(`Cannot save the canvas at event ${eventId}: ${(error as Error).message}`);
+      const message = (error as Error).message;
+      console.error(`Cannot save the canvas at event ${eventId}: ${message}`);
+      this.lastError = { at, message };
       return false;
     }
     this.saved = { eventId, timestamp };
+    this.savedAt = at;
     return true;
   }
 }

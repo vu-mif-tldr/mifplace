@@ -20,6 +20,7 @@ import { forgetUsersDeletedInClerk, type ClerkUserDirectory } from './auth/clerk
 import { adminEmailsFromEnv, emailDomainsFromEnv } from './auth/config.js';
 import { liveOptionsFromEnv } from './live/config.js';
 import { readHistoryPage } from './history.js';
+import { HealthMonitor } from './health.js';
 import { rateLimitsFromEnv } from './rate-limits.js';
 import type { TrustProxy } from './live/gateway.js';
 import { startLiveServer, type LiveStats } from './live/live-server.js';
@@ -132,7 +133,9 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
       mifDb,
       canvas,
       snapshotOptions,
-      restored.saved ?? { eventId: 0, timestamp: 0 }
+      restored.saved
+        ? { ...restored.saved, savedAt: restored.savedAt }
+        : { eventId: 0, timestamp: 0 }
     );
     saver.save();
 
@@ -196,6 +199,14 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     saver.noteEvent();
   }
 
+  // What GET /health and GET /api/admin/health report about the process, the disk and the canvas
+  const health = new HealthMonitor({
+    dbPath,
+    canvas: () => ({ checkpoint: canvas.checkpoint, save: saver.status() }),
+    start: { canvasLoadMs: Math.round(canvasLoadMs), canvasReplayedEvents },
+    clerkWebhook: resolvedAuthOptions.webhookSigningSecret !== undefined,
+  });
+
   const app = createApp({
     commit: process.env.APP_COMMIT,
     canvasSize,
@@ -210,6 +221,7 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     // The history for the History mode of the page (MP-111)
     getHistory: (after) => readHistoryPage(mifDb, after),
     getLiveStats: () => live.stats(),
+    health,
     rateLimits,
     trustProxy,
     auth: resolvedAuthOptions,
@@ -253,6 +265,7 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     console.error(`Cannot listen on http://${hostname}:${PORT}/: ${(error as Error).message}`);
     live.close();
     saver.stop();
+    health.stop();
     db.close();
     process.exit(1);
   }
@@ -288,6 +301,7 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
     // Save the canvas now, in case the HTTP server does not finish before Docker kills the
     // process, and again once the last request is done, if one still placed a pixel
     saver.stop();
+    health.stop();
     saveAtShutdown();
 
     // Stop HTTP server and then close the database.

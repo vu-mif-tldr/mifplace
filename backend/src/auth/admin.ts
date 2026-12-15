@@ -30,6 +30,7 @@ import {
   type RestoreAreaResponse,
 } from '@mifplace/shared';
 import type { PixelCooldown } from '../cooldown.js';
+import { sendHealth, type AdminHealth } from '../health.js';
 import { FORM_BODY_LIMIT, jsonBody } from '../request-limits.js';
 import { perClient, type RateLimits } from '../rate-limits.js';
 import { sessionUser } from './guard.js';
@@ -93,6 +94,8 @@ export interface AdminOptions {
   clerkTimeoutMs?: number;
   // Left out, the lock and restore routes do not exist
   canvas?: AdminCanvas;
+  // What the server knows about itself, for GET /api/admin/health; left out, that route does not exist
+  health?: () => AdminHealth;
   now?: () => number;
 }
 
@@ -104,6 +107,7 @@ type AdminResponse = Response<
   | AdminLocksResponse
   | AdminLockResponse
   | RestoreAreaResponse
+  | AdminHealth
   | AuthErrorResponse
 >;
 
@@ -168,6 +172,7 @@ export function createAdminRouter(
     clerk,
     clerkTimeoutMs = CLERK_TIMEOUT_MS,
     canvas,
+    health,
     now = Date.now,
   }: AdminOptions,
   limits: Pick<RateLimits, 'adminPerMinute'>
@@ -320,6 +325,10 @@ export function createAdminRouter(
     defaultCooldownMs: cooldown.defaultMs,
     setByAdmin: cooldown.setByAdmin(),
   });
+
+  // GET /health with the details: memory, event loop, disk, database files, the saves of the
+  // canvas and the failed inserts with their messages (docs/api.md, "Health")
+  if (health) router.get('/health', (_req, res) => sendHealth(res, 200, health()));
 
   // The cooldown between two pixels, for everybody but the administrators.
   router.get('/cooldown', (_req, res: AdminResponse) => res.json(cooldownAnswer()));
