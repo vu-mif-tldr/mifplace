@@ -55,6 +55,8 @@ const { liveStats, ...started } = await startServer({ clerk: loadClerk() });
 const startup = {
   ...started,
   node: `${process.version} ${process.platform}-${process.arch}`,
+  // Its own limit of sockets, when set (up.sh --ws-limit): the run on the VM records it
+  ...(process.env.WS_MAX_CONNECTIONS ? { wsLimit: Number(process.env.WS_MAX_CONNECTIONS) } : {}),
 };
 report('startup', startup);
 

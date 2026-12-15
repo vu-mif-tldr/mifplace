@@ -10,6 +10,8 @@ import {
   serverStats,
   spikeOf,
   stressOf,
+  unexpectedOf,
+  describeUnexpected,
   type K6Summary,
   type Result,
 } from './summary.js';
@@ -245,5 +247,47 @@ describe('renderMarkdown', () => {
     const server = serverStats([]);
     expect(renderMarkdown({ ...base, k6Exit: 0, server })).toContain('Thresholds: all met.');
     expect(renderMarkdown({ ...base, server })).not.toContain('Thresholds');
+  });
+});
+
+describe('unexpectedOf', () => {
+  test('the unexpected answers by status and code, the unlisted ones as other', () => {
+    const u = unexpectedOf({
+      metrics: {
+        unexpected_answers: { count: 150, rate: 1 },
+        'unexpected_answers{status:429}': { count: 139, rate: 1 },
+        'unexpected_answers{status:503}': { count: 9, rate: 0 },
+        'unexpected_answers{status:500}': { count: 0, rate: 0 },
+        'unexpected_answers{code:cooldown}': { count: 139, rate: 1 },
+        'unexpected_answers{code:locked}': { count: 0, rate: 0 },
+        'unexpected_answers{from:elsewhere}': { count: 9, rate: 0 },
+      },
+    });
+    expect(u).toEqual({
+      total: 150,
+      byStatus: { '429': 139, '503': 9 },
+      other: 2,
+      byCode: { cooldown: 139 },
+      notFromApp: 9,
+    });
+    expect(describeUnexpected(u!)).toBe(
+      "150: 429 ×139, 503 ×9, other ×2; the app's codes cooldown ×139; not from the app 9"
+    );
+  });
+
+  test('none, and nothing for a summary from before the metric', () => {
+    const none = unexpectedOf({ metrics: { unexpected_answers: { count: 0, rate: 0 } } });
+    expect(describeUnexpected(none!)).toBe('none');
+    expect(unexpectedOf({ metrics: {} })).toBeUndefined();
+  });
+
+  test('no answer at all is status 0', () => {
+    const u = unexpectedOf({
+      metrics: {
+        unexpected_answers: { count: 3, rate: 0 },
+        'unexpected_answers{status:0}': { count: 3, rate: 0 },
+      },
+    });
+    expect(describeUnexpected(u!)).toBe('3: no answer ×3; not from the app 0');
   });
 });

@@ -91,6 +91,17 @@ export interface SpikeStats {
 }
 
 // One start of the server: how it built the canvas in memory (BootResult of backend/src/boot.ts)
+// The answers other than the expected one (mifplace.js, unexpected_answers): by status (0 is
+// no answer at all), by the app's error code, and how many were not the app's JSON (a page of
+// Cloudflare or Caddy). Statuses outside the script's list are counted as other.
+export interface UnexpectedAnswers {
+  total: number;
+  byStatus: Record<string, number>;
+  other: number;
+  byCode: Record<string, number>;
+  notFromApp: number;
+}
+
 export interface StartStats {
   canvasLoadMs: number;
   // The last event of the canvas, where the live stream starts
@@ -128,6 +139,7 @@ export interface Result {
   endpoints: Partial<Record<(typeof ENDPOINTS)[number], Latency>>;
   spike?: SpikeStats;
   live?: LiveStats;
+  unexpected?: UnexpectedAnswers;
   stress?: StressStep[];
   server: ServerStats;
 }
@@ -162,6 +174,45 @@ export function endpointsOf(summary: K6Summary): Result['endpoints'] {
     if (latency) endpoints[name] = latency;
   }
   return endpoints;
+}
+
+export function unexpectedOf(summary: K6Summary): UnexpectedAnswers | undefined {
+  const all = summary.metrics.unexpected_answers;
+  if (!all) return undefined;
+  const byStatus: Record<string, number> = {};
+  const byCode: Record<string, number> = {};
+  for (const [key, metric] of Object.entries(summary.metrics)) {
+    const count = num(metric?.count);
+    if (count === 0) continue;
+    const status = /^unexpected_answers\{status:(\d+)\}$/.exec(key)?.[1];
+    if (status !== undefined) byStatus[status] = count;
+    const code = /^unexpected_answers\{code:([a-z_]+)\}$/.exec(key)?.[1];
+    if (code !== undefined) byCode[code] = count;
+  }
+  const total = num(all.count);
+  const listed = Object.values(byStatus).reduce((a, b) => a + b, 0);
+  return {
+    total,
+    byStatus,
+    other: Math.max(0, total - listed),
+    byCode,
+    notFromApp: num(summary.metrics['unexpected_answers{from:elsewhere}']?.count),
+  };
+}
+
+// "429 ×139 (code cooldown ×139), 503 ×9, not from the app 9", or none
+export function describeUnexpected(u: UnexpectedAnswers): string {
+  if (u.total === 0) return 'none';
+  const parts = Object.entries(u.byStatus)
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([status, count]) => `${status === '0' ? 'no answer' : status} ×${count}`);
+  if (u.other > 0) parts.push(`other ×${u.other}`);
+  const codes = Object.entries(u.byCode).map(([code, count]) => `${code} ×${count}`);
+  return [
+    `${u.total}: ${parts.join(', ')}`,
+    ...(codes.length > 0 ? [`the app's codes ${codes.join(', ')}`] : []),
+    `not from the app ${u.notFromApp}`,
+  ].join('; ');
 }
 
 export function liveOf(summary: K6Summary): LiveStats | undefined {
@@ -411,6 +462,7 @@ export function renderMarkdown(result: Result): string {
 
   const s = result.server;
   const facts: string[] = [];
+  if (result.unexpected) facts.push(`unexpected answers: ${describeUnexpected(result.unexpected)}`);
   if (result.startup) {
     facts.push(`start: ${describeStart(result.startup)}`);
     if (result.startup.restart) facts.push(`restart: ${describeStart(result.startup.restart)}`);
