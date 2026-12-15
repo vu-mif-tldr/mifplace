@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import http, { type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,8 @@ import { createApp, listen } from './app.js';
 import { serializeCanvas } from './canvas-state.js';
 
 // The page and its files (frontend/dist): the page, the sign-up page of an invitation (the
-// same page), the rules and the privacy policy (FR-26) and the 404 page for everything else.
+// same page), the rules and the privacy policy (FR-26), the bundle in assets/ kept for a year
+// (MP-64) and the 404 page for everything else.
 // No route here asks for a session: the app is made without Clerk.
 
 let dir: string;
@@ -21,6 +22,9 @@ beforeAll(async () => {
   writeFileSync(path.join(dir, '404.html'), '<p>not found</p>');
   writeFileSync(path.join(dir, 'terms.html'), '<p>the rules</p>');
   writeFileSync(path.join(dir, 'privacy.html'), '<p>the privacy policy</p>');
+  writeFileSync(path.join(dir, 'favicon.svg'), '<svg/>');
+  mkdirSync(path.join(dir, 'assets'));
+  writeFileSync(path.join(dir, 'assets', 'index-Cus4Ib7p.js'), 'console.log(1);');
   const app = createApp({
     canvasSize: { width: 10, height: 10 },
     palette: [{ id: 0, color: '#000000' }],
@@ -41,6 +45,12 @@ afterAll(async () => {
 async function get(url: string) {
   const response = await fetch(`${base}${url}`);
   return { status: response.status, text: await response.text() };
+}
+
+async function cacheControl(url: string) {
+  const response = await fetch(`${base}${url}`);
+  await response.arrayBuffer();
+  return { status: response.status, cacheControl: response.headers.get('cache-control') };
 }
 
 describe('pages', () => {
@@ -72,4 +82,27 @@ describe('pages', () => {
       expect(await get(url)).toEqual({ status: 404, text: '<p>not found</p>' });
     }
   );
+
+  // A file in assets/ has a hash of its content in its name (Vite), so it may be kept for a
+  // year. Everything else may change under the same name with the next release and is checked
+  // again on every visit.
+  describe('caching', () => {
+    it('keeps a file of the bundle for a year', async () => {
+      expect(await cacheControl('/assets/index-Cus4Ib7p.js')).toEqual({
+        status: 200,
+        cacheControl: 'public, max-age=31536000, immutable',
+      });
+    });
+
+    it.each(['/', '/favicon.svg', '/terms'])('has %s checked again on every visit', async (url) => {
+      expect(await cacheControl(url)).toEqual({ status: 200, cacheControl: 'public, max-age=0' });
+    });
+
+    it('answers a file of an older build with the 404 page, not kept', async () => {
+      const response = await fetch(`${base}/assets/index-0ld8u1ld.js`);
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe('<p>not found</p>');
+      expect(response.headers.get('cache-control')).not.toContain('immutable');
+    });
+  });
 });
