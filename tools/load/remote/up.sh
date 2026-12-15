@@ -3,7 +3,12 @@
 # `npm run load -- <scenario> --target https://load.vu.place` (docs/load-test.md, "On the VM").
 # The owner runs it on the server:
 #
-#   sudo bash ~/mifplace-load/up.sh <allowed address> [<allowed address>…]
+#   sudo bash ~/mifplace-load/up.sh [--ws-limit <n>] <allowed address> [<allowed address>…]
+#
+# --ws-limit: the load server refuses WebSockets above n with 503 (WS_MAX_CONNECTIONS, 2000
+# without it), as Cloudflare does above its own limit: the users above it poll GET /api/events,
+# so `live --poll` tests the polling through Cloudflare even where Cloudflare refuses nothing
+# (MP-163).
 #
 # The addresses are the only clients Caddy lets through (the load server believes anyone who
 # says "Bearer load-<n>"), as Cloudflare reports them: https://vu.place/cdn-cgi/trace, "ip=".
@@ -27,7 +32,13 @@ NAME=mifplace-load
 IMAGE=mifplace-load:remote
 
 [[ $EUID -eq 0 ]] || { echo "Run it with sudo"; exit 1; }
-[[ $# -ge 1 ]] || { echo "Usage: sudo bash $0 <allowed address> [...]"; exit 1; }
+WS_LIMIT=2000
+if [[ ${1-} == --ws-limit ]]; then
+  [[ ${2-} =~ ^[1-9][0-9]{0,5}$ ]] || { echo "--ws-limit takes a number of sockets"; exit 1; }
+  WS_LIMIT=$2
+  shift 2
+fi
+[[ $# -ge 1 ]] || { echo "Usage: sudo bash $0 [--ws-limit <n>] <allowed address> [...]"; exit 1; }
 for ip in "$@"; do
   [[ $ip =~ ^[0-9a-fA-F:.]+(/[0-9]{1,3})?$ ]] || { echo "Not an address: $ip"; exit 1; }
 done
@@ -54,6 +65,7 @@ docker run -d --name "$NAME" --restart no \
   -e HOST=0.0.0.0 -e PORT=3100 -e LOAD_PROBE_PORT=3101 \
   -e DB_PATH=/tmp/run.db -e LOAD_SEED=2000,1000000,128x128 \
   -e TRUST_PROXY=uniquelocal -e PIXEL_COOLDOWN_SECONDS=60 -e ALLOWED_EMAIL_DOMAINS=vu.lt \
+  -e WS_MAX_CONNECTIONS="$WS_LIMIT" \
   --log-opt max-size=10m --log-opt max-file=2 \
   "$IMAGE" >/dev/null
 for _ in $(seq 1 60); do

@@ -45,6 +45,7 @@ import { seedLoadDb } from './seed.js';
 import {
   endpointsOf,
   liveOf,
+  unexpectedOf,
   renderMarkdown,
   describeStart,
   spikeOf,
@@ -109,7 +110,7 @@ if (target && !/^https?:\/\/[^/]+$/.test(target)) {
   process.exit(1);
 }
 if (target && opts['ws-limit']) {
-  console.error("--ws-limit sets the local server; with --target the limit is Cloudflare's");
+  console.error('--ws-limit sets the local server; on the VM it is up.sh --ws-limit');
   process.exit(1);
 }
 if (opts.ip !== undefined && opts.ip !== '4' && opts.ip !== '6') {
@@ -149,7 +150,11 @@ const serverLog = fs.createWriteStream(path.join(outDir, 'server.log'));
 
 // What server.ts reports: the BootResult of the backend and its Node
 type Startup = Pick<StartStats, 'canvasLoadMs' | 'lastEventId'> &
-  Partial<Pick<StartStats, 'canvasSavedUpTo' | 'canvasReplayedEvents'>> & { node?: string };
+  Partial<Pick<StartStats, 'canvasSavedUpTo' | 'canvasReplayedEvents'>> & {
+    node?: string;
+    // The load server's WS_MAX_CONNECTIONS, when it was set (up.sh --ws-limit on the VM)
+    wsLimit?: number;
+  };
 
 // The load server of the run, wherever it runs
 interface LoadServer {
@@ -508,6 +513,7 @@ try {
       ...(scenario === 'live' && opts.sockets ? { sockets: Number(opts.sockets) } : {}),
       ...(scenario === 'live' && opts.poll ? { poll: 'GET /api/events when refused' } : {}),
       ...(opts['ws-limit'] ? { wsLimit: Number(opts['ws-limit']) } : {}),
+      ...(target && startup.wsLimit !== undefined ? { wsLimit: startup.wsLimit } : {}),
       ...(opts.ip ? { ip: `IPv${opts.ip} only` } : {}),
       ...(scenario === 'spike'
         ? { connections: opts.cold ? 'opened in the spike' : 'opened before' }
@@ -550,6 +556,7 @@ try {
     endpoints: endpointsOf(summary),
     spike: spikeOf(summary),
     live: liveOf(summary),
+    unexpected: unexpectedOf(summary),
     stress:
       scenario === 'stress'
         ? stressOf(summary, samples, steps, Number(opts['step-s']), placingAt)

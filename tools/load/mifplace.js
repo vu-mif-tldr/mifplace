@@ -74,6 +74,26 @@ const wsDelivery = new Trend('ws_delivery_ms', true);
 const CLOCK_OFFSET_MS = Number(__ENV.CLOCK_OFFSET_MS || 0);
 // Requests without any answer (status 0): the connection was refused or reset
 const networkErrors = new Counter('network_errors');
+// Answers other than the expected one, tagged with their status, the app's error code (the
+// "code" of its JSON body, e.g. cooldown) and from:elsewhere when the body is not the app's
+// JSON (a page of Cloudflare or Caddy). Only the tags listed here get a line in the summary
+// (a threshold on each, see thresholds()); summary.ts counts the rest as other.
+const unexpected = new Counter('unexpected_answers');
+const UNEXPECTED_STATUSES = [
+  0, 400, 401, 403, 404, 408, 409, 413, 423, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524,
+];
+const APP_CODES = [
+  'banned',
+  'cooldown',
+  'forbidden',
+  'forbidden_origin',
+  'history_changed',
+  'internal',
+  'invalid_request',
+  'locked',
+  'request_id_reused',
+  'unauthenticated',
+];
 const wsEvents = new Counter('ws_events');
 // Events a page did not get: a hole between two batches it received
 const wsMissed = new Counter('ws_events_missed');
@@ -174,6 +194,11 @@ function thresholds() {
     t[`http_req_failed{name:${name}}`] = ['rate>=0'];
     t[`http_reqs{name:${name}}`] = ['count>=0'];
   }
+  t.unexpected_answers = ['count>=0'];
+  for (const status of UNEXPECTED_STATUSES)
+    t[`unexpected_answers{status:${status}}`] = ['count>=0'];
+  for (const code of APP_CODES) t[`unexpected_answers{code:${code}}`] = ['count>=0'];
+  t['unexpected_answers{from:elsewhere}'] = ['count>=0'];
   if (SCENARIO === 'steady' || SCENARIO === 'live') {
     // The acceptance criteria of MP-66
     t['http_req_duration{name:POST /api/pixels}'] = ['p(95)<100'];
@@ -249,6 +274,27 @@ function expect(response, label, status) {
     }
   }
   check(response, { [`${label} ${status}`]: (r) => r.status === status });
+  if (response.status !== status) unexpected.add(1, unexpectedTags(response));
+}
+
+// What an unexpected answer was: its status, the app's error code if the body was kept
+// (responseType 'text') and is the app's JSON, and whether it came from elsewhere
+function unexpectedTags(response) {
+  const tags = { status: String(response.status) };
+  if (response.status === 0) return tags;
+  if (!/json/i.test(response.headers['Content-Type'] || '')) {
+    tags.from = 'elsewhere';
+    return tags;
+  }
+  if (typeof response.body === 'string') {
+    try {
+      const code = JSON.parse(response.body).code;
+      if (typeof code === 'string') tags.code = code;
+    } catch {
+      // Not JSON after all: the status says enough
+    }
+  }
+  return tags;
 }
 
 function get(n, path) {
@@ -294,6 +340,8 @@ function placePixel(n, cells) {
   const response = http.post(`${BASE}/api/pixels`, body, {
     headers: { ...headers(n), 'Content-Type': 'application/json' },
     tags: { name: 'POST /api/pixels' },
+    // The body says why a pixel was refused (code cooldown, locked, …): a few hundred bytes
+    responseType: 'text',
   });
   expect(response, 'pixel', 201);
 }
