@@ -97,6 +97,9 @@ export const authTexts = {
   signIn: 'Prisijungti',
   joinWaitlist: 'Užsirašyti į laukimo sąrašą',
   audience: 'Skirta VU bendruomenei: reikės @vu.lt el. pašto.',
+  // Under the refusal of a blocked account, before the contact address: the same promise as
+  // the rules (terms.html, section 6)
+  bannedAppeal: 'Jei manai, kad užblokuotas be reikalo, parašyk mums ir sprendimą peržiūrėsime:',
   invalidEmail: 'Įvesk el. pašto adresą.',
 
   // VU email verification gate for users signed in via a non-VU social account

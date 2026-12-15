@@ -81,6 +81,18 @@ describe('AuthScreen', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain(authError('banned'));
     expect(wrapper.find('.clerk-user-button').exists()).toBe(true);
     expect(wrapper.find('input[type="email"]').exists()).toBe(false);
+
+    // Where to ask for the block to be reviewed
+    expect(wrapper.get('.contact').text()).toContain(t.bannedAppeal);
+    const mail = wrapper.get('a.mail');
+    expect(mail.attributes('href')).toBe('mailto:privacy@vu.place');
+    expect(mail.text()).toBe('privacy@vu.place');
+  });
+
+  it('gives the contact address only to a blocked account', () => {
+    const wrapper = mount(AuthScreen, { props: { deniedCode: 'internal' } });
+    expect(wrapper.get('[role="alert"]').text()).toContain(authError('internal'));
+    expect(wrapper.find('a.mail').exists()).toBe(false);
   });
 
   it('gates access on verifying a @vu.lt or @*.vu.lt email (rejecting non-VU and "+" emails)', async () => {

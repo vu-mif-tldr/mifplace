@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Show, SignInButton, UserButton, useClerk, useUser } from '@clerk/vue';
 import {
   AccountEmailSchema,
+  CONTACT_EMAIL,
   hasSubaddress,
   isAllowedEmail,
   type AuthErrorCode,
@@ -17,7 +18,8 @@ import PixelField from './PixelField.vue';
 //    waitlist mode, so a newcomer asks to join and signs up once approved.
 // 2. Signed in without a verified @vu.lt / @*.vu.lt email: an inline VU email verification
 //    gate backed by Clerk's EmailAddress OTP flow.
-// 3. Denied for another reason (e.g. banned): refusal notice + Clerk UserButton.
+// 3. Denied for another reason (e.g. banned): refusal notice + Clerk UserButton. A blocked
+//    account is also told where to ask for the block to be reviewed.
 const props = defineProps<{
   deniedCode?: AuthErrorCode;
 }>();
@@ -218,6 +220,10 @@ function resetEmailStep() {
 
       <section v-else-if="deniedMessage" class="panel" role="alert">
         <p class="message error">{{ deniedMessage }}</p>
+        <p v-if="deniedCode === 'banned'" class="lead contact">
+          {{ t.bannedAppeal }}
+          <a class="mail" :href="`mailto:${CONTACT_EMAIL}`">{{ CONTACT_EMAIL }}</a>
+        </p>
         <Show when="signed-in">
           <div class="account">
             <UserButton />
@@ -521,6 +527,18 @@ h2 {
 }
 
 .link:hover:not(:disabled) {
+  text-decoration-color: #ffffff;
+}
+
+/* The contact address under the refusal of a blocked account */
+.mail {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 35%);
+  text-underline-offset: 4px;
+}
+
+.mail:hover {
   text-decoration-color: #ffffff;
 }
 
