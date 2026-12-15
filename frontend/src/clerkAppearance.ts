@@ -1,3 +1,5 @@
+import { PRIVACY_PATH, TERMS_PATH } from '@mifplace/shared';
+
 // The look of Clerk's own windows (sign-in, waitlist, user menu and profile), passed to
 // clerkPlugin in main.ts. Without it they follow the system's light or dark mode in Clerk's
 // grey; here they are cards of the page like the one of the sign-in screen: deep bordo, white
@@ -30,6 +32,9 @@ export const clerkAppearance = {
     // The sign of the site, transparent (npm run icons -w tools); logo.png, the same, is set in
     // the Clerk Dashboard for the emails and the Account Portal
     logoImageUrl: '/logo.svg',
+    // The links "Sąlygos" and "Privatumas" in the footer of Clerk's windows (FR-26)
+    termsPageUrl: TERMS_PATH,
+    privacyPageUrl: PRIVACY_PATH,
   },
   elements: {
     card: { border: '1px solid rgb(255 255 255 / 12%)' },

@@ -1,8 +1,30 @@
 import vue from '@vitejs/plugin-vue';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { LEGAL_PAGES } from '../shared/src/legal.ts';
+
+// The rules and the privacy policy at their addresses in the dev server too, as the backend
+// serves them (backend/src/app.ts): /terms is public/terms.html. Without it the dev server
+// would answer /terms with the app.
+function legalPages(): Plugin {
+  return {
+    name: 'mifplace-legal-pages',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const url = req.url ?? '';
+        const queryAt = url.includes('?') ? url.indexOf('?') : url.length;
+        const route = url.slice(0, queryAt).replace(/(.)\/$/, '$1');
+        // A path starts with "/", so no key of Object.prototype can match
+        const file = (LEGAL_PAGES as Record<string, string>)[route];
+        if (file) req.url = `/${file}${url.slice(queryAt)}`;
+        next();
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), legalPages()],
   // The commit of the build (docs/development.md, "Versions"): APP_COMMIT from the Docker
   // build, "dev" everywhere else
   define: {

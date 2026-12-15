@@ -1,0 +1,240 @@
+<!doctype html>
+<!-- The privacy policy (FR-26, MP-168), at /privacy (backend/src/app.ts serves it without a
+     session). A page of its own outside the app like 404.html; the look is legal.css. It must say
+     what the code does with personal data: change it with the code (users, events, admin_log,
+     the logs, Clerk, the deleted accounts of backend/src/auth/clerk-deleted.ts). -->
+<html lang="lt">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#7a003f" />
+    <title>Privatumo politika · VU Place</title>
+    <meta name="description" content="Kokius duomenis VU Place renka, kam juos naudoja, kiek laiko saugo ir kokias teises turi." />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+
+  <body>
+    <main>
+      <div class="top">
+        <a class="brand" href="/"><img src="/logo.svg" alt="" />VU Place</a>
+        <a class="back" href="/">Į drobę</a>
+      </div>
+
+      <h1>Privatumo politika</h1>
+      <p class="updated">Galioja nuo 2026 m. gruodžio 15 d.</p>
+
+      <div class="summary">
+        <p><strong>Trumpai:</strong></p>
+        <ul>
+          <li>Saugome tavo VU el. pašto adresą ir pikselius, kuriuos padėjai. Vardo neklausiame.</li>
+          <li>Kiti naudotojai nemato, kas padėjo kurį pikselį.</li>
+          <li>Prisijungimą tvarko Clerk, svetainę saugo Cloudflare, serveris yra Vokietijoje.</li>
+          <li>Jokios reklamos, analitikos ar sekimo slapukų.</li>
+          <li>
+            Ištrynus paskyrą, adresą ir blokavimą saugome dar metus, kad užblokuotas žmogus negrįžtų
+            su nauja paskyra.
+          </li>
+        </ul>
+      </div>
+
+      <h2>1. Kas tvarko tavo duomenis</h2>
+      <p>
+        Duomenų valdytojas yra <strong>Dmitrij Kosmakov</strong>, VU Place projekto koordinatorius
+        (fizinis asmuo). VU Place yra neoficialus Vilniaus universiteto Matematikos ir informatikos
+        fakulteto studentų komandos projektas; Vilniaus universitetas tavo duomenų šioje svetainėje
+        netvarko.
+      </p>
+      <p>
+        Dėl bet kokių klausimų apie savo duomenis rašyk adresu
+        <a href="mailto:privacy@vu.place">privacy@vu.place</a>.
+      </p>
+
+      <h2>2. Kokius duomenis renkame ir kodėl</h2>
+
+      <h3>Paskyra</h3>
+      <p>
+        Paskyras tvarko paslaugų teikėjas Clerk. Jis saugo tavo el. pašto adresą, slaptažodį (tik
+        jo maišą, slaptažodžio niekas nemato), prieigos raktus (passkeys), sesijas ir su jomis
+        susijusius duomenis: IP adresą, naršyklę ir įrenginį. Jei užsirašai į laukimo sąrašą, Clerk
+        saugo ir to įrašo adresą. Clerk siunčia patvirtinimo kodus, kvietimus ir pranešimus apie
+        prisijungimą iš naujo įrenginio.
+      </p>
+      <p>
+        Mūsų serveryje kiekvienam žmogui yra viena paskyros eilutė: Clerk paskyros ID, patvirtintas
+        VU el. pašto adresas, vaidmuo (naudotojas ar administratorius), sukūrimo ir patvirtinimo
+        laikas, blokavimas su priežastimi ir paskyros ištrynimo žymė.
+      </p>
+      <p>
+        <strong>Kam:</strong> kad galėtum prisijungti, kad drobę pasiektų tik VU bendruomenė ir kad
+        vienas žmogus turėtų vieną paskyrą.
+      </p>
+
+      <h3>Pikseliai</h3>
+      <p>
+        Kiekvienas padėtas pikselis įrašomas su spalva, vieta, laiku ir tavo paskyros ID. Iš šio
+        žurnalo serveris atkuria drobę ir jos istoriją.
+      </p>
+      <p>
+        <strong>Kam:</strong> kad drobė veiktų, kad būtų laikomasi pertraukos tarp pikselių ir kad
+        administratoriai galėtų ištrinti taisykles pažeidžiantį piešinį ir rasti, kas jį nupiešė.
+      </p>
+
+      <h3>Administratorių veiksmai</h3>
+      <p>
+        Įrašome, kuris administratorius ką užblokavo ar atblokavo (su priežastimi), kieno sesijas
+        atjungė, kokias sritis užrakino ar atkūrė ir kada.
+      </p>
+      <p><strong>Kam:</strong> kad moderavimo sprendimus būtų galima patikrinti ir peržiūrėti.</p>
+
+      <h3>Serverio žurnalai</h3>
+      <p>
+        Kai užklausa atmetama (pvz., viršytas užklausų limitas), serveris įrašo eilutę su paskyros
+        ID arba, jei paskyra dar nežinoma, su IP adresu. Administratorių veiksmai žurnale įrašomi su
+        paskyrų ID. El. pašto adresų ir užklausų turinio žurnaluose nėra.
+      </p>
+      <p><strong>Kam:</strong> kad pastebėtume atakas ir per griežtai nustatytus limitus.</p>
+
+      <h3>Ko nerenkame</h3>
+      <p>
+        Neklausiame vardo, pavardės ar telefono numerio. Nenaudojame analitikos, reklamos ar sekimo
+        įrankių ir neparduodame duomenų.
+      </p>
+
+      <h2>3. Teisinis pagrindas</h2>
+      <ul>
+        <li>
+          <strong>Sutarties vykdymas</strong> (BDAR 6 str. 1 d. b p.): paskyra ir pikseliai reikalingi,
+          kad galėtum naudotis VU Place pagal <a href="/terms">naudojimosi taisykles</a>.
+        </li>
+        <li>
+          <strong>Teisėtas interesas</strong> (BDAR 6 str. 1 d. f p.): svetainės saugumas,
+          piktnaudžiavimo prevencija, moderavimas, serverio žurnalai ir ištrintos paskyros duomenų
+          saugojimas metus (žr. 5 skyrių). Gali nesutikti su tokiu tvarkymu (žr. 6 skyrių).
+        </li>
+      </ul>
+
+      <h2>4. Kas mato tavo duomenis</h2>
+      <ul>
+        <li>
+          <strong>Kiti naudotojai</strong> mato tik drobę ir jos istoriją. Kas padėjo kurį pikselį,
+          jiems nerodoma.
+        </li>
+        <li>
+          <strong>Administratoriai</strong> (projekto komandos nariai) mato paskyrų el. pašto adresus,
+          kas ir kur padėjo pikselius ir blokavimus. Jie naudoja šiuos duomenis tik moderavimui.
+        </li>
+        <li>
+          <strong>Paslaugų teikėjai</strong>, kurie duomenis tvarko mūsų vardu:
+          <ul>
+            <li>
+              <strong>Clerk, Inc.</strong> (JAV): paskyros, prisijungimas, el. laiškai.
+            </li>
+            <li>
+              <strong>Cloudflare, Inc.</strong> (JAV): visas srautas į vu.place eina per Cloudflare
+              tinklą, kuris svetainę saugo nuo atakų; jis apdoroja IP adresus ir užklausų duomenis.
+            </li>
+            <li>
+              <strong>netcup GmbH</strong> (Vokietija): serveris, kuriame veikia svetainė ir yra
+              duomenų bazė.
+            </li>
+          </ul>
+        </li>
+      </ul>
+      <p>
+        Clerk ir Cloudflare duomenis gali tvarkyti JAV. Tokie perdavimai grindžiami ES ir JAV duomenų
+        privatumo sistema ir (arba) Europos Komisijos patvirtintomis standartinėmis sutarčių
+        sąlygomis. Kitiems duomenų neperduodame, nebent to reikalautų įstatymas.
+      </p>
+
+      <h2 id="istrynimas">5. Kiek laiko saugome</h2>
+      <ul>
+        <li>
+          <strong>Paskyrą ir pikselius</strong> saugome, kol turi paskyrą ir kol veikia VU Place.
+        </li>
+        <li>
+          <strong>Serverio žurnalus</strong> serveris rotuoja: laikoma ne daugiau kaip 30 MB įrašų,
+          seniausi ištrinami automatiškai.
+        </li>
+        <li>
+          <strong>Atsargines duomenų bazės kopijas</strong> darome prieš kiekvieną atnaujinimą ir
+          laikome tame pačiame serveryje ne ilgiau kaip metus.
+        </li>
+        <li>
+          Užbaigus projektą, duomenų bazė, kopijos ir žurnalai ištrinami.
+        </li>
+      </ul>
+
+      <h3>Kas lieka ištrynus paskyrą</h3>
+      <p>
+        Paskyrą gali ištrinti pats: paskyros meniu → <em>Tvarkyti paskyrą</em> → <em>Ištrinti
+        paskyrą</em>. Tada Clerk ištrina savo turimus paskyros duomenis, o mūsų serveryje paskyros
+        eilutė tik pažymima kaip ištrinta: <strong>el. pašto adresas, Clerk paskyros ID, blokavimas
+        ir pikseliai lieka dar metus</strong>.
+      </p>
+      <p>
+        Kodėl: kiekvienas VU bendruomenės narys turi vieną @vu.lt adresą, o piešti gali tik
+        patvirtinę tokį adresą. Jei ištrynus paskyrą adresas dingtų, užblokuotas žmogus galėtų tuoj
+        pat užsiregistruoti iš naujo su švaria paskyra. Todėl per metus nuo ištrynimo vėl
+        užsiregistravęs tuo pačiu adresu grįši į tą pačią paskyrą: su savo pikseliais ir, jei buvai
+        užblokuotas, su blokavimu.
+      </p>
+      <p>
+        Praėjus metams nuo ištrynimo, el. pašto adresas, Clerk paskyros ID ir blokavimo duomenys
+        ištrinami. Pikseliai lieka drobėje ir jos istorijoje, bet nebesiejami su tavimi.
+      </p>
+
+      <h2>6. Tavo teisės</h2>
+      <p>Pagal BDAR turi teisę:</p>
+      <ul>
+        <li>sužinoti, kokius duomenis apie tave saugome, ir gauti jų kopiją;</li>
+        <li>reikalauti ištaisyti netikslius duomenis;</li>
+        <li>reikalauti ištrinti duomenis ar apriboti jų tvarkymą;</li>
+        <li>nesutikti, kad duomenys būtų tvarkomi remiantis teisėtu interesu;</li>
+        <li>gauti savo duomenis įprastu kompiuterio skaitomu formatu ir perduoti juos kitam.</li>
+      </ul>
+      <p>
+        Rašyk adresu <a href="mailto:privacy@vu.place">privacy@vu.place</a> iš to el. pašto adreso,
+        su kuriuo užsiregistravai, kad galėtume tave atpažinti. Atsakome per mėnesį. Jei manai, kad
+        tavo duomenys tvarkomi netinkamai, gali pateikti skundą
+        <a href="https://vdai.lrv.lt/">Valstybinei duomenų apsaugos inspekcijai</a>.
+      </p>
+
+      <h2>7. Slapukai ir naršyklės saugykla</h2>
+      <ul>
+        <li>
+          <strong>Clerk sesijos slapukai</strong> (pvz., <code>__session</code>,
+          <code>__client_uat</code>) būtini, kad liktum prisijungęs. Be jų svetainė neveikia, todėl
+          sutikimo jiems neprašome.
+        </li>
+        <li>
+          <strong>Cloudflare</strong> gali nustatyti techninių slapukų, kurie padeda atskirti žmones
+          nuo botų.
+        </li>
+        <li>
+          <strong>Drobės istorijos kopija</strong> saugoma tavo naršyklėje (IndexedDB), kad istoriją
+          nereikėtų kaskart siųstis iš naujo. Joje nėra jokių asmens duomenų, tik pikselių spalvos,
+          vietos ir laikas.
+        </li>
+      </ul>
+
+      <h2>8. Saugumas</h2>
+      <p>
+        Visas ryšys su svetaine šifruojamas (HTTPS). Prie serverio ir duomenų bazės prieigą turi tik
+        projekto koordinatorius, o slaptažodžių mes visai nesaugome: juos tvarko Clerk. Automatizuotų
+        sprendimų ar profiliavimo nenaudojame.
+      </p>
+
+      <h2>9. Politikos pakeitimai</h2>
+      <p>
+        Pasikeitus tam, kaip tvarkome duomenis, atnaujiname šią politiką ir datą puslapio viršuje.
+        Apie esminius pakeitimus pranešame svetainėje.
+      </p>
+
+      <footer>
+        <a href="/terms">Naudojimosi taisyklės</a> · <a href="/">Į drobę</a>
+      </footer>
+    </main>
+  </body>
+</html>

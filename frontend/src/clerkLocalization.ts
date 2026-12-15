@@ -377,6 +377,22 @@ export const ltLT: LocalizationResource = {
       subtitle: 'Užpildyk likusius laukus, kad tęstum.',
       title: 'Užpildyk trūkstamus laukus',
     },
+    // The checkbox of consent to the rules and the privacy policy (Clerk Dashboard → Compliance
+    // → Legal, FR-26); the links are its addresses there
+    legalConsent: {
+      checkbox: {
+        label__onlyPrivacyPolicy:
+          'Sutinku su {{ privacyPolicyLink || link("privatumo politika") }}',
+        label__onlyTermsOfService:
+          'Sutinku su {{ termsOfServiceLink || link("naudojimosi taisyklėmis") }}',
+        label__termsOfServiceAndPrivacyPolicy:
+          'Sutinku su {{ termsOfServiceLink || link("naudojimosi taisyklėmis") }} ir {{ privacyPolicyLink || link("privatumo politika") }}',
+      },
+      continue: {
+        subtitle: 'Perskaityk ir sutik su sąlygomis, kad tęstum',
+        title: 'Sutikimas su sąlygomis',
+      },
+    },
     emailCode: {
       formSubtitle: 'Įvesk į el. paštą atsiųstą patvirtinimo kodą',
       formTitle: 'Patvirtinimo kodas',

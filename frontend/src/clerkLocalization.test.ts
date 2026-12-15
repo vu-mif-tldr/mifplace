@@ -15,10 +15,16 @@ function at(tree: Tree, path: string): unknown {
   return path.split('.').reduce<unknown>((node, key) => (node as Tree | undefined)?.[key], tree);
 }
 
-// The {{ ... }} parts Clerk fills in, with the date locale left out
+// The {{ ... }} parts Clerk fills in, with the date locale and the text of a link left out
+// (link("Terms of Service") is the words the link is put on, translated like the rest)
 function placeholders(text: string): string[] {
   return [...text.matchAll(/{{(.*?)}}/g)]
-    .map((m) => m[1].replace(/'(en-US|lt-LT)'/g, "'locale'").replace(/\s+/g, ''))
+    .map((m) =>
+      m[1]
+        .replace(/'(en-US|lt-LT)'/g, "'locale'")
+        .replace(/link\("[^"]*"\)/g, 'link("text")')
+        .replace(/\s+/g, '')
+    )
     .sort();
 }
 

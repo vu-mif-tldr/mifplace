@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import AuthScreen from './AuthScreen.vue';
-import { authError, authTexts as t } from '../texts';
+import { authError, legalTexts, authTexts as t } from '../texts';
 
 const prepareVerification = vi.fn();
 const attemptVerification = vi.fn();
@@ -61,6 +61,13 @@ describe('AuthScreen', () => {
     expect(wrapper.get('.credit .disclaimer').text()).toBe(t.disclaimer);
     expect(wrapper.get('.clerk-sign-in').text()).toBe(t.signIn);
     expect(wrapper.find('.clerk-user-button').exists()).toBe(false);
+
+    // The rules and the privacy policy, open without signing in (FR-26)
+    const legal = wrapper.findAll('nav.legal a');
+    expect(legal.map((link) => [link.text(), link.attributes('href')])).toEqual([
+      [legalTexts.terms, '/terms'],
+      [legalTexts.privacy, '/privacy'],
+    ]);
 
     // Sign-ups are in Clerk's waitlist mode: the second button opens Clerk's waitlist
     const join = wrapper.get('button.secondary');

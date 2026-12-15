@@ -2,6 +2,7 @@ import express, { type Response } from 'express';
 import type { Server } from 'node:http';
 import * as path from 'node:path';
 import {
+  LEGAL_PAGES,
   PlacePixelRequestSchema,
   positionSchema,
   zodErrorMessage,
@@ -476,6 +477,13 @@ export function createApp({
   app.get(['/sign-up', '/sign-up/'], (_req, res) => {
     res.sendFile(path.join(STATIC_PATH, 'index.html'));
   });
+
+  // The rules and the privacy policy (FR-26): pages of their own, open without signing in
+  for (const [route, file] of Object.entries(LEGAL_PAGES)) {
+    app.get([route, `${route}/`], (_req, res) => {
+      res.sendFile(path.join(STATIC_PATH, file));
+    });
+  }
 
   // Show our custom 404 page when no static file matches the request.
   app.use((_req, res) => {

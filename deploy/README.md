@@ -45,7 +45,10 @@ Needs SSH access to the server with `sudo`.
    sessions `/` (`paths` of the instance config: `sign_up`, `sign_in`, `waitlist`,
    `after_sign_out_all`). Clerk's links (invitations, the waitlist, signing out) then lead to the
    page in Lithuanian, not to the Account Portal, which stays in English; the user profile and
-   the features that are off still have their pages there. Take the keys from API keys.
+   the features that are off still have their pages there. Compliance → Legal: require consent,
+   Terms of service `https://vu.place/terms`, Privacy policy `https://vu.place/privacy`
+   (`compliance.legal_consent`), so the sign-up form asks to accept both. Take the keys from
+   API keys.
    Add the webhook endpoint as described in [Clerk webhook](#clerk-webhook). Put in the email
    templates from [`clerk-emails/`](clerk-emails/README.md).
 
@@ -176,10 +179,14 @@ browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host �
 - **Clerk.** The `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,
   `clk2._domainkey`, `pdk1._domainkey.clkmail2` and `pdk2._domainkey.clkmail2` records stay
   **DNS only**, as Clerk requires.
-- **Mail.** Only Clerk sends mail for the domain, from the `clkmail*` subdomains with its own
-  DKIM keys. So `vu.place` itself has the SPF record `v=spf1 -all` (nothing sends from it) and
-  `_dmarc` has `v=DMARC1; p=none;`; there are no MX records. A new mail sender for `vu.place` needs
-  its SPF include in place of `-all`.
+- **Mail.** Clerk sends mail for the domain, from the `clkmail*` subdomains with its own DKIM
+  keys. Mail to `vu.place` is received by Cloudflare Email Routing (Email → Email Routing, since
+  2026-12-15): `privacy@vu.place`, the contact of the rules and the privacy policy, is forwarded to
+  the coordinator's verified address; other addresses are refused (the catch-all is off). Email
+  Routing added and locked the MX records (`route1..3.mx.cloudflare.net`) and the DKIM key
+  `cf2024-1._domainkey`, and `vu.place` has the SPF record `v=spf1 include:_spf.mx.cloudflare.net ~all` (it was
+  `v=spf1 -all` before); `_dmarc` has `v=DMARC1; p=none;`. A new mail sender for `vu.place` needs
+  its SPF include added to that record.
 
 **Checks.** `curl -sI https://vu.place | grep -iE '^(server|cf-ray)'` shows `server: cloudflare`
 and a `cf-ray`. The app logs refused requests (rate limits, bodies above the limit) with the

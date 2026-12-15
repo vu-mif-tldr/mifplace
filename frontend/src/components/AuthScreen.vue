@@ -9,6 +9,7 @@ import {
 } from '@mifplace/shared';
 import { authError, authTexts as t } from '../texts';
 import BrandMark from './BrandMark.vue';
+import LegalLinks from './LegalLinks.vue';
 import PixelField from './PixelField.vue';
 
 // What a visitor sees instead of the canvas:
@@ -239,6 +240,7 @@ function resetEmailStep() {
         <img class="vu-logo" src="/vu-logo.png" alt="Vilniaus universitetas" />
         <p class="disclaimer">{{ t.disclaimer }}</p>
       </footer>
+      <LegalLinks class="legal" />
     </main>
   </div>
 </template>
@@ -377,6 +379,11 @@ h2 {
   margin-top: -8px;
   padding-top: 18px;
   border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+/* Under the credit line, closer to it than the gap of the card */
+.legal {
+  margin-top: -18px;
 }
 
 .vu-logo {

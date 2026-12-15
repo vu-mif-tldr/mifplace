@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { SignUp } from '@clerk/vue';
 import { authTexts as t } from '../texts';
+import LegalLinks from './LegalLinks.vue';
 import PixelField from './PixelField.vue';
 
 // The sign-up page of an invitation (signUpPage.ts): Clerk's sign-up form, in Lithuanian and
@@ -9,7 +10,8 @@ import PixelField from './PixelField.vue';
 // invitation is already verified, so the form asks only for what the instance still needs.
 // Once the account is made Clerk signs the person in and goes to the canvas. Its links to sign
 // in and to the waitlist (an expired invitation) lead to the sign-in screen of the page, not
-// to the English Account Portal.
+// to the English Account Portal. Clerk's checkbox of consent to the rules and the privacy
+// policy (Clerk Dashboard → Compliance → Legal) is in the form; the links are under it too.
 </script>
 
 <template>
@@ -18,6 +20,7 @@ import PixelField from './PixelField.vue';
     <main class="form">
       <SignUp fallback-redirect-url="/" sign-in-url="/" waitlist-url="/" />
       <p class="disclaimer">{{ t.disclaimer }}</p>
+      <LegalLinks class="legal" />
     </main>
   </div>
 </template>
@@ -51,7 +54,8 @@ import PixelField from './PixelField.vue';
 
 /* Under the card, over the pixels of the stage: on a pill of the card's colour, so a pixel
    passing behind does not hide the text */
-.disclaimer {
+.disclaimer,
+.legal {
   margin: 0;
   padding: 5px 12px;
   border: 1px solid rgb(255 255 255 / 8%);
