@@ -1,6 +1,6 @@
 # Modeliai
 
-Šiame skyriuje VU/place parodyta trimis modeliais: kas ką gali daryti sistemoje (panaudos atvejai), kaip pereinama tarp langų (navigacija) ir kas vyksta padedant pikselį (veikla). Pirmąsias šių diagramų versijas pirmajame dokumentacijos juodraštyje parengė Lukas Petkevičius. Čia jos atnaujintos pagal sistemą, kokia ji yra 2026-12-14: prisijungimas per Clerk su laukiančiųjų sąrašu ir režimas „Istorija“.
+Šiame skyriuje VU/place parodyta trimis modeliais: kas ką gali daryti sistemoje (panaudos atvejai), kaip pereinama tarp langų (navigacija) ir kas vyksta padedant pikselį (veikla). Pirmąsias šių diagramų versijas pirmajame dokumentacijos juodraštyje parengė Lukas Petkevičius. Čia jos atnaujintos pagal sistemą, kokia ji yra 2026-12-15: prisijungimas per Clerk su laukiančiųjų sąrašu, režimas „Istorija“ ir taisyklių bei privatumo politikos puslapiai.
 
 ## Panaudos atvejai
 
@@ -49,26 +49,25 @@ flowchart LR
     admin --> gA
     admin -. "yra ir narys" .-> member
     classDef actor fill:#7a003f,stroke:#7a003f,color:#ffffff,font-weight:600
-    classDef planned stroke-dasharray: 5 4,fill:#ffffff
     class visitor,member,admin actor
-    class uc4 planned
 ```
 
-Brūkšniuota kraštinė žymi tai, kas dar neįgyvendinta: taisyklių ir privatumo politikos puslapius (FR-26, MP-168). Laukiančiuosius administratorius patvirtina Clerk valdymo skydelyje (Clerk Dashboard), kitus administratoriaus veiksmus atlieka per `/api/admin/*` maršrutus ([Administratoriaus vadovas](admin-guide.md)).
+Taisykles ir privatumo politiką gali skaityti kiekvienas, taip pat ir narys. Laukiančiuosius administratorius patvirtina Clerk valdymo skydelyje (Clerk Dashboard), kitus administratoriaus veiksmus atlieka per `/api/admin/*` maršrutus ([Administratoriaus vadovas](admin-guide.md)).
 
-| Panaudos atvejis                       | Reikalavimai       | Kur aprašyta                                                           |
-| -------------------------------------- | ------------------ | ---------------------------------------------------------------------- |
-| Įsirašyti į sąrašą, priimti kvietimą   | FR-2               | [Naudotojo vadovas](user-guide.md#įsirašymas-į-laukiančiųjų-sąrašą)    |
-| Prisijungti, atsijungti                | FR-2, FR-4         | [Naudotojo vadovas](user-guide.md#prisijungimas)                       |
-| Žiūrėti, slinkti ir didinti drobę      | FR-5, FR-6, FR-11  | [Naudotojo vadovas](user-guide.md#slinkimas-ir-mastelis)               |
-| Padėti pikselį, laukti pauzės pabaigos | FR-7, FR-8, FR-10  | [Naudotojo vadovas](user-guide.md#pikselio-padėjimas)                  |
-| Matyti kitų pikselius realiu laiku     | FR-9, NFR-1, NFR-7 | [Naudotojo vadovas](user-guide.md#kitų-žmonių-pikseliai)               |
-| Peržiūrėti drobės istoriją             | FR-20              | [Naudotojo vadovas](user-guide.md#istorijos-peržiūra)                  |
-| Ištrinti paskyrą                       | NFR-12             | [Naudotojo vadovas](user-guide.md#paskyros-ištrynimas)                 |
-| Užblokuoti naudotoją, užbaigti sesijas | FR-13              | [Administratoriaus vadovas](admin-guide.md#naudotojo-blokavimas)       |
-| Dėti pikselius be pauzės               | FR-14              | [Administratoriaus vadovas](admin-guide.md#pikselių-dėjimas-be-pauzės) |
-| Užrakinti sritį, atkurti sritį         | FR-15, FR-22       | [Administratoriaus vadovas](admin-guide.md#srities-atkūrimas)          |
-| Keisti pauzės trukmę                   | FR-16              | [Administratoriaus vadovas](admin-guide.md#pauzės-keitimas)            |
+| Panaudos atvejis                         | Reikalavimai       | Kur aprašyta                                                           |
+| ---------------------------------------- | ------------------ | ---------------------------------------------------------------------- |
+| Skaityti taisykles ir privatumo politiką | FR-26              | https://vu.place/terms, https://vu.place/privacy                       |
+| Įsirašyti į sąrašą, priimti kvietimą     | FR-2               | [Naudotojo vadovas](user-guide.md#įsirašymas-į-laukiančiųjų-sąrašą)    |
+| Prisijungti, atsijungti                  | FR-2, FR-4         | [Naudotojo vadovas](user-guide.md#prisijungimas)                       |
+| Žiūrėti, slinkti ir didinti drobę        | FR-5, FR-6, FR-11  | [Naudotojo vadovas](user-guide.md#slinkimas-ir-mastelis)               |
+| Padėti pikselį, laukti pauzės pabaigos   | FR-7, FR-8, FR-10  | [Naudotojo vadovas](user-guide.md#pikselio-padėjimas)                  |
+| Matyti kitų pikselius realiu laiku       | FR-9, NFR-1, NFR-7 | [Naudotojo vadovas](user-guide.md#kitų-žmonių-pikseliai)               |
+| Peržiūrėti drobės istoriją               | FR-20              | [Naudotojo vadovas](user-guide.md#istorijos-peržiūra)                  |
+| Ištrinti paskyrą                         | NFR-12             | [Naudotojo vadovas](user-guide.md#paskyros-ištrynimas)                 |
+| Užblokuoti naudotoją, užbaigti sesijas   | FR-13              | [Administratoriaus vadovas](admin-guide.md#naudotojo-blokavimas)       |
+| Dėti pikselius be pauzės                 | FR-14              | [Administratoriaus vadovas](admin-guide.md#pikselių-dėjimas-be-pauzės) |
+| Užrakinti sritį, atkurti sritį           | FR-15, FR-22       | [Administratoriaus vadovas](admin-guide.md#srities-atkūrimas)          |
+| Keisti pauzės trukmę                     | FR-16              | [Administratoriaus vadovas](admin-guide.md#pauzės-keitimas)            |
 
 ## Navigacija
 
@@ -106,16 +105,15 @@ flowchart TB
     s7 -- "Grįžti į gyvą drobę, Escape" --> s6
     s6 -- "paskyros mygtukas" --> s8
     s8 -- "atsijungti, ištrinti paskyrą" --> s1
-    s1 -.-> s9
+    s1 -- "nuoroda po kortele" --> s9
+    s6 -- "paskyros meniu" --> s9
     classDef clerk fill:#f4e9ef,stroke:#7a003f
     classDef outside fill:#fff3e0,stroke:#c26a00
-    classDef planned stroke-dasharray: 5 4,fill:#ffffff
     class s2,s3,s4,s8 clerk
     class mail,open outside
-    class s9 planned
 ```
 
-Šviesiai rausvi langai yra Clerk, oranžiniai yra už sistemos ribų (naršyklė, el. paštas), brūkšniuotas dar neįgyvendintas (FR-26). Kol Clerk ar serveris atsako, rodomas įkėlimo langas; jis diagramoje praleistas.
+Šviesiai rausvi langai yra Clerk, oranžiniai yra už sistemos ribų (naršyklė, el. paštas). Taisyklės ir privatumo politika (FR-26) atsidaro ir neprisijungus; nuorodos į jas yra ir registracijos formoje, ir Clerk langų apačioje. Kol Clerk ar serveris atsako, rodomas įkėlimo langas; jis diagramoje praleistas.
 
 ## Veikla: pikselio padėjimas
 

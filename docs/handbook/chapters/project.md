@@ -206,20 +206,18 @@ Backend turi daugiau testų eilučių nei kodo. Duomenų perdavimo tyrimo protot
 
 ## Ko nepadarėme
 
-Produkte nėra penkių juodraščio reikalavimų su prioritetu M (būtina) ir S (pageidautina), taip pat dviejų nefunkcinių reikalavimų. Reikalavimų ID tokie patys kaip skyriuje [Reikalavimai ir atsekamumas](requirements.md).
+Produkte nėra keturių juodraščio reikalavimų su prioritetu M (būtina) ir S (pageidautina), taip pat dviejų nefunkcinių reikalavimų. Reikalavimų ID tokie patys kaip skyriuje [Reikalavimai ir atsekamumas](requirements.md).
 
-| Reikalavimas                                      | Prioritetas | Būsena 2026-12-14                                       | Priežastis                                                                                                    |
-| ------------------------------------------------- | ----------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| FR-1: prisijungimas su VU paskyra (Entra ID)      | M           | Pakeistas: Clerk paskyros su patvirtintu `vu.lt` adresu | VU IT nejungia studentų projektų prie universiteto prisijungimo (užklausa ITPC-174048, ADR-0002)              |
-| FR-26: taisyklės ir privatumo politika svetainėje | M           | vu.place tokio puslapio nėra                            | Jo Jira užduotis (MP-168) atidaryta tik 2026-12-14; privatumo politikai pirmiausia reikia teisininko patarimo |
-| FR-3: drobė matoma neprisijungus                  | S           | Neįgyvendinta: kiekvienam maršrutui reikia sesijos      | Kartu su prisijungimu maršrutai padaryti „uždaryti pagal nutylėjimą“ (MP-147, ADR-0007)                       |
-| FR-17: administratoriaus puslapis                 | S           | Tik API, be langų (MP-152)                              | Administratoriaus API baigtas 2026-12-10, likus dviem dienoms iki paleidimo                                   |
-| FR-22: drobės užšaldymas nustatytą dieną          | S           | Neįgyvendinta                                           | Kol kas nereikia: administratorius vietoj to gali užrakinti visą drobę (`POST /api/admin/locks`)              |
-| NFR-5: kasdienė atsarginė kopija už serverio ribų | –           | Tik kopija prieš kiekvieną atnaujinimą (MP-73)          | Neplanuota: automatinė atsarginė kopija liktų toje pačioje VM                                                 |
-| NFR-14: lietuvių ir anglų kalbos                  | –           | Tik lietuvių                                            | Visi tekstai yra viename faile (`frontend/src/texts.ts`), todėl šalia jų galima pridėti angliškus             |
+| Reikalavimas                                      | Prioritetas | Būsena 2026-12-14                                       | Priežastis                                                                                        |
+| ------------------------------------------------- | ----------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| FR-1: prisijungimas su VU paskyra (Entra ID)      | M           | Pakeistas: Clerk paskyros su patvirtintu `vu.lt` adresu | VU IT nejungia studentų projektų prie universiteto prisijungimo (užklausa ITPC-174048, ADR-0002)  |
+| FR-3: drobė matoma neprisijungus                  | S           | Neįgyvendinta: kiekvienam maršrutui reikia sesijos      | Kartu su prisijungimu maršrutai padaryti „uždaryti pagal nutylėjimą“ (MP-147, ADR-0007)           |
+| FR-17: administratoriaus puslapis                 | S           | Tik API, be langų (MP-152)                              | Administratoriaus API baigtas 2026-12-10, likus dviem dienoms iki paleidimo                       |
+| FR-22: drobės užšaldymas nustatytą dieną          | S           | Neįgyvendinta                                           | Kol kas nereikia: administratorius vietoj to gali užrakinti visą drobę (`POST /api/admin/locks`)  |
+| NFR-5: kasdienė atsarginė kopija už serverio ribų | –           | Tik kopija prieš kiekvieną atnaujinimą (MP-73)          | Neplanuota: automatinė atsarginė kopija liktų toje pačioje VM                                     |
+| NFR-14: lietuvių ir anglų kalbos                  | –           | Tik lietuvių                                            | Visi tekstai yra viename faile (`frontend/src/texts.ts`), todėl šalia jų galima pridėti angliškus |
 
-> [!TODO]
-> FR-26 (MP-168) baigiamas prieš atidavimą: kai jis bus sujungtas, atnaujinkite jo eilutę.
+Taisyklių ir privatumo politikos puslapiai (FR-26) buvo paskutinis neįgyvendintas M reikalavimas. Jų Jira užduotis (MP-168) atidaryta 2026-12-14, o puslapiai veikia nuo 2026-12-15 (v0.5.1).
 
 ### Kas toliau
 
@@ -227,7 +225,7 @@ Produkte nėra penkių juodraščio reikalavimų su prioritetu M (būtina) ir S 
 2. Administratoriaus puslapis, veikiantis per esamą administratoriaus API (MP-152).
 3. Epikai po paleidimo: šilumos žemėlapis (MP-135) ir fakulteto ekranas (MP-138). Istorijos režimas jau daro tai, ką aprašė laiko mašinos epikas (MP-134): visa istorija atkuriama naršyklėje.
 4. Testuojant rasti prieinamumo trūkumai: drobės valdymas klaviatūra (MP-159) ir 44 px lietimo sritys telefonuose (MP-160); testas tikruose telefonuose (MP-144).
-5. Angliški tekstai (NFR-14) ir taisyklių bei privatumo puslapiai (FR-26, MP-168), pasikonsultavus dėl BDAR.
+5. Angliški tekstai (NFR-14). Privatumo politikos peržiūra su teisininku dėl BDAR (MP-168) ir ištrintų paskyrų duomenų ištrynimas po metų, kaip žada politika (MP-171).
 6. Atvira MP-163 dalis: kiek adresų naudoja eduroam ir kaip per Cloudflare veikia atsarginis būdas – apklausa (polling); jį dar reikia išmatuoti.
 
 ## Ko išmokome

@@ -521,7 +521,7 @@ Toliau išvardyti sprendimai suformavo sistemą; ADR saugomi komandos Confluence
 | **Ribos pagal naudotoją, o ne pagal IP** (MP-167)                                                                          | Universiteto Wi-Fi visą auditoriją pateikia vienu adresu                                                                                                                                                                                                                                  | Pagal IP skaičiuojamos tik užklausos be sesijos, puslapio failai ir webhook                                                                                                                    |
 | **Momentinė kopija serializuojama kartą po kiekvieno pakeitimo** (MP-165) ir **vienas Buffer kiekvienam paketui** (MP-164) | 2000 puslapių įkėlimų šuolis ir lėti klientai buvo dvi vietos, kur kaina augo kartu su naudotojų skaičiumi                                                                                                                                                                                | Šuolio laikas sumažėjo perpus; lėti klientai kainuoja vieną kiekvieno paketo kopiją ir kartu ne daugiau kaip 64 MiB                                                                            |
 
-ADR-0008 įformina perėjimą prie Clerk ir pakeičia ADR-0007. Studentų adresai dabar patenka dar vienai įmonei, ko ADR-0007 buvo išvengęs; tai turi būti nurodyta privatumo politikoje (MP-168).
+ADR-0008 įformina perėjimą prie Clerk ir pakeičia ADR-0007. Studentų adresai dabar patenka dar vienai įmonei, ko ADR-0007 buvo išvengęs; privatumo politika (FR-26) Clerk nurodo kaip duomenų tvarkytoją.
 
 ### Kaip rinkomės karkasus
 
