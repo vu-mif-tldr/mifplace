@@ -34,6 +34,7 @@ type FakeContext = {
   drawImage: ReturnType<typeof vi.fn>;
   createImageData: ReturnType<typeof vi.fn>;
   putImageData: ReturnType<typeof vi.fn>;
+  getImageData: ReturnType<typeof vi.fn>;
 };
 let contexts = new Map<HTMLCanvasElement, FakeContext>();
 
@@ -51,6 +52,8 @@ function fakeGetContext(this: HTMLCanvasElement) {
         data: new Uint8ClampedArray(width * height * 4),
       })),
       putImageData: vi.fn(),
+      // Every cell reads back red (#ED1C24, "Raudona")
+      getImageData: vi.fn(() => ({ data: Uint8ClampedArray.of(237, 28, 36, 255) })),
     });
   }
   return contexts.get(this);
@@ -521,6 +524,90 @@ describe('CanvasView', () => {
     expect(page.drawImage).toHaveBeenCalledTimes(1);
   });
 
+  describe('with the keyboard (MP-159)', () => {
+    // A key pressed on the canvas; false when the page default (scrolling) is prevented
+    function press(canvas: { element: Element }, key: string, shiftKey = false) {
+      return canvas.element.dispatchEvent(
+        new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })
+      );
+    }
+
+    it('is reached with Tab and says what it is and which keys work', () => {
+      const { canvas } = canvasView();
+      expect(canvas.attributes('tabindex')).toBe('0');
+      expect(canvas.attributes('role')).toBe('application');
+      expect(canvas.attributes('aria-label')).toContain('Enter');
+    });
+
+    it('moves the picked cell with the arrow keys, ten cells with Shift', async () => {
+      const { wrapper, canvas } = canvasView({ selectedCell: { x: 5, y: 5 } });
+      resize(640, 640);
+      expect(press(canvas, 'ArrowRight')).toBe(false);
+      press(canvas, 'ArrowLeft');
+      press(canvas, 'ArrowUp');
+      press(canvas, 'ArrowDown', true);
+      expect(wrapper.emitted('move')).toEqual([
+        [{ x: 6, y: 5 }],
+        [{ x: 4, y: 5 }],
+        [{ x: 5, y: 4 }],
+        [{ x: 5, y: 15 }],
+      ]);
+      // Moving is not placing: no pick
+      expect(wrapper.emitted('pick')).toBeUndefined();
+    });
+
+    it('stops at the edge of the canvas, and leaves other keys to the page', async () => {
+      const { wrapper, canvas } = canvasView({ selectedCell: { x: 0, y: 127 } });
+      resize(640, 640);
+      press(canvas, 'ArrowLeft');
+      press(canvas, 'ArrowDown');
+      expect(wrapper.emitted('move')).toBeUndefined();
+      press(canvas, 'ArrowUp', true);
+      expect(wrapper.emitted('move')).toEqual([[{ x: 0, y: 117 }]]);
+      // Enter and Escape are the page's; the default of other keys stays
+      expect(press(canvas, 'Enter')).toBe(true);
+      expect(press(canvas, 'Tab')).toBe(true);
+      expect(wrapper.emitted('move')).toHaveLength(1);
+    });
+
+    it('picks the cell in the middle of the view with the first arrow key', async () => {
+      const { wrapper, canvas } = canvasView();
+      // 5 px per cell: the middle (320, 320) is on cell 64, 64
+      resize(640, 640);
+      press(canvas, 'ArrowRight');
+      expect(wrapper.emitted('move')).toEqual([[{ x: 64, y: 64 }]]);
+    });
+
+    it('moves a zoomed-in view so the picked cell stays in it', async () => {
+      const { wrapper, canvas, shown } = canvasView({ selectedCell: { x: 2, y: 0 } });
+      resize(640, 640);
+      // Zoom 20 around the top left corner: 100 px per cell, 6.4 cells in view
+      for (let i = 0; i < 40; i++) {
+        await wrapper.get('.viewport').trigger('wheel', { deltaY: -100, clientX: 0, clientY: 0 });
+      }
+      expect(shown()).toBe('translate(0px, 0px) scale(100)');
+
+      // Cell 3 ends 240 px before the right edge: more than two cells of room, the view stays
+      press(canvas, 'ArrowRight');
+      await wrapper.setProps({ selectedCell: { x: 3, y: 0 } });
+      expect(shown()).toBe('translate(0px, 0px) scale(100)');
+      // Cell 4 would end 140 px before it: the view moves so two cells (200 px) are left
+      press(canvas, 'ArrowRight');
+      await wrapper.vm.$nextTick();
+      expect(shown()).toBe('translate(-60px, 0px) scale(100)');
+      expect(wrapper.emitted('move')).toEqual([[{ x: 3, y: 0 }], [{ x: 4, y: 0 }]]);
+    });
+
+    it('says the picked cell and its colour to screen readers', async () => {
+      const { wrapper } = canvasView();
+      const said = wrapper.get('.announcement');
+      expect(said.attributes('aria-live')).toBe('polite');
+      expect(said.text()).toBe('');
+      await wrapper.setProps({ selectedCell: { x: 3, y: 4 } });
+      expect(said.text()).toBe('Langelis 3, 4, raudona');
+    });
+  });
+
   describe('in the History mode', () => {
     const tiny = { width: 2, height: 1 };
     const colors = [{ id: 3, color: '#00ff00' }];
@@ -566,6 +653,14 @@ describe('CanvasView', () => {
       expect(wrapper.emitted('pick')).toBeUndefined();
       expect(wrapper.emitted('release')).toBeUndefined();
       expect(wrapper.get('.viewport').classes()).toContain('history');
+    });
+
+    it('is left out of the Tab order and ignores the arrow keys', async () => {
+      const { wrapper, canvas } = await history();
+      await wrapper.setProps({ history: true, selectedCell: { x: 0, y: 0 } });
+      expect(canvas.attributes('tabindex')).toBe('-1');
+      await canvas.trigger('keydown', { key: 'ArrowRight' });
+      expect(wrapper.emitted('move')).toBeUndefined();
     });
   });
 });

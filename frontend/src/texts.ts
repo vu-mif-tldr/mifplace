@@ -47,6 +47,12 @@ export const texts = {
   place: (x: number, y: number) => `Dėti pikselį į (${x}, ${y})`,
   placeNothing: 'Pirma pasirink langelį',
   coordinates: (x: number, y: number) => `${x}, ${y}`,
+  // The canvas for the keyboard and screen readers (MP-159): its name with the keys, and what
+  // is said when a cell is picked (its colour when the canvas can be read)
+  canvasLabel:
+    'Drobė. Rodyklėmis rinkis langelį (su Shift – po 10), Enter – dėti pikselį, Escape – atšaukti.',
+  cell: (x: number, y: number, color: string | null) =>
+    color ? `Langelis ${x}, ${y}, ${color.toLocaleLowerCase('lt')}` : `Langelis ${x}, ${y}`,
   newPixels: (count: number) => `+${count}`,
   quiet: 'Dabar ramu...',
   signOut: 'Atsijungti',

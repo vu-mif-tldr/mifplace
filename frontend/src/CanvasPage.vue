@@ -273,9 +273,15 @@ function onPick(cell: Cell) {
   if (clickAction(selectedCell.value, cell) === 'place') {
     void place();
   } else {
-    selectedCell.value = cell;
-    pixelError.value = '';
+    select(cell);
   }
+}
+
+// An arrow key on the canvas (MP-159) only moves the selection; Enter places
+function select(cell: Cell) {
+  if (historyOpen.value) return;
+  selectedCell.value = cell;
+  pixelError.value = '';
 }
 
 // Send the pixel to the server, draw it only if the server accepts it. Nothing while the
@@ -404,6 +410,7 @@ const placeLabel = computed(() => {
         :paused="liveState === 'reconnecting' && !historyOpen"
         :history="historyOpen"
         @pick="onPick"
+        @move="select"
         @release="letGo"
       />
       <CanvasNotice

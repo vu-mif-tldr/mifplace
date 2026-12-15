@@ -36,6 +36,38 @@ export function cellAt(point: Cell, offset: Cell, cellPx: number, size: CanvasSi
   return { x, y };
 }
 
+// The cell nearest to a point in viewport px: the one under it, or beside the canvas the
+// closest one on its edge
+export function nearestCell(point: Cell, offset: Cell, cellPx: number, size: CanvasSize): Cell {
+  return clampCell(
+    {
+      x: Math.floor((point.x - offset.x) / cellPx),
+      y: Math.floor((point.y - offset.y) / cellPx),
+    },
+    size
+  );
+}
+
+// The cell kept on the canvas: a step past an edge stops at it
+export function clampCell(cell: Cell, size: CanvasSize): Cell {
+  return {
+    x: Math.min(size.width - 1, Math.max(0, cell.x)),
+    y: Math.min(size.height - 1, Math.max(0, cell.y)),
+  };
+}
+
+// Offset along one axis that brings cell `index` into the view with up to two cells of room
+// around it; the same offset while it is in view already. For the keyboard (MP-159): the
+// picked cell does not walk out of a zoomed-in view.
+export function offsetToShow(offset: number, index: number, cellPx: number, viewLength: number) {
+  const room = Math.max(0, Math.min(cellPx * 2, (viewLength - cellPx) / 2));
+  const start = offset + index * cellPx;
+  const end = start + cellPx;
+  if (start < room) return offset + room - start;
+  if (end > viewLength - room) return offset - (end - (viewLength - room));
+  return offset;
+}
+
 // A click on the cell that is already selected places the pixel (FR-7: pick, then confirm);
 // a click anywhere else only moves the selection
 export function clickAction(selected: Cell | null, clicked: Cell): 'place' | 'select' {

@@ -4,6 +4,9 @@ import {
   cellCenter,
   clampOffset,
   clickAction,
+  clampCell,
+  nearestCell,
+  offsetToShow,
   fitCellSize,
   labelOnLeft,
   labelShift,
@@ -102,6 +105,44 @@ describe('cellAt', () => {
     expect(cellAt({ x: 120, y: 49 }, { x: 100, y: 50 }, 5, size)).toBeNull();
     expect(cellAt({ x: 740, y: 60 }, { x: 100, y: 50 }, 5, size)).toBeNull();
     expect(cellAt({ x: 120, y: 690 }, { x: 100, y: 50 }, 5, size)).toBeNull();
+  });
+});
+
+describe('nearestCell', () => {
+  const size = { width: 10, height: 5 };
+
+  it('is the cell under a point on the canvas', () => {
+    expect(nearestCell({ x: 25, y: 14 }, { x: 0, y: 0 }, 10, size)).toEqual({ x: 2, y: 1 });
+  });
+
+  it('is the closest cell on the edge for a point beside the canvas', () => {
+    expect(nearestCell({ x: -30, y: 500 }, { x: 0, y: 0 }, 10, size)).toEqual({ x: 0, y: 4 });
+  });
+});
+
+describe('clampCell', () => {
+  it('stops a cell past an edge at the edge', () => {
+    const size = { width: 10, height: 5 };
+    expect(clampCell({ x: -3, y: 9 }, size)).toEqual({ x: 0, y: 4 });
+    expect(clampCell({ x: 4, y: 2 }, size)).toEqual({ x: 4, y: 2 });
+  });
+});
+
+describe('offsetToShow', () => {
+  // 100 px per cell in a 640 px view: two cells (200 px) of room are kept on each side
+  it('keeps the offset while the cell has its room', () => {
+    expect(offsetToShow(0, 2, 100, 640)).toBe(0);
+    expect(offsetToShow(0, 3, 100, 640)).toBe(0);
+  });
+
+  it('moves the canvas so a cell past either side gets its room', () => {
+    expect(offsetToShow(0, 4, 100, 640)).toBe(-60);
+    expect(offsetToShow(-500, 4, 100, 640)).toBe(-200);
+  });
+
+  it('keeps less room when the view is too small for two cells on each side', () => {
+    // (300 - 100) / 2 = 100 px of room
+    expect(offsetToShow(0, 2, 100, 300)).toBe(-100);
   });
 });
 

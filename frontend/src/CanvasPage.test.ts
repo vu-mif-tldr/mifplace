@@ -207,6 +207,29 @@ describe('CanvasPage', () => {
     wrapper.unmount();
   });
 
+  it('picks a cell with the arrow keys on the canvas and places with Enter there (MP-159)', async () => {
+    const wrapper = await page();
+    const canvas = wrapper.get('canvas').element as HTMLCanvasElement;
+    // Each key after the page has updated, as between two key presses in a browser
+    const press = async (key: string) => {
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await flushPromises();
+    };
+    canvas.focus();
+    expect(document.activeElement).toBe(canvas);
+
+    await pick(wrapper, 0, 0);
+    await press('ArrowRight');
+    await press('ArrowDown');
+    // Moving picks, it never places
+    expect(wrapper.getComponent(SelectionRing).props('label')).toBe('1, 1');
+    expect(placePixel).not.toHaveBeenCalled();
+
+    await press('Enter');
+    expect(placePixel).toHaveBeenCalledWith(3, 0);
+    wrapper.unmount();
+  });
+
   it('places with Enter and lets go of the cell with Escape', async () => {
     const wrapper = await page();
     await pick(wrapper, 0, 1);

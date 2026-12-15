@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { CanvasSize, CanvasState, PaletteColor } from '@mifplace/shared';
 import type { Bloom } from '../blooms';
-import { drawCanvas, drawCells, paintCell, showCanvas } from '../canvas';
-import { texts } from '../texts';
+import { cellColor, drawCanvas, drawCells, paintCell, showCanvas } from '../canvas';
+import { colorName, texts } from '../texts';
 import { LOUPE_UNTIL_PX, lensPoint, loupeHasRoom, loupePlace } from '../loupe';
 import { SIDE_LAYOUT_QUERY } from '../layout';
 import {
@@ -15,6 +15,9 @@ import {
   labelShift,
   labelSide,
   labelWidth,
+  nearestCell,
+  clampCell,
+  offsetToShow,
   ringSize,
   visiblePart,
   zoomOffset,
@@ -26,8 +29,9 @@ import CoordsLabel from './CoordsLabel.vue';
 import SelectionRing from './SelectionRing.vue';
 
 // The canvas with pan and zoom, and everything drawn over it: the selection ring with its
-// loupe, the ring under the mouse and the blooms. It only reports clicks on cells and clicks
-// beside the canvas; what a click means (select, place or let go) is up to the page.
+// loupe, the ring under the mouse and the blooms. It only reports clicks on cells, clicks
+// beside the canvas and moves of the picked cell with the arrow keys; what a click means
+// (select, place or let go) is up to the page, and so are Enter and Escape.
 const props = defineProps<{
   size: CanvasSize | null;
   selectedCell: Cell | null;
@@ -45,6 +49,8 @@ const emit = defineEmits<{
   pick: [cell: Cell];
   // A click or tap beside the canvas, in the empty space around it, not ending a gesture
   release: [];
+  // An arrow key moved the picked cell to another one (MP-159): select it, never place
+  move: [cell: Cell];
 }>();
 
 const canvasEl = ref<HTMLCanvasElement | null>(null);
@@ -313,6 +319,53 @@ function onCanvasClick(event: MouseEvent) {
   else emit('release');
 }
 
+// The keyboard (MP-159): the canvas takes the focus with Tab, and the arrow keys move the
+// picked cell, ten cells at a time with Shift. The first press, with no cell picked, picks the
+// one in the middle of the view. The view follows the cell when it walks out of it. Enter and
+// Escape reach the page's own handler on the window.
+const STEPS: Record<string, Cell> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+};
+
+function onCanvasKeyDown(event: KeyboardEvent) {
+  const step = STEPS[event.key];
+  const size = props.size;
+  if (!step || !size || props.history || event.altKey || event.ctrlKey || event.metaKey) return;
+  // The arrows move the cell, not the page
+  event.preventDefault();
+  const from = props.selectedCell;
+  const reach = event.shiftKey ? 10 : 1;
+  const cell = from
+    ? clampCell({ x: from.x + step.x * reach, y: from.y + step.y * reach }, size)
+    : nearestCell(
+        { x: viewWidth.value / 2, y: viewHeight.value / 2 },
+        offset.value,
+        cellPx.value,
+        size
+      );
+  // At the edge the cell stays where it is
+  if (from && from.x === cell.x && from.y === cell.y) return;
+  x.value = offsetToShow(x.value, cell.x, cellPx.value, viewWidth.value);
+  y.value = offsetToShow(y.value, cell.y, cellPx.value, viewHeight.value);
+  clampPosition();
+  emit('move', cell);
+}
+
+// Said to screen readers whenever the picked cell changes, by the keyboard or a click: its
+// coordinates and the colour it has now
+const cellAnnouncement = ref('');
+watch(
+  () => props.selectedCell,
+  (cell) => {
+    if (!cell || props.history) return;
+    const color = cellColor(source, cell.x, cell.y);
+    cellAnnouncement.value = texts.cell(cell.x, cell.y, color && colorName(color));
+  }
+);
+
 const ring = computed(() =>
   props.selectedCell ? cellCenter(props.selectedCell, offset.value, cellPx.value) : null
 );
@@ -430,7 +483,17 @@ const halo = computed(() => {
       @pointercancel="onPointerUp"
       @pointerleave="onPointerLeave"
     >
-      <canvas ref="canvasEl" class="canvas" :style="canvasBox" @click="onCanvasClick"></canvas>
+      <canvas
+        ref="canvasEl"
+        class="canvas"
+        :style="canvasBox"
+        :tabindex="history ? -1 : 0"
+        role="application"
+        :aria-label="texts.canvasLabel"
+        @click="onCanvasClick"
+        @keydown="onCanvasKeyDown"
+      ></canvas>
+      <p class="announcement" aria-live="polite">{{ cellAnnouncement }}</p>
 
       <div class="overlay">
         <BloomLayer :blooms="blooms" :offset="offset" :cell-px="cellPx" />
@@ -515,6 +578,33 @@ const halo = computed(() => {
      the cells sharp */
   image-rendering: pixelated;
   transition: filter 0.6s ease;
+}
+
+/* Tab reaches the canvas (MP-159). The ring is a frame over the whole view, inside it, as the
+   viewport cuts off what is outside: white with a dark edge, seen on any colour of the cells. */
+.canvas:focus {
+  outline: none;
+}
+
+.viewport:has(> .canvas:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 2px #ffffff,
+    inset 0 0 0 4px rgb(43 0 22 / 80%);
+}
+
+/* For screen readers only */
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The timelapse is only looked at: the canvas is moved, not clicked */
