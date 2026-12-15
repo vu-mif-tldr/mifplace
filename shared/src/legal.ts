@@ -13,3 +13,8 @@ export type LegalPath = keyof typeof LEGAL_PAGES;
 
 export const TERMS_PATH: LegalPath = '/terms';
 export const PRIVACY_PATH: LegalPath = '/privacy';
+
+// Where a person writes about a block, a drawing that breaks the rules or their data: the
+// contact named in both pages, forwarded by Cloudflare Email Routing (deploy/README.md). The
+// screen of a blocked account shows it too.
+export const CONTACT_EMAIL = 'privacy@vu.place';
