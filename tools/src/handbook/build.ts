@@ -10,7 +10,7 @@
    pages out with Paged.js (the contents with page numbers, the running headers) and prints them;
    ```mermaid blocks are drawn by Mermaid in the same page before that. */
 import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -250,10 +250,13 @@ function renderChapters(manifest: Manifest, parts: Part[]): string {
         return `<a href="${escapeHtml(href)}"${title}${external}>${this.parser.parseInline(token.tokens)}</a>`;
       },
       image(token) {
-        const src = /^[a-z]+:/i.test(token.href)
-          ? token.href
-          : servedPath(path.resolve(path.dirname(current.abs), token.href));
-        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(token.text)}">`;
+        if (/^[a-z]+:/i.test(token.href)) {
+          return `<img src="${escapeHtml(token.href)}" alt="${escapeHtml(token.text)}">`;
+        }
+        const abs = path.resolve(path.dirname(current.abs), token.href);
+        // A chart drawn as SVG goes into the page as it is, so its text is set in the book's fonts
+        if (abs.endsWith('.svg')) return readFileSync(abs, 'utf8');
+        return `<img src="${escapeHtml(servedPath(abs))}" alt="${escapeHtml(token.text)}">`;
       },
       paragraph(token) {
         // An image alone in its paragraph is a figure, its alt text the caption

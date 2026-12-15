@@ -523,6 +523,14 @@ figure img {
   border-radius: 2pt;
 }
 
+/* A chart from tools/src/handbook (SVG in the page, the book's fonts) */
+figure svg.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-body);
+}
+
 figcaption {
   margin-top: 2mm;
   font-size: 8pt;

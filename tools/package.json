@@ -13,7 +13,8 @@
     "db:palette:export": "tsx --conditions=@mifplace/source src/export-palette.ts",
     "icons": "tsx src/make-app-icons.ts",
     "load": "tsx src/load/run.ts",
-    "handbook": "tsx src/handbook/build.ts"
+    "handbook": "tsx src/handbook/build.ts",
+    "handbook:jira": "tsx src/handbook/jira-progress.ts"
   },
   "keywords": [],
   "author": "",

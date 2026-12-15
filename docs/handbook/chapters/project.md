@@ -95,6 +95,22 @@ Planas buvo užrašytas trijose vietose: reikalavimų juodraštyje, projekto pra
 
 Sprintai truko po vieną savaitę. Sprintas 3 išsiskiria: jo tikslui – tiesioginiams atnaujinimams – prireikė momentinės kopijos su kontroliniu tašku, šliuzo, transliavimo, praleistų įvykių atsiuntimo ir pakartotinio prisijungimo (pull request #56, #57, #61 ir #67), o jie buvo sujungiami tris savaites. Sprintas liko atviras penkias savaites, nes komandai teko sustabdyti projektą dėl kitų studijų darbų. Sprintas 4 prasidėjo tą dieną, kai buvo uždarytas sprintas 3, o po jo naujas sprintas nebepradėtas.
 
+Jira užduotims nebuvo suteikiami įverčiai (story points), todėl Jira negali nubraižyti sprinto burndown ar velocity grafikų. Lentelė ir diagrama skaičiuoja užduotis pagal Jira duomenis, paimtus 2026-12-15 ([docs/handbook/sources/jira.json](../sources/jira.json); diagramą perbraižo `npm run handbook:jira`). Epikai neskaičiuojami: jie grupuoja darbą.
+
+| Sprintas                   | Truko                         | Užduočių sprinte | Uždaryta per sprintą | Iš jų atmesta |
+| -------------------------- | ----------------------------- | ---------------: | -------------------: | ------------: |
+| 0, pradžia                 | 7 d.                          |               14 |                    3 |             0 |
+| 1, „Walking skeleton“      | 6 d.                          |               23 |                   21 |             5 |
+| 2                          | 8 d. (planuota 7)             |               28 |                    8 |             1 |
+| 3, „Realtime updates“      | 37 d. (planuota 7)            |               38 |                   52 |            13 |
+| 4, „Cooldown + rate limit“ | 16 d. ir tęsiasi (planuota 7) |               19 |                   21 |             4 |
+
+„Užduočių sprinte“ – kiek užduočių bent kartą buvo įtrauktos į sprintą. „Uždaryta per sprintą“ – visos per tą laiką uždarytos užduotys, ir tos, kurios į sprintą nebuvo įtrauktos: 60 užduočių nepateko į jokį sprintą. Sprinto 4 metu uždaryta 21 užduotis, bet tik 5 iš jų buvo sprinte. „Atmesta“ – uždaryta kaip „Won't fix“ arba „Can't reproduce“.
+
+![Sukurtos ir uždarytos Jira užduotys (be epikų), sumuojant nuo 2026-10-02 iki 2026-12-15. Uždaryta – atlikta arba atmesta. Fone – sprintai.](../assets/jira-progress.svg)
+
+Užduočių sąrašas augo šuoliais: spalio 7 d. sukurtos 39 užduotys (pradinis backlog), spalio 23 d. – 27, lapkričio 15 d. – 25 kartu su devyniais idėjų epikais. Lapkričio 27 d. 12 užduočių uždaryta per kelias minutes: tą dieną 12:59 į `main` sujungtas savas prisijungimas (#82), ir Jira lenta sutvarkyta vienu kartu. Todėl uždarymo linija rodo, kada užduotys pažymėtos Jira, o ne tiksliai, kada darbas padarytas.
+
 ## Kaip dirbome
 
 Kiekvienas pakeitimas prasidėdavo kaip Jira užduotis, eidavo per šaką ir peržiūrėtą pull request, o į serverį patekdavo kaip Docker atvaizdas, sukurtas iš `main`.
