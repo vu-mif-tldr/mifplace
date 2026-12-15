@@ -240,13 +240,14 @@ config:
     useMaxWidth: false
 ---
 stateDiagram-v2
+    %% Declared first, this arrow goes round the left side and crosses no other
+    polling --> connected: jungtis bandoma kas 30–60 s
     connecting --> connected: jungtis atsidaro
     connecting --> reconnecting: atmesta
     connected --> reconnecting: jungtis nutrūksta
     reconnecting --> connected: atsidaro, praleistų įvykių atsiuntimas
     reconnecting --> polling: atmesta 3 kartus iš eilės
     polling --> polling: GET /api/events kas 2–4 s
-    polling --> connected: jungtis bandoma kas 30–60 s
 ```
 
 `reset` bet kurioje būsenoje ryšį uždaro galutinai: puslapis vėl įkelia `GET /api/canvas` ir pradeda iš naujo nuo `connecting` su nauju kontroliniu tašku. Prieš jungiantis iš naujo laukiama 0,5 s, vėliau kiekvieną kartą dvigubai ilgiau, iki 30 s; kiekviena delsa atsitiktinai parenkama tarp pusės ir viso šio laiko, kad puslapiai, praradę tą patį serverį, negrįžtų tą pačią akimirką. Uždarymas su kodu `4401` (sesija baigėsi: blokavimas, atsijungimas, ištrinta paskyra) arba jungtis, kuri taip ir neatsidarė, priverčia puslapį kreiptis į `GET /api/auth/me`, ir jei niekas nebėra prisijungęs, rodomas prisijungimo ekranas.
