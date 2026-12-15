@@ -4,7 +4,7 @@ The book handed in with the project: one PDF, built from the Markdown here and f
 
 ```bash
 npm run handbook                 # docs/handbook/dist/VU-place-documentation.pdf
-npm run handbook -- --png        # and every page as a picture in dist/pages/
+npm run handbook -- --png        # and every page as a picture in dist/pages/, every diagram in dist/diagrams/
 npm run handbook -- --serve      # preview at http://127.0.0.1:4321, built again on every reload
 ```
 
@@ -14,6 +14,6 @@ It needs Google Chrome (or `CHROME_PATH`). Add `?screen` to the preview's addres
 
 - One chapter, one file in `chapters/`, starting with its `#` title. `##` headings are numbered sections and go into the contents; deeper ones are not numbered.
 - Link other chapters and documents by their file, as on GitHub (`[API](../../api.md#cooldown)`): in the book they become links to the page; files the book does not include link to GitHub.
-- Diagrams: a ` ```mermaid ` block. Pictures: `![Caption](../assets/name.png)` alone in a paragraph becomes a figure with that caption.
+- Diagrams: a ` ```mermaid ` block. The labels on lines (arrows, messages, Gantt names) get a white box in `theme/render.js`, so they stay readable where a line runs through them. Pictures: `![Caption](../assets/name.png)` alone in a paragraph becomes a figure with that caption.
 - `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`; `> [!TODO]` marks what is still to write and prints loud yellow, so it cannot slip into the final copy.
 - English, short sentences, numbers with units, no marketing words.

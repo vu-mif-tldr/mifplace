@@ -1,6 +1,7 @@
 /* Builds the product documentation (docs/handbook) into one HTML page and a PDF.
 
      npm run handbook               writes docs/handbook/dist/VU-place-documentation.pdf
+     npm run handbook -- --png      and every page (dist/pages/) and diagram (dist/diagrams/) as a picture
      npm run handbook -- --serve    a preview at http://127.0.0.1:4321, built again on every reload
 
    The chapters are Markdown, listed in docs/handbook/handbook.json; a chapter may be any Markdown
@@ -536,6 +537,22 @@ async function printPdf(): Promise<void> {
         });
       }
       console.log(`${path.relative(root, dir)}: ${sheets.length} pictures`);
+      // Every diagram alone and sharper, named by its page: dist/diagrams/NN-pPPP.png
+      const diagramDir = path.join(distDir, 'diagrams');
+      await rm(diagramDir, { recursive: true, force: true });
+      await mkdir(diagramDir, { recursive: true });
+      await page.setViewport({ width: 900, height: 1200, deviceScaleFactor: 2 });
+      const figures = await page.$$('.pagedjs_page figure.diagram');
+      for (const [index, figure] of figures.entries()) {
+        const pageNumber = await figure.evaluate((element) => {
+          const sheet = element.closest('.pagedjs_page');
+          const sheets = element.ownerDocument.querySelectorAll('.pagedjs_page');
+          return sheet ? [...sheets].indexOf(sheet) + 1 : 0;
+        });
+        const name = `${String(index + 1).padStart(2, '0')}-p${String(pageNumber).padStart(3, '0')}.png`;
+        await figure.screenshot({ path: path.join(diagramDir, name) });
+      }
+      console.log(`${path.relative(root, diagramDir)}: ${figures.length} pictures`);
     }
   } finally {
     await browser.close();
