@@ -1,4 +1,4 @@
-# mifplace
+# VU/place
 
 [![codecov](https://codecov.io/gh/vu-mif-tldr/mifplace/graph/badge.svg)](https://codecov.io/gh/vu-mif-tldr/mifplace)
 

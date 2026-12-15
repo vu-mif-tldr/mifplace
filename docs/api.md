@@ -1,4 +1,4 @@
-# Mifplace API Contract
+# VU/place API Contract
 
 **Purpose:** Agree on HTTP and WebSocket formats so frontend and backend can be developed independently.
 

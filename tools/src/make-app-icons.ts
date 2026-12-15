@@ -32,8 +32,8 @@ write(
   'manifest.webmanifest',
   JSON.stringify(
     {
-      name: 'VU Place',
-      short_name: 'VU Place',
+      name: 'VU/place',
+      short_name: 'VU/place',
       start_url: '/',
       display: 'standalone',
       background_color: BORDO,

@@ -1,4 +1,4 @@
-# mifplace: requirements
+# VU/place: requirements
 
 The requirements (FR, NFR) are kept in Confluence: [Requirements (FR, NFR)](https://tldr-mif.atlassian.net/wiki/spaces/MP/pages/6193154).
 
