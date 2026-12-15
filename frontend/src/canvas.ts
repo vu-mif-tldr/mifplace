@@ -99,6 +99,14 @@ export function paintCell(canvas: HTMLCanvasElement, x: number, y: number, color
   ctx.fillRect(x, y, 1, 1);
 }
 
+// The colour of one cell as #RRGGBB, or null where the canvas cannot be read (no context)
+export function cellColor(canvas: HTMLCanvasElement, x: number, y: number): string | null {
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof ctx.getImageData !== 'function') return null;
+  const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+  return `#${[r, g, b].map((part) => part.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
 // What the page shows: the viewport size and the canvas offset in CSS px, CSS px per cell,
 // and screen pixels per CSS px (devicePixelRatio)
 export type CanvasView = {
