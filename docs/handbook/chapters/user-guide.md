@@ -218,7 +218,7 @@ Ką puslapis rodo, kai kas nors atmetama ar nepavyksta, koks už to slypi server
 | Prisijungimo ekranas, nors buvote prisijungę                        | Serveris atsakė `401 unauthenticated`: sesija baigėsi (po 7 dienų), atsijungėte kitoje kortelėje arba administratorius užbaigė Jūsų sesijas | Prisijunkite iš naujo                                            |
 | **Patvirtink VU el. paštą**                                         | `403 email_not_allowed` arba `email_not_verified`: paskyroje nėra patvirtinto VU adreso                                                     | [Pridėkite ir patvirtinkite VU adresą](#vu-adreso-pridėjimas)    |
 | **Tinka tik @vu.lt arba @\*.vu.lt adresai … be „+“ ženklo**         | Įvestas adresas nėra VU adresas arba jame yra `+`                                                                                           | Įveskite savo VU adresą be `+` dalies                            |
-| **Ši paskyra užblokuota.**                                          | `403 banned`: administratorius užblokavo paskyrą                                                                                            | Susisiekite su VU/place komanda                                  |
+| **Ši paskyra užblokuota.**                                          | `403 banned`: administratorius užblokavo paskyrą                                                                                            | Parašykite VU/place komandai adresu privacy@vu.place             |
 | Mygtukas skaičiuoja laiką atgal: **Kitas pikselis po …**            | `429` su kodu `cooldown`: Jūsų pauzė dar nesibaigė, taip pat ir tada, kai paskutinis pikselis padėtas iš kitos kortelės ar įrenginio        | Palaukite; mygtukas vėl pasiūlys langelį pats                    |
 | **Sritis (…)–(…) užrakinta. Pasirink kitą langelį.**                | `423 locked`: administratorius užrakino tą sritį                                                                                            | Pasirinkite langelį už srities ribų                              |
 | **Pikselio padėti nepavyko. Bandyk dar kartą.**                     | Serveris nepasiekiamas, įvyko klaida arba jis atmetė pikselį dėl kitos priežasties, pavyzdžiui, per daug užklausų                           | Netrukus bandykite dar kartą                                     |
@@ -228,5 +228,4 @@ Ką puslapis rodo, kai kas nors atmetama ar nepavyksta, koks už to slypi server
 
 ![Užblokuota paskyra: vietoj drobės puslapis rodo atsisakymą](../assets/guides/banned.png)
 
-> [!TODO]
-> Kur turėtų kreiptis užblokuotas naudotojas ar bet kas, turintis klausimų? Svetainėje kontaktinis adresas dar nenurodytas: jį reikia įrašyti čia ir užblokuotos paskyros ekrane.
+Jei paskyra užblokuota, kyla klausimų dėl paskyros ar norite sužinoti, kokius duomenis apie Jus saugome, ar juos ištrinti, rašykite VU/place komandai adresu privacy@vu.place. Šis adresas nurodytas ir [privatumo politikoje](https://vu.place/privacy).
