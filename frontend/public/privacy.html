@@ -2,7 +2,9 @@
 <!-- The privacy policy (FR-26, MP-168), at /privacy (backend/src/app.ts serves it without a
      session). A page of its own outside the app like 404.html; the look is legal.css. It must say
      what the code does with personal data: change it with the code (users, events, admin_log,
-     the logs, Clerk, the deleted accounts of backend/src/auth/clerk-deleted.ts). -->
+     the logs, Clerk, the deleted accounts of backend/src/auth/clerk-deleted.ts). The erasure a year
+     after deletion and of backups older than a year is not in the code and will not be (MP-171,
+     Won't fix): the project closes sooner, and section 5 says what is deleted then. -->
 <html lang="lt">
   <head>
     <meta charset="utf-8" />
@@ -33,8 +35,12 @@
           <li>Prisijungimą tvarko Clerk, svetainę saugo Cloudflare, serveris yra Vokietijoje.</li>
           <li>Jokios reklamos, analitikos ar sekimo slapukų.</li>
           <li>
-            Ištrynus paskyrą, adresą ir blokavimą saugome dar metus, kad užblokuotas žmogus negrįžtų
-            su nauja paskyra.
+            Ištrynus paskyrą, adresą ir blokavimą saugome dar metus (arba iki projekto pabaigos, jei
+            ji ateis anksčiau), kad užblokuotas žmogus negrįžtų su nauja paskyra.
+          </li>
+          <li>
+            Kai projektas baigsis, ištrinsime duomenų bazę su visomis jos kopijomis ir Clerk
+            paskyras.
           </li>
         </ul>
       </div>
@@ -111,7 +117,8 @@
         <li>
           <strong>Teisėtas interesas</strong> (BDAR 6 str. 1 d. f p.): svetainės saugumas,
           piktnaudžiavimo prevencija, moderavimas, serverio žurnalai ir ištrintos paskyros duomenų
-          saugojimas metus (žr. 5 skyrių). Gali nesutikti su tokiu tvarkymu (žr. 6 skyrių).
+          saugojimas metus arba iki projekto pabaigos, jei ji ateis anksčiau (žr. 5 skyrių). Gali
+          nesutikti su tokiu tvarkymu (žr. 6 skyrių).
         </li>
       </ul>
 
@@ -159,10 +166,8 @@
         </li>
         <li>
           <strong>Atsargines duomenų bazės kopijas</strong> darome prieš kiekvieną atnaujinimą ir
-          laikome tame pačiame serveryje ne ilgiau kaip metus.
-        </li>
-        <li>
-          Užbaigus projektą, duomenų bazė, kopijos ir žurnalai ištrinami.
+          laikome tame pačiame serveryje ne ilgiau kaip metus arba iki projekto pabaigos, jei ji
+          ateis anksčiau.
         </li>
       </ul>
 
@@ -171,7 +176,7 @@
         Paskyrą gali ištrinti pats: paskyros meniu → <em>Tvarkyti paskyrą</em> → <em>Ištrinti
         paskyrą</em>. Tada Clerk ištrina savo turimus paskyros duomenis, o mūsų serveryje paskyros
         eilutė tik pažymima kaip ištrinta: <strong>el. pašto adresas, Clerk paskyros ID, blokavimas
-        ir pikseliai lieka dar metus</strong>.
+        ir pikseliai lieka dar metus</strong> arba iki projekto pabaigos, jei ji ateis anksčiau.
       </p>
       <p>
         Kodėl: kiekvienas VU bendruomenės narys turi vieną @vu.lt adresą, o piešti gali tik
@@ -182,8 +187,22 @@
       </p>
       <p>
         Praėjus metams nuo ištrynimo, el. pašto adresas, Clerk paskyros ID ir blokavimo duomenys
-        ištrinami. Pikseliai lieka drobėje ir jos istorijoje, bet nebesiejami su tavimi.
+        ištrinami. Pikseliai lieka drobėje ir jos istorijoje, bet nebesiejami su tavimi. Jei projektas
+        baigsis anksčiau, šie duomenys ištrinami kartu su visa duomenų baze (žr. toliau).
       </p>
+
+      <h3 id="pabaiga">Kas bus, kai projektas baigsis</h3>
+      <p>
+        VU/place yra studentų projektas ir veiks ribotą laiką. Kai projektas baigsis, ištrinsime:
+      </p>
+      <ul>
+        <li>
+          serverio duomenų bazę: paskyras (el. pašto adresus, Clerk paskyrų ID, blokavimus),
+          pikselių istoriją su jų autoriais ir administratorių veiksmų žurnalą;
+        </li>
+        <li>visas duomenų bazės atsargines kopijas serveryje ir serverio žurnalus;</li>
+        <li>VU/place programą Clerk sistemoje kartu su visomis joje esančiomis paskyromis.</li>
+      </ul>
 
       <h2>6. Tavo teisės</h2>
       <p>Pagal BDAR turi teisę:</p>
