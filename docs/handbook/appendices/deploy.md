@@ -181,6 +181,13 @@ browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host �
 - **Kiti zonos nustatymai.** SSL/TLS → Edge Certificates → Minimum TLS Version: 1.2. Caching →
   Configuration → Browser Cache TTL: **Respect Existing Headers**, kitaip Cloudflare liepia
   naršyklėms laikyti failus 4 valandas, nepaisant to, ką nurodo programa.
+- **Podėlis.** Paketo failus (`/assets/*`, vardai su turinio maišos reikšme) programa pateikia su
+  `Cache-Control: public, max-age=31536000, immutable`, todėl Cloudflare ir naršyklės juos laiko
+  metus, o programą pasiekia tik pirmoji užklausa kiekvienam Cloudflare serveriui (MP-64).
+  Puslapis, piktogramos ir taisyklių puslapiai pateikiami su `max-age=0`, todėl nauja versija
+  matoma kito apsilankymo metu; Cloudflare juos kaskart patikrina su programa
+  (`cf-cache-status: REVALIDATED`). Cloudflare podėlio taisyklės nereikia, o po atnaujinimo
+  podėlio valyti nereikia.
 - **WebSocket.** Cloudflare uždaro WebSocket po 100 sekundžių be duomenų srauto; programa neaktyviam
   ryšiui siunčia ping po 15 sekundžių, todėl `/api/ws` tai neliečia.
 - **Clerk.** Įrašai `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,

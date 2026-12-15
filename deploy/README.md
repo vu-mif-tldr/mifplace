@@ -174,6 +174,12 @@ browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host �
 - **Other zone settings.** SSL/TLS → Edge Certificates → Minimum TLS Version: 1.2. Caching →
   Configuration → Browser Cache TTL: **Respect Existing Headers**, otherwise Cloudflare tells
   browsers to keep files for 4 hours whatever the app says.
+- **Caching.** The app answers the bundle (`/assets/*`, names with a hash of the content) with
+  `Cache-Control: public, max-age=31536000, immutable`, so Cloudflare and browsers keep those
+  files for a year and only the first request per Cloudflare server reaches the app (MP-64). The
+  page, the icons and the legal pages come with `max-age=0`, so a release is seen on the next
+  visit; Cloudflare checks them with the app every time (`cf-cache-status: REVALIDATED`). No
+  Cloudflare cache rule is needed, and the cache need not be purged after an update.
 - **WebSocket.** Cloudflare closes a WebSocket after 100 seconds without traffic; the app pings
   an idle connection after 15 seconds, so `/api/ws` is not affected.
 - **Clerk.** The `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,

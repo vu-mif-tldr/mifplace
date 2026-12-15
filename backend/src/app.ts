@@ -441,6 +441,16 @@ export function createApp({
 
   const STATIC_PATH = staticPath ?? path.join(process.cwd(), '../frontend/dist');
 
+  // Vite puts the bundle (JS, CSS, the images it imports) in assets/ under names with a hash of
+  // the content, and a new build that changes a file gives it a new name in index.html. So
+  // these files never change under their name: browsers and Cloudflare keep them for a year
+  // without asking again, and only the first request per Cloudflare server reaches Node (MP-64).
+  // A name that is not there falls through to the 404 page below, which is not kept.
+  app.use(
+    '/assets',
+    express.static(path.join(STATIC_PATH, 'assets'), { maxAge: '1y', immutable: true })
+  );
+
   // Express serves static files (HTML, CSS, JS, etc.) from this directory.
   // It handles file lookup, Content-Type headers, and streaming automatically.
   app.use(express.static(STATIC_PATH));
