@@ -105,12 +105,13 @@ interface Part {
 
 /** The anchor GitHub gives a heading: lower case, no punctuation, spaces as hyphens */
 function githubSlug(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/<[^>]+>/g, '')
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s/g, '-');
+  // Tags go until none is left, so a tag hidden inside another (`<scr<b>ipt>`) goes too
+  let plain = text.trim().toLowerCase();
+  for (let prev = ''; prev !== plain;) {
+    prev = plain;
+    plain = plain.replace(/<[^>]+>/g, '');
+  }
+  return plain.replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 }
 
 function escapeHtml(text: string): string {
@@ -483,7 +484,8 @@ function serve(port: number): Promise<Server> {
         const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
         if (!missing) console.error(error);
         res.writeHead(missing ? 404 : 500, { 'content-type': 'text/plain' });
-        res.end(missing ? 'Not found' : String(error));
+        // The error itself is in the console above, not in the answer
+        res.end(missing ? 'Not found' : 'Server error');
       }
     })();
   });
