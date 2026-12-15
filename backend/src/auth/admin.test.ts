@@ -4,11 +4,12 @@ import type { Server } from 'node:http';
 import { afterEach, describe, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
-import { createApp } from '../app.js';
+import { createApp, type AppConfig } from '../app.js';
 import { adminEmailsFromEnv } from './config.js';
 import type { AuthOptions, SessionsEnded } from './clerk.js';
 import { createFakeClerk } from './clerk.test.js';
 import { serializeCanvas } from '../canvas-state.js';
+import type { ServerHealth } from '../health.js';
 
 // The admin routes on the whole app with a real SQLite database and Clerk auth.
 
@@ -44,7 +45,7 @@ type Json = {
   ended?: number;
 };
 
-async function start(options: Partial<AuthOptions> = {}) {
+async function start(options: Partial<AuthOptions> = {}, config: Partial<AppConfig> = {}) {
   const raw = new Database(':memory:');
   raw.pragma('foreign_keys = ON');
   migrate(raw, loadMigrations(MIGRATIONS_DIR));
@@ -67,6 +68,7 @@ async function start(options: Partial<AuthOptions> = {}) {
       onSessionsEnded: (which) => ended.push(which),
       ...options,
     },
+    ...config,
   });
   server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server!.once('listening', resolve));
@@ -115,6 +117,7 @@ describe('who may use the admin routes', () => {
       ['POST', `/api/admin/users/${id}/block`],
       ['POST', `/api/admin/users/${id}/unblock`],
       ['POST', `/api/admin/users/${id}/sessions/end`],
+      ['GET', '/api/admin/health'],
     ] as const;
 
     for (const [method, path] of routes) {
@@ -296,6 +299,51 @@ describe('admin routes', () => {
       }
     }
     assert.equal(db.getAdminLog(10).length, 0);
+  });
+});
+
+describe('GET /api/admin/health', () => {
+  it('shows the administrators everything the monitor knows, the error messages too', async () => {
+    const failure = {
+      at: 1_000_000_000_000 - 1000,
+      message: 'SQLITE_FULL: database or disk is full',
+    };
+    const report: ServerHealth = {
+      startedAt: 1,
+      uptimeSeconds: 60,
+      node: 'v24.0.0',
+      memory: { rss: 1, heapUsed: 1, heapTotal: 1, external: 1, arrayBuffers: 1, limit: null },
+      eventLoop: { windowSeconds: 60, p50Ms: 0, p99Ms: 1, maxMs: 2 },
+      disk: null,
+      database: { bytes: 4096, walBytes: 0 },
+      canvas: {
+        lastEventId: 0,
+        lastEventAt: null,
+        savedUpTo: 0,
+        savedAt: null,
+        unsavedEvents: 0,
+        lastSaveError: null,
+      },
+      writes: { failures: 1, lastFailure: failure },
+      start: { canvasLoadMs: 1, canvasReplayedEvents: 0 },
+      clerkWebhook: false,
+    };
+    const { call, signUp } = await start(
+      {},
+      { commit: 'abc1234', health: { report: () => report, noteWriteFailure: () => {} } }
+    );
+    const admin = await signUp(ADMIN);
+    const answer = await call('GET', '/api/admin/health', { token: admin });
+    assert.equal(answer.status, 200);
+    assert.deepEqual(answer.body, {
+      success: true,
+      status: 'degraded',
+      warnings: ['writes_failing'],
+      commit: 'abc1234',
+      DB: { status: 'ok', latencyMs: (answer.body as { DB: { latencyMs: string } }).DB.latencyMs },
+      WS: {},
+      ...report,
+    });
   });
 });
 

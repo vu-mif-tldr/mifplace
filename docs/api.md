@@ -313,6 +313,115 @@ Clerk calls it when a user is deleted (event `user.deleted`), so the server can 
 
 Clerk sends an event again later after any answer other than `2xx`, so a `500` or a refused signature (a wrong secret in `app.env`) is not lost once fixed. The signature covers the exact bytes of the body, so the server checks it before parsing the JSON. The log gets one line per event with the local user id, never the address: `Clerk webhook: user 42 was deleted in Clerk, the account is marked deleted`.
 
+### Health: `GET /health`
+
+Public, without a session and without a rate limit: for Docker's `HEALTHCHECK` (every 30 s), the load test and a monitor outside. So it only reads what is cheap (counters in memory, the process's memory, a few `stat` calls, `SELECT 1`), never calls Clerk, and shows no error messages, file names or settings; those are in [`GET /api/admin/health`](#health-for-administrators-get-apiadminhealth). The answer is never cached (`Cache-Control: no-store`) and ends with a newline, so after `curl -s` the shell prompt starts on a line of its own (`GET /api/admin/health` too).
+
+```json
+{
+  "status": "ok",
+  "warnings": [],
+  "commit": "f31f091",
+  "DB": { "status": "ok", "latencyMs": "0.02" },
+  "WS": {
+    "open": 412,
+    "buffered": 0,
+    "bufferedMemory": 0,
+    "slowDropped": 0,
+    "overBudgetDropped": 0,
+    "terminated": 3
+  },
+  "uptimeSeconds": 86400,
+  "memory": { "rssMb": 180, "limitMb": 2048 },
+  "eventLoop": { "p99Ms": 3.4 },
+  "disk": { "freeMb": 31500 },
+  "canvas": { "unsavedEvents": 120, "saveFailing": false }
+}
+```
+
+| `status`   | HTTP  | Case                                                                    |
+| ---------- | ----- | ----------------------------------------------------------------------- |
+| `ok`       | `200` | Nothing is wrong                                                        |
+| `degraded` | `200` | The server works, but something in `warnings` needs a look              |
+| `down`     | `503` | `SELECT 1` failed: the database does not answer (`DB.status` is `down`) |
+
+`degraded` is a `200` on purpose: Docker keeps the container healthy and does not need to restart it, while a monitor outside sees the status and the reason. `warnings` holds, in this order:
+
+| Warning               | When                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `disk_low`            | Less than 1 GiB free on the disk of the database. Full, SQLite refuses every pixel while `SELECT 1` still answers |
+| `memory_high`         | Resident memory above 80 % of the container's limit (`mem_limit`); at the limit the container is killed           |
+| `event_loop_slow`     | The 99th percentile of the event loop delay over the last minute is above 200 ms: every request and message waits |
+| `canvas_save_failing` | The last save of the canvas for the next start failed (MP-166); it clears with the next save that succeeds        |
+| `writes_failing`      | A pixel insert failed in the last 5 minutes for a reason other than the cooldown, a lock or a reused `requestId`  |
+
+The fields:
+
+- `commit`: the first 7 characters of the commit of the image (`dev` outside a Docker build).
+- `DB.latencyMs`: how long `SELECT 1` took, a string with two decimals.
+- `WS`: the open WebSocket connections, the bytes queued for them and the memory those take (a batch the clients share counted once), and how many clients were dropped for being too slow, over the memory budget, or for missing a pong.
+- `uptimeSeconds`: since the server started. A small number nobody expected means a restart, for example the container killed at its memory limit.
+- `memory.rssMb`: the process's resident memory in MiB; `limitMb`: the container's limit, `null` without one.
+- `eventLoop.p99Ms`: the event loop delay over the last full minute (the first minute after a start: so far).
+- `disk.freeMb`: free space on the disk of the database; `disk` is `null` when it cannot be read.
+- `canvas.unsavedEvents`: the events the saved canvas does not have yet, which the next start would replay from the log; `saveFailing` as `canvas_save_failing`.
+
+Without a monitor (the tests of single routes) the answer ends after `WS`.
+
+#### Health for administrators: `GET /api/admin/health`
+
+The same check with everything the server knows about itself, for an [administrator](#administrators-apiadmin): the full numbers in bytes, the messages of the errors and a few settings. It is behind the session check and the admin rate limit like every admin route, and answers `200` whatever the status (`401` without a session, `403` for anyone else).
+
+```json
+{
+  "success": true,
+  "status": "degraded",
+  "warnings": ["writes_failing"],
+  "commit": "f31f091",
+  "DB": { "status": "ok", "latencyMs": "0.02" },
+  "WS": { "open": 412, "...": "..." },
+  "startedAt": 1797347276436,
+  "uptimeSeconds": 86400,
+  "node": "v24.11.0",
+  "memory": {
+    "rss": 188743680,
+    "heapUsed": 61865984,
+    "heapTotal": 80740352,
+    "external": 9437184,
+    "arrayBuffers": 4194304,
+    "limit": 2147483648
+  },
+  "eventLoop": { "windowSeconds": 60, "p50Ms": 0.9, "p99Ms": 3.4, "maxMs": 12.1 },
+  "disk": { "freeBytes": 33030144000, "totalBytes": 84552294400 },
+  "database": { "bytes": 52428800, "walBytes": 4194304 },
+  "canvas": {
+    "lastEventId": 120345,
+    "lastEventAt": 1797347270000,
+    "savedUpTo": 120225,
+    "savedAt": 1797347100000,
+    "unsavedEvents": 120,
+    "lastSaveError": null
+  },
+  "writes": {
+    "failures": 1,
+    "lastFailure": { "at": 1797347200000, "message": "database or disk is full" }
+  },
+  "start": { "canvasLoadMs": 35, "canvasReplayedEvents": 1520 },
+  "clerkWebhook": true
+}
+```
+
+Times are Unix milliseconds, sizes bytes. Beyond `GET /health`:
+
+- `startedAt`, `node`: when the server started and its Node version.
+- `memory`: `process.memoryUsage()` as it is: the resident memory, the V8 heap in use and reserved, the memory outside the heap and in Buffers alone; `limit` the container's limit, `null` without one.
+- `eventLoop`: the median, the 99th percentile and the worst delay of the last full window, `windowSeconds` long.
+- `disk`: free and total; `database`: the database file and its write-ahead log.
+- `canvas`: the last event in memory and its time (`null` before the first pixel), the last event of the saved canvas and when it was saved (`0` and `null` when none is), and the last save that failed, which stays after a later save succeeds (the warning clears).
+- `writes`: pixel inserts that failed since the start, the reason the cooldown, a lock and a reused `requestId` aside, and the last one. Each is also in the log as `Insert failed:`.
+- `start`: how long building the canvas in memory took at the start and how many events it replayed from the log.
+- `clerkWebhook`: whether `POST /api/webhooks/clerk` is on (`CLERK_WEBHOOK_SIGNING_SECRET`).
+
 ### Administrators: `/api/admin/*`
 
 What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the Clerk session of an administrator, for example from the browser console of the page, where the browser sends Clerk's `__session` cookie by itself. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
@@ -329,6 +438,7 @@ What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to
 | `POST /api/admin/locks`                  | `{ "area" }`       | Locks an area: from the next pixel on only administrators place there (`201`)                      |
 | `DELETE /api/admin/locks/:id`            | none               | Lifts a lock                                                                                       |
 | `POST /api/admin/restore`                | see below          | [Restores an area](#restoring-an-area) to how it looked at a moment                                |
+| `GET /api/admin/health`                  | none               | [The health of the server](#health-for-administrators-get-apiadminhealth) with the details         |
 
 `:id` is the `id` of the account from the search. The search answers `{"success":true,"users":[...]}`, the others `{"success":true,"user":{...}}` with the account after the action (`sessions/end` adds `ended`, see below):
 

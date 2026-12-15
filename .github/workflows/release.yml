@@ -2,7 +2,8 @@ name: Release
 
 # Releases the current head of main as a new version X.Y.Z, only when run by hand
 # (Actions → "Release" → Run workflow on main). The choice says which part goes up from the last
-# tag vX.Y.Z: patch raises Z, minor raises Y (Z back to 0), major raises X (Y and Z back to 0).
+# tag vX.Y.Z, the capital letter in its name: patch_x_y_Z raises Z, minor_x_Y_z raises Y (Z back
+# to 0), major_X_y_z raises X (Y and Z back to 0).
 # Nothing is rebuilt: the image of that commit, already published by docker.yml as sha-<commit>,
 # gets the tags X.Y.Z and X.Y as well, so the release is exactly the image that ran as main.
 # Then the commit gets the git tag vX.Y.Z with a GitHub release listing the merged pull requests.
@@ -13,8 +14,8 @@ on:
       bump:
         description: Which part of X.Y.Z goes up
         type: choice
-        options: [patch, minor, major]
-        default: patch
+        options: [patch_x_y_Z, minor_x_Y_z, major_X_y_z]
+        default: patch_x_y_Z
 
 permissions:
   contents: read
@@ -54,8 +55,8 @@ jobs:
           IFS=. read -r x y z <<< "${last:-v0.0.0}"
           x=${x#v}
           case "$BUMP" in
-            major) version="$((x + 1)).0.0" ;;
-            minor) version="$x.$((y + 1)).0" ;;
+            major_X_y_z) version="$((x + 1)).0.0" ;;
+            minor_x_Y_z) version="$x.$((y + 1)).0" ;;
             *) version="$x.$y.$((z + 1))" ;;
           esac
           echo "${last:-none} -> v$version"

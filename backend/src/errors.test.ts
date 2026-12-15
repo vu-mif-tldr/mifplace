@@ -120,7 +120,7 @@ describe('a body the JSON parser cannot read', () => {
 describe('an unexpected error', () => {
   it('is logged and answered with 500, without the stack trace', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    // /health asks for the live stats again after a failure; a throw there leaves the route
+    // A throw while /health reads the live stats leaves the route
     const base = await start({
       getLiveStats: () => {
         throw new Error('live stats broke at /srv/app/secret.ts');

@@ -34,6 +34,7 @@ import { apiErrors } from './errors.js';
 import type { LiveStats } from './live/live-server.js';
 import { parseResumeRequest, type Checkpoint } from './live/protocol.js';
 import type { HistoryAnswer } from './history.js';
+import { adminHealth, publicHealth, readHealth, sendHealth, type HealthSource } from './health.js';
 import { DEFAULT_RATE_LIMITS, limiter, perClient, type RateLimits } from './rate-limits.js';
 import { clientOf, rejections, requestPath } from './rejections.js';
 
@@ -71,6 +72,9 @@ export interface AppConfig {
   getHistory?: (after: Checkpoint) => HistoryAnswer;
   // The WebSocket connections for GET /health. Left out, WS is empty (tests without a live server).
   getLiveStats?: () => LiveStats;
+  // The rest of GET /health and GET /api/admin/health (health.ts, HealthMonitor), which also
+  // counts the pixel inserts that failed. Left out, they report the database and WS only.
+  health?: HealthSource;
   // The limits of every endpoint (rate-limits.ts); left out ones keep their defaults. Signed-in
   // requests count per user, so a lecture hall behind one campus address is not limited
   // together; the limits per IP are for the requests without a session and the page.
@@ -93,16 +97,6 @@ export interface AppConfig {
 // scripts place pixels as it.
 const SYSTEM_USER_ID = 0;
 
-type HealthResponse = {
-  status: 'ok' | 'down';
-  commit: string;
-  DB: {
-    status: 'ok' | 'down';
-    latencyMs?: string;
-  };
-  WS: LiveStats | Record<string, never>;
-};
-
 // Builds the Express app from plain values: it does not read .env or open the database,
 // so tests can create it without any setup. server.ts wires in the real values.
 export function createApp({
@@ -116,6 +110,7 @@ export function createApp({
   getEventsAfter,
   getHistory,
   getLiveStats,
+  health,
   rateLimits,
   trustProxy = false,
   auth,
@@ -136,6 +131,9 @@ export function createApp({
   const cell = positionSchema(canvasSize);
 
   const now = auth?.now ?? Date.now;
+  // Read once per answer of GET /health or GET /api/admin/health
+  const healthNow = () =>
+    readHealth({ commit, checkDb: checkHealth, liveStats: getLiveStats, server: health, now });
   // One person, one pixel per cooldown (FR-8). Counted per account, so only with accounts.
   const cooldown = auth && new PixelCooldown(auth.store, pixelCooldownMs);
 
@@ -196,6 +194,7 @@ export function createApp({
           clerk,
           clerkTimeoutMs: resolvedAuth.clerkTimeoutMs,
           canvas: { size: canvasSize, paletteIds, restore: restoreArea },
+          health: () => adminHealth(healthNow()),
           now: resolvedAuth.now,
         },
         limits
@@ -300,37 +299,11 @@ export function createApp({
     );
   }
 
+  // 503 only when the database does not answer. "degraded" is still 200: Docker keeps the
+  // container healthy, a monitor outside reads `warnings` (docs/api.md, "Health").
   app.get('/health', (_req, res) => {
-    try {
-      const start = performance.now();
-      checkHealth();
-      const latencyMs = performance.now() - start;
-
-      const response: HealthResponse = {
-        status: 'ok',
-        commit,
-        DB: {
-          status: 'ok',
-          latencyMs: latencyMs.toFixed(2),
-        },
-        WS: getLiveStats?.() ?? {},
-      };
-
-      res.status(200).json(response);
-    } catch (error) {
-      console.error('Database health check failed:', error);
-
-      const response: HealthResponse = {
-        status: 'down',
-        commit,
-        DB: {
-          status: 'down',
-        },
-        WS: getLiveStats?.() ?? {},
-      };
-
-      res.status(503).json(response);
-    }
+    const answer = publicHealth(healthNow());
+    sendHealth(res, answer.status === 'down' ? 503 : 200, answer);
   });
 
   // The cooldown of the signed-in user, for a page that has just opened: placing tells the
@@ -456,6 +429,7 @@ export function createApp({
           });
         }
         console.error('Insert failed:', error);
+        health?.noteWriteFailure(error);
         return res.status(500).json({ success: false, error: 'Insert failed' });
       }
     }

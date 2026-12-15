@@ -8,6 +8,7 @@ import {
   DEFAULT_CANVAS_SNAPSHOT_SECONDS,
   canvasSnapshotOptionsFromEnv,
   type CanvasSnapshotOptions,
+  type SavedCanvas,
 } from './canvas-snapshot.js';
 
 const size = { width: 4, height: 3 };
@@ -62,7 +63,10 @@ describe('CanvasSaver', () => {
     vi.restoreAllMocks();
   });
 
-  function setup(options: CanvasSnapshotOptions, saved = { eventId: 0, timestamp: 0 }) {
+  function setup(
+    options: CanvasSnapshotOptions,
+    saved: SavedCanvas = { eventId: 0, timestamp: 0 }
+  ) {
     const rows: CanvasSnapshotRow[] = [];
     // Copies the pixels, as the database does: the canvas hands out a view
     const store = {
@@ -200,6 +204,9 @@ describe('CanvasSaver', () => {
       /Cannot save the canvas at event 2: disk I\/O error/
     );
     assert.deepEqual(saver.savedCheckpoint, { eventId: 0, timestamp: 0 });
+    // GET /health sees it
+    const failure = { at: 42, message: 'disk I/O error' };
+    assert.deepEqual(saver.status(), { savedUpTo: 0, savedAt: null, lastError: failure });
 
     // Not on every event after the failure, but after the next n
     place();
@@ -207,5 +214,18 @@ describe('CanvasSaver', () => {
     place();
     assert.equal(save.mock.calls.length, 2);
     assert.deepEqual(saver.savedCheckpoint, { eventId: 4, timestamp: 4000 });
+    // The failure stays for the administrators; a save after it says it is over
+    assert.deepEqual(saver.status(), { savedUpTo: 4, savedAt: 42, lastError: failure });
+  });
+
+  it('reports when the canvas the start came from was saved', () => {
+    const started = setup(
+      { everyEvents: 0, everyMs: 0 },
+      { eventId: 1, timestamp: 1000, savedAt: 7 }
+    );
+    assert.deepEqual(started.saver.status(), { savedUpTo: 1, savedAt: 7, lastError: null });
+    assert.deepEqual(started.saver.savedCheckpoint, { eventId: 1, timestamp: 1000 });
+    const empty = setup({ everyEvents: 0, everyMs: 0 });
+    assert.deepEqual(empty.saver.status(), { savedUpTo: 0, savedAt: null, lastError: null });
   });
 });

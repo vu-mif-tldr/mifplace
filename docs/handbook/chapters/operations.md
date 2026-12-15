@@ -71,7 +71,7 @@ Pakeitimas faile `app.env` įsigalioja įvykdžius `sudo docker compose up -d`, 
 Serveris niekada nieko nekompiliuoja: atvaizdą sukuria CI, o serveris jį atsisiunčia. Versija – tai žyma ant atvaizdo, kuris jau veikė kaip `main`.
 
 1. **Kūrimas.** Kiekvienas sujungimas į `main` paleidžia `docker.yml`, kuris sukuria atvaizdą platformai `linux/amd64` ir publikuoja jį su žymomis `main` ir `sha-<commit>` (7 simboliai).
-2. **Versijos išleidimas.** Rankiniu būdu: GitHub → Actions → „Release“ → Run workflow šakoje `main`, pasirenkant patch, minor ar major. `release.yml` prideda žymas `X.Y.Z` ir `X.Y` prie paskutinio `main` commit atvaizdo jo neperkurdamas ir sukuria git žymą `vX.Y.Z` su GitHub release, kuriame išvardyti sujungti pull request. Dabartinė versija – v0.5.0.
+2. **Versijos išleidimas.** Rankiniu būdu: GitHub → Actions → „Release“ → Run workflow šakoje `main`, pasirenkant `patch_x_y_Z`, `minor_x_Y_z` ar `major_X_y_z` (didžioji raidė rodo, kuri dalis didėja). `release.yml` prideda žymas `X.Y.Z` ir `X.Y` prie paskutinio `main` commit atvaizdo jo neperkurdamas ir sukuria git žymą `vX.Y.Z` su GitHub release, kuriame išvardyti sujungti pull request. Dabartinė versija – v0.5.0.
 3. **Atnaujinimas.** Serveryje, kataloge `/srv/mifplace-prod`: duomenų bazė nukopijuojama SQLite online backup būdu (visada prieš versiją, kuri atneša migraciją), tada vykdoma `sudo docker compose pull` ir `sudo docker compose up -d`. Paleistas naujas konteineris pritaiko dar nepritaikytas migracijas. Tada `curl -s http://127.0.0.1:3002/health` rodo naują commit.
 4. **Grąžinimas į ankstesnę versiją.** Faile `.env` užfiksuojama ankstesnė versija (`MIFPLACE_TAG=0.4.1`) ir vykdoma `sudo docker compose up -d`. Migracijos vyksta tik pirmyn: jei naujesnė versija jau pritaikė migraciją, senesnis atvaizdas atsisako pasileisti („Database schema version N is newer than the code supports“), ir pirmiausia reikia atkurti prieš atnaujinimą padarytą kopiją ([Atsarginės kopijos ir atkūrimas](#atsarginės-kopijos-ir-atkūrimas)).
 
@@ -89,11 +89,12 @@ Taigi įvykių žurnalas, o kartu ir visa drobės istorija, yra vienoje vietoje.
 
 ## Būsenos patikra, žurnalai ir stebėsena
 
-`GET /health` parodo, ar atsako programa ir jos duomenų bazė. Jam netaikoma užklausų riba ir nereikia sesijos.
+`GET /health` parodo, ar atsako programa ir jos duomenų bazė, ir keletą pigių skaičių apie procesą. Jam netaikoma užklausų riba ir nereikia sesijos.
 
 ```json
 {
   "status": "ok",
+  "warnings": [],
   "commit": "f31f091",
   "DB": { "status": "ok", "latencyMs": "0.02" },
   "WS": {
@@ -103,11 +104,16 @@ Taigi įvykių žurnalas, o kartu ir visa drobės istorija, yra vienoje vietoje.
     "slowDropped": 0,
     "overBudgetDropped": 0,
     "terminated": 0
-  }
+  },
+  "uptimeSeconds": 86400,
+  "memory": { "rssMb": 180, "limitMb": 2048 },
+  "eventLoop": { "p99Ms": 3.4 },
+  "disk": { "freeMb": 31500 },
+  "canvas": { "unsavedEvents": 120, "saveFailing": false }
 }
 ```
 
-`status` yra `ok` su HTTP `200` arba `down` su `503`, kai nepavyksta užklausa į duomenų bazę. `WS` rodo atvirų WebSocket ryšių skaičių, jiems eilėje laukiančius baitus ir jų užimamą atmintį, taip pat kiek klientų atjungta dėl per didelio lėtumo, viršyto atminties biudžeto ar negauto pong. Atvaizdo `HEALTHCHECK` jį kviečia kas 30 s; rezultatą rodo `sudo docker compose ps`. Docker perkrauna konteinerį, kai procesas baigiasi (`restart: unless-stopped`), bet ne tada, kai jis tik pažymėtas kaip neveikiantis tinkamai (unhealthy).
+`status` yra `ok` su HTTP `200`, `degraded` taip pat su `200`, kai serveris veikia, bet `warnings` kažką nurodo (mažai vietos diske, atmintis prie konteinerio ribos, lėtas įvykių ciklas, nepavykęs drobės išsaugojimas ar pikselio įrašymas), arba `down` su `503`, kai nepavyksta užklausa į duomenų bazę. Perspėjimų ribos ir visi laukai aprašyti [API priede](../appendices/api.md#būsena-get-health). Netikėtai mažas `uptimeSeconds` rodo perkrovimą. Administratoriui `GET /api/admin/health` rodo tą patį su detalėmis: pilnus atminties ir disko skaičius, duomenų bazės ir WAL dydžius, kada išsaugota drobė ir paskutinių klaidų pranešimus. `WS` rodo atvirų WebSocket ryšių skaičių, jiems eilėje laukiančius baitus ir jų užimamą atmintį, taip pat kiek klientų atjungta dėl per didelio lėtumo, viršyto atminties biudžeto ar negauto pong. Atvaizdo `HEALTHCHECK` jį kviečia kas 30 s; rezultatą rodo `sudo docker compose ps`. Docker perkrauna konteinerį, kai procesas baigiasi (`restart: unless-stopped`), bet ne tada, kai jis tik pažymėtas kaip neveikiantis tinkamai (unhealthy).
 
 **Žurnalai** rašomi į standartinę išvestį, juos saugo Docker, daugiausia 3 × 10 MB: `sudo docker compose logs -f`. Naudingiausios eilutės:
 
@@ -232,7 +238,7 @@ Nesaugomi jokie vardai, IP adresai ar įrenginių duomenys. Pačią paskyrą sau
 ### Svetainė neveikia
 
 1. `curl -sI https://vu.place` iš išorės. Cloudflare klaidos puslapis parodo, kur problema: **521** – Caddy atmetė ryšį, **522** – VM neatsakė, **525/526** – nepavyko TLS tarp Cloudflare ir Caddy, **502** – Caddy nepasiekė programos.
-2. Serveryje `cd /srv/mifplace-prod`, tada `curl -s http://127.0.0.1:3002/health`. `"DB":{"status":"down"}` rodo į tomą ar diską (`df -h`).
+2. Serveryje `cd /srv/mifplace-prod`, tada `curl -s http://127.0.0.1:3002/health`. `"DB":{"status":"down"}` rodo į tomą ar diską (`df -h`). `degraded` su `disk_low` ar `writes_failing` taip pat rodo į diską; klaidos pranešimą parodo `GET /api/admin/health` arba `sudo docker compose logs app | grep "Insert failed"`.
 3. `sudo docker compose ps` ir `sudo docker compose logs --tail 100 app`. Nuolat persikraunantis konteineris žurnalo pabaigoje parodo priežastį, pavyzdžiui, migracijos klaidą ar neteisingą `ALLOWED_EMAIL_DOMAINS`.
 4. `sudo systemctl status caddy` ir `sudo journalctl -u caddy -n 50` – Caddy ir jo sertifikatams patikrinti.
 5. Jei kaltas paskutinis atnaujinimas, grąžinti ankstesnę versiją ([Versijos, atnaujinimai ir grąžinimas](#versijos-atnaujinimai-ir-grąžinimas)). Kitu atveju `sudo docker compose up -d` vėl paleidžia konteinerį.
