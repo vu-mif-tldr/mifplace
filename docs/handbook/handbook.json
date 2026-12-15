@@ -1,0 +1,97 @@
+{
+  "title": "VU/place",
+  "subtitle": "Produkto dokumentacija",
+  "tagline": "Bendra VU bendruomenės drobė, piešiama po vieną pikselį.",
+  "organisation": ["Vilniaus universitetas", "Matematikos ir informatikos fakultetas"],
+  "place": "Vilnius",
+  "date": "2026 m. gruodis",
+  "site": "https://vu.place",
+  "repository": "https://github.com/vu-mif-tldr/mifplace",
+  "team": [
+    "Dmitrij Kosmakov",
+    "Rokas Petronis",
+    "Lukas Vielius",
+    "Renatas Podberiozko",
+    "Lukas Petkevičius",
+    "Titas Mockevičius"
+  ],
+  "parts": [
+    {
+      "title": "Produktas",
+      "chapters": [
+        {
+          "file": "chapters/overview.md"
+        },
+        {
+          "file": "chapters/user-guide.md"
+        },
+        {
+          "file": "chapters/admin-guide.md"
+        }
+      ]
+    },
+    {
+      "title": "Inžinerija",
+      "chapters": [
+        {
+          "file": "chapters/requirements.md"
+        },
+        {
+          "file": "chapters/models.md"
+        },
+        {
+          "file": "chapters/architecture.md"
+        },
+        {
+          "file": "chapters/quality.md"
+        },
+        {
+          "file": "chapters/operations.md"
+        }
+      ]
+    },
+    {
+      "title": "Projektas",
+      "chapters": [
+        {
+          "file": "chapters/project.md"
+        }
+      ]
+    },
+    {
+      "title": "Priedai",
+      "appendix": true,
+      "chapters": [
+        {
+          "file": "chapters/glossary.md"
+        },
+        {
+          "file": "appendices/development.md",
+          "title": "Kūrėjo vadovas"
+        },
+        {
+          "file": "appendices/api.md",
+          "title": "API aprašas"
+        },
+        {
+          "file": "appendices/load-test.md",
+          "title": "Apkrovos testo ataskaita"
+        },
+        {
+          "file": "appendices/deploy.md",
+          "title": "Diegimo instrukcija"
+        }
+      ]
+    }
+  ],
+  "lang": "lt",
+  "words": {
+    "contents": "Turinys",
+    "part": "{n} dalis",
+    "chapter": "{n} skyrius",
+    "appendix": "{n} priedas",
+    "toWrite": "Dar parašyti",
+    "header": "VU/place · Produkto dokumentacija",
+    "version": "Versija {n}, sugeneruota {date}"
+  }
+}

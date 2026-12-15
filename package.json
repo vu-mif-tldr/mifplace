@@ -24,6 +24,8 @@
     "dev:frontend": "npm run dev -w frontend",
     "build": "npm run build -w shared -w db -w backend -w frontend",
     "load": "npm run build -w shared -w db -w backend && npm run load -w tools --",
+    "handbook": "npm run handbook -w tools --",
+    "handbook:jira": "npm run handbook:jira -w tools",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "npm run lint --workspaces",
     "format": "prettier --write .",

@@ -12,7 +12,9 @@
     "db:seed:demo": "tsx --conditions=@mifplace/source src/seed-demo.ts",
     "db:palette:export": "tsx --conditions=@mifplace/source src/export-palette.ts",
     "icons": "tsx src/make-app-icons.ts",
-    "load": "tsx src/load/run.ts"
+    "load": "tsx src/load/run.ts",
+    "handbook": "tsx src/handbook/build.ts",
+    "handbook:jira": "tsx src/handbook/jira-progress.ts"
   },
   "keywords": [],
   "author": "",
@@ -25,7 +27,11 @@
     "@types/pngjs": "^6.0.5",
     "@vitest/coverage-v8": "^5.0.5",
     "backend": "*",
+    "marked": "^18.4.1",
+    "mermaid": "^12.4.1",
+    "pagedjs": "^0.4.3",
     "pngjs": "^7.0.0",
+    "puppeteer-core": "^26.1.0",
     "tsx": "^4.23.15",
     "vitest": "^5.0.5"
   }

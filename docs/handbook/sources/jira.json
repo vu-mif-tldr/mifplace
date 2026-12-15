@@ -1,0 +1,1339 @@
+{
+  "project": "MP",
+  "taken": "2026-12-15",
+  "sprints": [
+    {
+      "name": "Sprint 0 - Kick-off",
+      "start": "2026-10-02T10:00:00.000Z",
+      "end": "2026-10-09T13:30:00.000Z",
+      "completed": "2026-10-09T13:03:06.744Z",
+      "goal": ""
+    },
+    {
+      "name": "SCRUM Sprint 1",
+      "start": "2026-10-09T13:03:53.336Z",
+      "end": "2026-10-15T21:00:00.000Z",
+      "completed": "2026-10-15T17:12:35.118Z",
+      "goal": "Walking skeleton: everyone can run the project locally; a canvas renders in the browser; pixels can be placed locally"
+    },
+    {
+      "name": "SCRUM Sprint 2",
+      "start": "2026-10-15T20:30:00.000Z",
+      "end": "2026-10-22T20:30:00.000Z",
+      "completed": "2026-10-23T07:54:32.831Z",
+      "goal": ""
+    },
+    {
+      "name": "SCRUM Sprint 3",
+      "start": "2026-10-23T09:12:22.725Z",
+      "end": "2026-10-30T06:00:00.000Z",
+      "completed": "2026-11-29T15:32:43.609Z",
+      "goal": "Realtime updates"
+    },
+    {
+      "name": "SCRUM Sprint 4",
+      "start": "2026-11-29T15:35:00.000Z",
+      "end": "2026-12-06T21:00:00.000Z",
+      "completed": null,
+      "goal": "Cooldown + rate limit"
+    }
+  ],
+  "issues": [
+    {
+      "key": "MP-5",
+      "type": "Epic",
+      "status": "Done",
+      "created": "2026-10-07T13:30:22.495+0300",
+      "resolved": "2026-10-15T20:29:49.582+0300",
+      "sprints": []
+    },
+    {
+      "key": "MP-6",
+      "type": "Epic",
+      "status": "In Progress",
+      "created": "2026-10-07T13:30:25.309+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-7",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-10-07T13:30:27.464+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-8",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-10-07T13:30:29.833+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-9",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-10-07T13:30:31.932+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-10",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-10-07T13:30:39.135+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-11",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-10-07T13:30:41.453+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-12",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-10-07T13:30:43.551+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-14",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:31:45.212+0300",
+      "resolved": "2026-10-07T19:14:12.483+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-15",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:31:48.280+0300",
+      "resolved": "2026-10-11T11:24:48.031+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-16",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:31:56.408+0300",
+      "resolved": "2026-10-10T17:32:43.877+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-17",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:31:59.245+0300",
+      "resolved": "2026-10-10T19:36:32.704+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-18",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:32:02.178+0300",
+      "resolved": "2026-10-15T20:07:13.550+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-19",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:32:05.127+0300",
+      "resolved": "2026-10-09T17:59:05.294+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-20",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:32:08.908+0300",
+      "resolved": "2026-10-15T20:12:19.974+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-21",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:32:11.851+0300",
+      "resolved": "2026-10-15T20:12:21.252+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-22",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:32:14.687+0300",
+      "resolved": "2026-10-15T20:12:22.875+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-23",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:32:17.734+0300",
+      "resolved": "2026-10-15T15:02:58.514+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-24",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:32:20.704+0300",
+      "resolved": "2026-10-13T00:01:11.777+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-25",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:32:23.659+0300",
+      "resolved": "2026-10-15T20:10:52.175+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-26",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:32:26.560+0300",
+      "resolved": "2026-10-08T11:56:18.671+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-27",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:34.247+0300",
+      "resolved": "2026-10-22T15:22:13.526+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-28",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:36.857+0300",
+      "resolved": "2026-11-09T22:26:12.183+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-29",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:39.640+0300",
+      "resolved": "2026-11-16T03:13:55.847+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-30",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:42.111+0300",
+      "resolved": "2026-10-22T20:18:08.595+0300",
+      "sprints": ["SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-31",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:44.484+0300",
+      "resolved": "2026-10-21T14:52:54.790+0300",
+      "sprints": ["SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-32",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:46.879+0300",
+      "resolved": "2026-10-20T21:34:44.394+0300",
+      "sprints": ["SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-33",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-07T13:33:49.205+0300",
+      "resolved": "2026-10-22T20:12:04.969+0300",
+      "sprints": ["SCRUM Sprint 2", "SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-34",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:33:51.732+0300",
+      "resolved": "2026-10-22T03:06:04.607+0300",
+      "sprints": ["SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-35",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:54.705+0300",
+      "resolved": "2026-11-16T02:40:03.567+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-36",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:33:57.863+0300",
+      "resolved": "2026-11-13T01:46:23.259+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-37",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:34:00.554+0300",
+      "resolved": "2026-11-27T13:24:22.548+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-38",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-07T13:34:03.003+0300",
+      "resolved": "2026-10-13T22:33:11.581+0300",
+      "sprints": []
+    },
+    {
+      "key": "MP-39",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:34:05.386+0300",
+      "resolved": "2026-11-27T13:24:19.626+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-40",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:34:08.568+0300",
+      "resolved": "2026-12-08T21:33:45.990+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-41",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-07T13:34:11.256+0300",
+      "resolved": "2026-12-13T23:07:02.441+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-42",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:34:13.612+0300",
+      "resolved": "2026-12-08T21:34:01.758+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-43",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-07T13:34:16.138+0300",
+      "resolved": "2026-10-10T21:01:05.911+0300",
+      "sprints": []
+    },
+    {
+      "key": "MP-44",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:34:18.537+0300",
+      "resolved": "2026-11-13T01:49:11.084+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-45",
+      "type": "Task",
+      "status": "In Progress",
+      "created": "2026-10-07T13:34:21.133+0300",
+      "resolved": null,
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-46",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-10-07T13:34:23.564+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-47",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:34:25.931+0300",
+      "resolved": "2026-10-21T18:48:11.730+0300",
+      "sprints": ["SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-48",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-07T13:34:28.017+0300",
+      "resolved": "2026-12-13T23:12:36.867+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-49",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T13:34:30.820+0300",
+      "resolved": "2026-12-14T23:09:07.278+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-50",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-10-07T13:34:34.078+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-51",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-10-07T13:34:36.512+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-52",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-07T15:17:19.335+0300",
+      "resolved": "2026-10-09T14:47:04.301+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-53",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-08T11:47:05.866+0300",
+      "resolved": "2026-10-13T22:55:01.635+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-54",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-08T19:40:09.616+0300",
+      "resolved": "2026-10-13T12:37:39.481+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-56",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-08T21:31:40.547+0300",
+      "resolved": "2026-10-23T00:34:22.299+0300",
+      "sprints": []
+    },
+    {
+      "key": "MP-57",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-09T12:28:48.001+0300",
+      "resolved": "2026-10-13T17:17:50.674+0300",
+      "sprints": ["SCRUM Sprint 1", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-58",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-09T12:30:15.407+0300",
+      "resolved": "2026-10-15T16:55:07.702+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-60",
+      "type": "Bug",
+      "status": "Won't fix",
+      "created": "2026-10-09T14:34:28.829+0300",
+      "resolved": "2026-10-15T11:37:03.696+0300",
+      "sprints": ["SCRUM Sprint 1", "Sprint 0 - Kick-off"]
+    },
+    {
+      "key": "MP-61",
+      "type": "Bug",
+      "status": "Won't fix",
+      "created": "2026-10-10T18:38:10.965+0300",
+      "resolved": "2026-10-15T11:40:38.905+0300",
+      "sprints": ["SCRUM Sprint 1"]
+    },
+    {
+      "key": "MP-63",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-10-11T17:48:52.057+0300",
+      "resolved": null,
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-64",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-10-11T18:53:07.288+0300",
+      "resolved": null,
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-65",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-11T21:12:57.641+0300",
+      "resolved": "2026-10-13T22:38:41.846+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-66",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-12T00:23:45.199+0300",
+      "resolved": "2026-12-14T02:01:37.491+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-67",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-12T23:59:24.466+0300",
+      "resolved": "2026-11-27T13:26:31.166+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-68",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-13T09:18:15.000+0300",
+      "resolved": "2026-10-15T16:55:08.322+0300",
+      "sprints": ["SCRUM Sprint 1", "SCRUM Sprint 2"]
+    },
+    {
+      "key": "MP-69",
+      "type": "Bug",
+      "status": "Won't fix",
+      "created": "2026-10-13T19:43:08.967+0300",
+      "resolved": "2026-11-16T02:42:26.180+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-70",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-13T19:45:57.769+0300",
+      "resolved": "2026-10-24T21:59:36.316+0300",
+      "sprints": ["SCRUM Sprint 2", "SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-71",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-21T22:27:29.968+0300",
+      "resolved": "2026-12-08T21:34:03.144+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-72",
+      "type": "Bug",
+      "status": "Done",
+      "created": "2026-10-22T14:43:41.236+0300",
+      "resolved": "2026-10-23T18:04:10.755+0300",
+      "sprints": ["SCRUM Sprint 2", "SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-73",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-10-23T00:04:12.950+0300",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-74",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-23T11:25:18.561+0300",
+      "resolved": "2026-10-27T13:03:09.442+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-75",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-23T11:25:21.594+0300",
+      "resolved": "2026-10-28T23:15:45.093+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-76",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-10-23T11:25:24.352+0300",
+      "resolved": "2026-10-29T00:26:43.500+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-77",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-23T11:25:27.237+0300",
+      "resolved": "2026-11-18T20:53:59.291+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-78",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-23T11:25:30.062+0300",
+      "resolved": "2026-11-13T01:48:49.737+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-79",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:04.558+0300",
+      "resolved": "2026-10-28T23:15:33.013+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-80",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:06.883+0300",
+      "resolved": "2026-10-28T23:15:35.992+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-81",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:09.057+0300",
+      "resolved": "2026-10-28T23:15:38.997+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-82",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:11.567+0300",
+      "resolved": "2026-10-29T00:26:21.756+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-83",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:13.677+0300",
+      "resolved": "2026-10-29T00:26:28.127+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-84",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:15.840+0300",
+      "resolved": "2026-10-29T00:26:33.173+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-85",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:26:57.578+0300",
+      "resolved": "2026-10-30T14:01:50.346+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-86",
+      "type": "Subtask",
+      "status": "Won't fix",
+      "created": "2026-10-23T11:26:59.838+0300",
+      "resolved": "2026-10-23T12:30:39.086+0300",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-87",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:27:01.680+0300",
+      "resolved": "2026-11-13T01:28:26.695+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-88",
+      "type": "Subtask",
+      "status": "In Progress",
+      "created": "2026-10-23T11:27:04.501+0300",
+      "resolved": null,
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-89",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:27:06.713+0300",
+      "resolved": "2026-11-13T01:28:28.780+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-90",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T11:27:08.927+0300",
+      "resolved": "2026-11-13T01:28:30.496+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-91",
+      "type": "Subtask",
+      "status": "Won't fix",
+      "created": "2026-10-23T11:27:11.166+0300",
+      "resolved": "2026-10-30T11:29:29.763+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-93",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-23T12:28:33.775+0300",
+      "resolved": "2026-10-30T11:29:31.797+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-94",
+      "type": "Subtask",
+      "status": "Won't fix",
+      "created": "2026-10-23T12:29:17.016+0300",
+      "resolved": "2026-10-30T11:29:23.156+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-95",
+      "type": "Subtask",
+      "status": "Won't fix",
+      "created": "2026-10-23T12:29:19.391+0300",
+      "resolved": "2026-10-30T11:29:24.986+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-96",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T12:29:21.573+0300",
+      "resolved": "2026-11-13T01:37:00.615+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-97",
+      "type": "Subtask",
+      "status": "Won't fix",
+      "created": "2026-10-23T12:29:23.787+0300",
+      "resolved": "2026-10-30T11:29:26.611+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-98",
+      "type": "Subtask",
+      "status": "Won't fix",
+      "created": "2026-10-23T12:29:25.977+0300",
+      "resolved": "2026-10-30T11:29:28.178+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-99",
+      "type": "Subtask",
+      "status": "Done",
+      "created": "2026-10-23T12:29:28.155+0300",
+      "resolved": "2026-11-13T01:27:59.130+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-100",
+      "type": "Task",
+      "status": "Won't fix",
+      "created": "2026-10-23T18:29:22.910+0300",
+      "resolved": "2026-10-23T18:33:24.469+0300",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-101",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-24T21:11:14.555+0300",
+      "resolved": "2026-11-02T17:50:56.190+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-102",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-27T00:03:29.724+0200",
+      "resolved": "2026-10-28T23:15:52.700+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-103",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-27T16:39:42.355+0200",
+      "resolved": "2026-10-28T23:54:47.953+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-104",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-10-30T11:37:16.688+0200",
+      "resolved": "2026-11-27T13:24:23.956+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-105",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-11-04T15:37:33.938+0200",
+      "resolved": "2026-11-16T02:40:37.136+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-106",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-11T01:32:30.182+0200",
+      "resolved": "2026-11-27T13:26:40.467+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-107",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-11T01:32:32.095+0200",
+      "resolved": "2026-11-27T13:26:42.304+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-108",
+      "type": "Bug",
+      "status": "Done",
+      "created": "2026-11-13T01:28:32.070+0200",
+      "resolved": "2026-12-08T21:34:04.347+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-109",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:37:55.218+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-110",
+      "type": "Story",
+      "status": "Won't fix",
+      "created": "2026-11-15T14:37:57.264+0200",
+      "resolved": "2026-12-14T16:49:35.111+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-111",
+      "type": "Story",
+      "status": "Done",
+      "created": "2026-11-15T14:37:58.904+0200",
+      "resolved": "2026-12-14T23:09:09.022+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-112",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:00.645+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-113",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:02.282+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-114",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:04.006+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-115",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:06.276+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-116",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:08.003+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-117",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:09.743+0200",
+      "resolved": null,
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-118",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:11.655+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-119",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:13.440+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-120",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:15.268+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-121",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:17.084+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-122",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:18.672+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-123",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:20.317+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-124",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:22.082+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-125",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:23.722+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-126",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:25.419+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-127",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:27.340+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-128",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:28.976+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-129",
+      "type": "Story",
+      "status": "Won't fix",
+      "created": "2026-11-15T14:38:30.732+0200",
+      "resolved": "2026-11-15T16:05:55.667+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-130",
+      "type": "Story",
+      "status": "Won't fix",
+      "created": "2026-11-15T14:38:32.372+0200",
+      "resolved": "2026-11-15T16:05:57.523+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-131",
+      "type": "Story",
+      "status": "Won't fix",
+      "created": "2026-11-15T14:38:34.164+0200",
+      "resolved": "2026-11-15T16:05:59.188+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-132",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:35.836+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-133",
+      "type": "Story",
+      "status": "To Do",
+      "created": "2026-11-15T14:38:37.454+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-134",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:40:52.196+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-135",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:40:53.845+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-136",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:40:55.487+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-137",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:40:57.130+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-138",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:40:58.696+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-139",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:41:00.409+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-140",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:41:02.151+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-141",
+      "type": "Epic",
+      "status": "Won't fix",
+      "created": "2026-11-15T14:41:03.880+0200",
+      "resolved": "2026-11-15T16:06:00.776+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-142",
+      "type": "Epic",
+      "status": "To Do",
+      "created": "2026-11-15T14:41:05.490+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-143",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-16T02:36:09.647+0200",
+      "resolved": "2026-11-27T13:24:21.020+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-144",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-11-16T03:10:44.856+0200",
+      "resolved": null,
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-145",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-17T09:44:02.316+0200",
+      "resolved": "2026-11-27T13:23:27.464+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-146",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-17T09:44:04.759+0200",
+      "resolved": "2026-11-27T13:23:29.214+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-147",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-17T09:44:06.626+0200",
+      "resolved": "2026-11-27T13:23:30.965+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-148",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-17T09:44:08.591+0200",
+      "resolved": "2026-11-27T13:23:32.234+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-149",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-11-18T20:57:33.171+0200",
+      "resolved": "2026-11-27T13:24:25.349+0200",
+      "sprints": ["SCRUM Sprint 3"]
+    },
+    {
+      "key": "MP-150",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-12-04T22:02:05.583+0200",
+      "resolved": "2026-12-08T21:34:05.546+0200",
+      "sprints": ["SCRUM Sprint 4"]
+    },
+    {
+      "key": "MP-151",
+      "type": "Bug",
+      "status": "Done",
+      "created": "2026-12-08T21:41:57.792+0200",
+      "resolved": "2026-12-14T02:50:18.124+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-152",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-08T21:42:03.577+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-153",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-12-08T21:42:11.040+0200",
+      "resolved": "2026-12-13T23:06:22.788+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-154",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-08T21:42:16.158+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-155",
+      "type": "Bug",
+      "status": "Done",
+      "created": "2026-12-09T17:20:34.858+0200",
+      "resolved": "2026-12-13T14:49:44.228+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-156",
+      "type": "Bug",
+      "status": "Won't fix",
+      "created": "2026-12-09T17:20:44.235+0200",
+      "resolved": "2026-12-13T23:06:29.627+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-157",
+      "type": "Bug",
+      "status": "To Do",
+      "created": "2026-12-09T17:20:54.009+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-158",
+      "type": "Bug",
+      "status": "Can't reproduce",
+      "created": "2026-12-09T17:21:02.714+0200",
+      "resolved": "2026-12-13T23:15:27.695+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-159",
+      "type": "Bug",
+      "status": "To Do",
+      "created": "2026-12-09T17:21:07.510+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-160",
+      "type": "Bug",
+      "status": "To Do",
+      "created": "2026-12-09T17:21:13.313+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-161",
+      "type": "Bug",
+      "status": "Done",
+      "created": "2026-12-09T17:21:18.499+0200",
+      "resolved": "2026-12-10T11:41:15.640+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-162",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-10T10:01:53.847+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-163",
+      "type": "Task",
+      "status": "In Progress",
+      "created": "2026-12-14T01:47:38.723+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-164",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-12-14T01:47:46.492+0200",
+      "resolved": "2026-12-14T16:23:27.302+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-165",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-12-14T01:47:53.861+0200",
+      "resolved": "2026-12-14T02:42:39.780+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-166",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-12-14T01:47:59.045+0200",
+      "resolved": "2026-12-14T02:51:16.619+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-167",
+      "type": "Task",
+      "status": "Done",
+      "created": "2026-12-14T02:14:30.444+0200",
+      "resolved": "2026-12-14T02:59:40.601+0200",
+      "sprints": []
+    },
+    {
+      "key": "MP-168",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-14T16:22:49.801+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-169",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-14T16:22:55.763+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-170",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-14T20:02:38.959+0200",
+      "resolved": null,
+      "sprints": []
+    },
+    {
+      "key": "MP-171",
+      "type": "Task",
+      "status": "To Do",
+      "created": "2026-12-15T02:48:13.042+0200",
+      "resolved": null,
+      "sprints": []
+    }
+  ]
+}
