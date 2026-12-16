@@ -236,8 +236,7 @@ Ištrintų paskyrų duomenų ištrynimas po metų ir senesnių nei metai atsargi
 
 ## Ko išmokome
 
-> [!TODO]
-> Šios pamokos išvestos iš commit, Jira ir Confluence. Komanda turėtų jas peržiūrėti, papildyti savais žodžiais ir nurodyti, su kuriomis sutinka.
+Šešios pamokos, dėl kurių sutaria visa komanda.
 
 **Matuoti, o ne spėlioti.** Reikalavimuose apkrova nusakyta jungtimis ir pikseliais per sekundę (NFR-3: 500 jungčių, 25 pikseliai per sekundę), o apkrovos testą (MP-66) sudarėme iš 2000 naudotojų, kurių kiekvienas padeda po pikselį per minutę. Matavimas 2026-12-13 parodė, kad pikselių dėjimui atsarga buvo apie 100 kartų didesnė nei reikia, o tikroji riba – visų 2000 puslapių perkrovimas vienu metu: serveris kiekvienai užklausai iš naujo sudarydavo ir serializuodavo 16 384 langelius. Į tai nerodė joks reikalavimas. Pataisymas (MP-165) užtruko mažiau nei dieną, o puslapiai ėmė įsikelti maždaug dvigubai greičiau.
 
