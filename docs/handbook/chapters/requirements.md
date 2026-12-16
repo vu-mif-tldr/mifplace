@@ -2,7 +2,7 @@
 
 VU/place įgyvendina visus 11 vis dar galiojančių M (būtinų) reikalavimų. Paskutinis iš jų, taisyklių ir privatumo politikos puslapiai (FR-26), veikia nuo 2026-12-15. Dar vienas pradinis M reikalavimas, prisijungimas per universiteto Microsoft paskyrą (FR-1), atšauktas, kai VU IT atsisakė prie jos jungti studentų projektus. Iš visų 26 funkcinių reikalavimų 16 įgyvendinti, 2 įgyvendinti iš dalies, 2 neįgyvendinti, o 6 atšaukti. Iš 15 nefunkcinių reikalavimų 11 įvykdyti, ir tai rodo testas, matavimas, rankinė patikra ar sąskaitos. 1 neįvykdytas: kasdienė atsarginė kopija už serverio ribų (NFR-5). 1 dar neišmatuotas: veikimas visą parą 30 dienų (NFR-6).
 
-Visos šio skyriaus būsenos patikrintos 2026-12-14 (FR-26 – 2026-12-15) pagal `main` šakos kodą, jo testus, sujungtus pull request ir Jira projektą MP.
+Visos šio skyriaus būsenos patikrintos 2026-12-14 (FR-26 – 2026-12-15, NFR-2 – 2026-12-16) pagal `main` šakos kodą, jo testus, sujungtus pull request ir Jira projektą MP.
 
 ## Kaip žymimi reikalavimai
 
