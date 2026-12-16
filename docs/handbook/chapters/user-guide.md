@@ -106,6 +106,20 @@ Pikselis pasirodo, kai serveris jį išsaugo. Tada langelio pasirinkimas atšauk
 
 Kiekvienas Jūsų padėtas pikselis lieka drobės istorijoje, net kai kiti jį uždažo. Niekas kitas nemato, kas padėjo pikselį: puslapis rodo spalvas ir vietas, bet ne vardus.
 
+### Klaviatūra
+
+Drobę galima naudoti ir be pelės ar lietimo ekrano:
+
+| Klavišas         | Veiksmas                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| Tab              | Perkelia židinį į drobę; ją apibrėžia baltas rėmelis tamsiu kraštu                          |
+| Rodyklės         | Perkelia pasirinktą langelį per vieną; pirmas paspaudimas pasirenka langelį vaizdo viduryje |
+| Shift + rodyklės | Perkelia pasirinktą langelį per 10                                                          |
+| Enter            | Padeda pikselį pasirinktame langelyje                                                       |
+| Escape           | Atšaukia langelio pasirinkimą                                                               |
+
+Rodyklė tik pasirenka langelį ir niekada nepadeda pikselio. Kai drobė padidinta, vaizdas slenka kartu su pasirinktu langeliu. Ekrano skaitytuvas perskaito pasirinktą langelį ir jo spalvą, pavyzdžiui, „Langelis 23, 25, balta“. Istorijos režime drobė į Tab eilę neįtraukiama.
+
 ## Pauzė
 
 Padėję pikselį, prieš kitą turite palaukti. Numatytoji pauzė – viena minutė; administratoriai gali ją keisti svetainei veikiant. Pauzės metu:

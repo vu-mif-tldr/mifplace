@@ -55,7 +55,10 @@ Reikia SSH prieigos prie serverio su `sudo`.
    sessions `/` (egzemplioriaus konfigūracijos `paths`: `sign_up`, `sign_in`, `waitlist`,
    `after_sign_out_all`). Tada Clerk nuorodos (kvietimai, laukiančiųjų sąrašas, atsijungimas) veda į
    lietuvišką puslapį, o ne į Account Portal, kuris lieka angliškas; naudotojo profilis ir
-   išjungtos funkcijos savo puslapius vis dar turi ten. Raktus paimkite skiltyje API keys.
+   išjungtos funkcijos savo puslapius vis dar turi ten. Compliance → Legal: įjunkite sutikimo
+   reikalavimą, Terms of service `https://vu.place/terms`, Privacy policy `https://vu.place/privacy`
+   (`compliance.legal_consent`), kad registracijos forma prašytų sutikti su abiem. Raktus paimkite
+   skiltyje API keys.
    Pridėkite webhook galinį tašką, kaip aprašyta skyriuje [Clerk webhook](#clerk-webhook). Įkelkite el. laiškų
    šablonus iš [`clerk-emails/`](../../../deploy/clerk-emails/README.md).
 
@@ -193,10 +196,14 @@ browser ── HTTPS ──> Cloudflare ── HTTPS ──> Caddy on the host �
 - **Clerk.** Įrašai `clerk`, `accounts`, `clkmail`, `clkmail2`, `track.clkmail2`, `clk._domainkey`,
   `clk2._domainkey`, `pdk1._domainkey.clkmail2` ir `pdk2._domainkey.clkmail2` lieka
   **DNS only**, kaip reikalauja Clerk.
-- **Paštas.** Domeno vardu laiškus siunčia tik Clerk, iš `clkmail*` subdomenų su savo
-  DKIM raktais. Todėl pats `vu.place` turi SPF įrašą `v=spf1 -all` (iš jo niekas nesiunčia), o
-  `_dmarc` – `v=DMARC1; p=none;`; MX įrašų nėra. Naujam `vu.place` laiškų siuntėjui reikia
-  jo SPF include vietoje `-all`.
+- **Paštas.** Domeno vardu laiškus siunčia Clerk, iš `clkmail*` subdomenų su savo DKIM
+  raktais. Laiškus į `vu.place` priima Cloudflare Email Routing (Email → Email Routing, nuo
+  2026-12-15): `privacy@vu.place`, taisyklėse ir privatumo politikoje nurodytas kontaktas,
+  persiunčiamas į patvirtintą koordinatoriaus adresą; kiti adresai atmetami (catch-all išjungtas).
+  Email Routing pridėjo ir užrakino MX įrašus (`route1..3.mx.cloudflare.net`) ir DKIM raktą
+  `cf2024-1._domainkey`, o `vu.place` SPF įrašas yra `v=spf1 include:_spf.mx.cloudflare.net ~all`
+  (anksčiau – `v=spf1 -all`); `_dmarc` – `v=DMARC1; p=none;`. Naujam `vu.place` laiškų siuntėjui
+  reikia jo SPF include pridėti prie šio įrašo.
 
 **Patikros.** `curl -sI https://vu.place | grep -iE '^(server|cf-ray)'` rodo `server: cloudflare`
 ir `cf-ray`. Programa atmestas užklausas (užklausų ribos, per didelis turinys) įrašo į žurnalą su
