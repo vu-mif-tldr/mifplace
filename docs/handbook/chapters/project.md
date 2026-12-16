@@ -232,7 +232,7 @@ Ištrintų paskyrų duomenų ištrynimas po metų ir senesnių nei metai atsargi
 3. Epikai po paleidimo: šilumos žemėlapis (MP-135) ir fakulteto ekranas (MP-138). Istorijos režimas jau daro tai, ką aprašė laiko mašinos epikas (MP-134): visa istorija atkuriama naršyklėje.
 4. Testuojant rasti prieinamumo trūkumai: 44 px lietimo sritys telefonuose (MP-160) ir testas tikruose telefonuose (MP-144). Drobės valdymas klaviatūra (MP-159) įgyvendintas 2026-12-15 (v0.5.3).
 5. Angliški tekstai (NFR-14).
-6. Atvira MP-163 dalis: universiteto tinklai kituose pastatuose ir telefonuose, piko valandą. 2026-12-15 išmatuota, kad eduroam MIF išeina per vieną IPv4 adresą be IPv6, o atsarginis būdas – apklausa (polling) – per Cloudflare veikia: 600 naudotojų iš vieno adreso, nė vienos nepavykusios apklausos.
+6. Universiteto tinklai kituose pastatuose ir telefonuose, piko valandą. MP-163 uždaryta 2026-12-16 be šių matavimų: 2026-12-15 išmatuota, kad eduroam MIF išeina per vieną IPv4 adresą be IPv6, o atsarginis būdas – apklausa (polling) – per Cloudflare veikia: 600 naudotojų iš vieno adreso, nė vienos nepavykusios apklausos.
 
 ## Ko išmokome
 
