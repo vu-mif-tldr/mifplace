@@ -75,7 +75,7 @@ Serveris niekada nieko nekompiliuoja: atvaizdą sukuria CI, o serveris jį atsis
 3. **Atnaujinimas.** Serveryje, kataloge `/srv/mifplace-prod`: duomenų bazė nukopijuojama SQLite online backup būdu (visada prieš versiją, kuri atneša migraciją), tada vykdoma `sudo docker compose pull` ir `sudo docker compose up -d`. Paleistas naujas konteineris pritaiko dar nepritaikytas migracijas. Tada `curl -s http://127.0.0.1:3002/health` rodo naują commit.
 4. **Grąžinimas į ankstesnę versiją.** Faile `.env` užfiksuojama ankstesnė versija (`MIFPLACE_TAG=0.4.1`) ir vykdoma `sudo docker compose up -d`. Migracijos vyksta tik pirmyn: jei naujesnė versija jau pritaikė migraciją, senesnis atvaizdas atsisako pasileisti („Database schema version N is newer than the code supports“), ir pirmiausia reikia atkurti prieš atnaujinimą padarytą kopiją ([Atsarginės kopijos ir atkūrimas](#atsarginės-kopijos-ir-atkūrimas)).
 
-Diegimas dar neautomatizuotas (MP-45): 3 žingsnį atlieka žmogus, turintis `sudo` teises serveryje.
+Diegimas neautomatizuotas (MP-45, Won't fix: projektas baigiamas): 3 žingsnį atlieka žmogus, turintis `sudo` teises serveryje.
 
 ## Atsarginės kopijos ir atkūrimas
 
