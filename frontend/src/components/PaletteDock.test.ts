@@ -80,11 +80,15 @@ describe('PaletteDock', () => {
   });
 
   it('opens the History mode from the button beside the place button', async () => {
-    const wrapper = dock();
+    const wrapper = dock({ canOpenHistory: true });
     const button = wrapper.get('.actions button.history');
     expect(button.attributes('aria-label')).toBe('Žiūrėti drobės istoriją');
     await button.trigger('click');
     expect(wrapper.emitted('history')).toHaveLength(1);
     expect(wrapper.emitted('place')).toBeUndefined();
+  });
+
+  it('has no History button for those who may not open it', () => {
+    expect(dock().find('button.history').exists()).toBe(false);
   });
 });

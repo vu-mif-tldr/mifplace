@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import { MIGRATIONS_DIR, MifDb, loadMigrations, migrate } from '@mifplace/db';
 import { HistoryPageSchema, type HistoryPage } from '@mifplace/shared';
 import { createApp } from './app.js';
+import type { AuthOptions, SessionUser } from './auth/clerk.js';
 import { serializeCanvas } from './canvas-state.js';
 import { readHistoryPage, type HistoryAnswer } from './history.js';
 
@@ -121,10 +122,11 @@ describe('GET /api/history', () => {
     mif = undefined;
   });
 
-  async function start(pageEvents: number, historyPerMinute = 60) {
+  async function start(pageEvents: number, historyPerMinute = 60, auth?: AuthOptions) {
     mif = threePixels();
     const db = mif;
     const app = createApp({
+      auth,
       canvasSize: { width: 4, height: 4 },
       palette: [{ id: 2, color: '#ff0000' }],
       checkDbHealth: () => {},
@@ -193,5 +195,36 @@ describe('GET /api/history', () => {
     await get(base, 'afterEventId=0&afterTimestamp=0');
     await get(base, 'afterEventId=0&afterTimestamp=0');
     expect((await get(base, 'afterEventId=0&afterTimestamp=0')).status).toBe(429);
+  });
+
+  describe('with accounts', () => {
+    function signedIn(role: SessionUser['role']): AuthOptions {
+      const user: SessionUser = {
+        id: 1,
+        clerkUserId: 'user_1',
+        email: 'someone@mif.vu.lt',
+        role,
+        sessionId: 'sess_1',
+      };
+      return {
+        store: {} as AuthOptions['store'],
+        emailDomains: ['vu.lt'],
+        authenticate: () => user,
+      };
+    }
+
+    it('reads the history for an administrator', async () => {
+      const base = await start(2, 60, signedIn('admin'));
+      const { status, body } = await get(base, 'afterEventId=0&afterTimestamp=0');
+      expect(status).toBe(200);
+      expect(HistoryPageSchema.parse(body)).toMatchObject({ eventId: 2, timestamp: 1500 });
+    });
+
+    it('answers 403 forbidden to anybody else', async () => {
+      const base = await start(2, 60, signedIn('user'));
+      const { status, body } = await get(base, 'afterEventId=0&afterTimestamp=0');
+      expect(status).toBe(403);
+      expect(body).toMatchObject({ success: false, code: 'forbidden' });
+    });
   });
 });

@@ -46,6 +46,7 @@ vi.mock('./api', async (original) => ({
 vi.mock('./auth', () => ({ getSession: vi.fn() }));
 
 const user = { email: 'ona@vu.lt', role: 'user' as const };
+const admin = { email: 'admin@mif.vu.lt', role: 'admin' as const };
 vi.mock('./live', () => ({ connectLive: vi.fn() }));
 
 const palette = [
@@ -105,8 +106,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function page() {
-  const wrapper = mount(CanvasPage, { props: { user }, attachTo: document.body });
+async function page(signedIn: typeof user | typeof admin = user) {
+  const wrapper = mount(CanvasPage, { props: { user: signedIn }, attachTo: document.body });
   await flushPromises();
   return wrapper;
 }
@@ -542,8 +543,15 @@ describe('CanvasPage', () => {
     const openHistory = (wrapper: Awaited<ReturnType<typeof page>>) =>
       wrapper.getComponent(PaletteDock).get('button.history').trigger('click');
 
-    it('opens from the button by the palette: the player instead of the palette', async () => {
+    it('is for administrators: a user has no button and reads no history', async () => {
       const wrapper = await page();
+      expect(wrapper.getComponent(PaletteDock).find('button.history').exists()).toBe(false);
+      expect(getHistory).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+
+    it('opens from the button by the palette: the player instead of the palette', async () => {
+      const wrapper = await page(admin);
       await pick(wrapper, 1, 1);
       await openHistory(wrapper);
       await flushPromises();
@@ -560,7 +568,7 @@ describe('CanvasPage', () => {
     });
 
     it('places nothing, and live pixels neither bloom nor show in the ticker', async () => {
-      const wrapper = await page();
+      const wrapper = await page(admin);
       await openHistory(wrapper);
       await flushPromises();
 
@@ -582,7 +590,7 @@ describe('CanvasPage', () => {
     });
 
     it('goes back to the live canvas with its button or Escape', async () => {
-      const wrapper = await page();
+      const wrapper = await page(admin);
       await openHistory(wrapper);
       await flushPromises();
       await wrapper.getComponent(HistoryDock).get('button.back').trigger('click');
@@ -599,7 +607,7 @@ describe('CanvasPage', () => {
     });
 
     it('reads only what is new when it is opened again', async () => {
-      const wrapper = await page();
+      const wrapper = await page(admin);
       await openHistory(wrapper);
       await flushPromises();
       await wrapper.getComponent(HistoryDock).get('button.back').trigger('click');
@@ -618,7 +626,7 @@ describe('CanvasPage', () => {
 
     it('says the session is gone when the history answers 401', async () => {
       vi.mocked(getHistory).mockRejectedValue(new SignedOutError());
-      const wrapper = await page();
+      const wrapper = await page(admin);
       await openHistory(wrapper);
       await flushPromises();
       expect(wrapper.emitted('signedOut')).toHaveLength(1);

@@ -146,7 +146,7 @@ Jūsų pačių pikseliai grįžta tuo pačiu srautu, todėl kiti atviri puslapia
 
 ## Istorijos peržiūra
 
-Drobė saugo kiekvieną kada nors padėtą pikselį, todėl ją galima peržiūrėti kaip filmą: tam skirtas režimas **Istorija**.
+Drobė saugo kiekvieną kada nors padėtą pikselį, todėl ją galima peržiūrėti kaip filmą: tam skirtas režimas **Istorija**. Jis skirtas tik administratoriams: kitiems naudotojams laikrodžio mygtukas nerodomas.
 
 1. Paspauskite laikrodžio mygtuką šalia pikselio dėjimo mygtuko (**Žiūrėti drobės istoriją**). Puslapis įkelia istoriją; kol ji kraunasi, juostoje rodoma **Kraunama istorija… 40 %**.
 2. Juosta po drobe virsta grotuvu. Paspauskite **Groti** arba tarpo klavišą. Drobė prasideda tuščia arba tokia, kokia buvo laikotarpio pradžioje, ir pildosi pikselis po pikselio.
