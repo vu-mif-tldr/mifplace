@@ -15,8 +15,6 @@ VU/place kūrė šeši žmonės. Lentelėje nurodyta kiekvieno pagrindinė sriti
 | Lukas Petkevičius   | Backend, dokumentacija              | Projekto dokumentavimas                                   |
 | Dmitrij Kosmakov    | Projekto koordinatorius, full stack | Komunikacija komandoje, terminai, infrastruktūra          |
 
-README faile nurodyti ir du DI asistentai; jie aprašyti poskyryje [Kaip dirbome](#kaip-dirbome).
-
 ## Laiko juosta
 
 Darbas vyko nuo reikalavimų juodraščio 2026-10-03 iki viešo paleidimo 2026-12-12, o po jo iki atidavimo 2026-12-18 – apkrovos testas ir dokumentacija. Lentelė ir diagrama sudarytos pagal pull request sujungimo datas GitHub, Jira sprintus ir Confluence puslapių datas.
@@ -168,7 +166,7 @@ Projekto idėją, komandos pavadinimą ir domeną komanda rinko kartu: variantai
 
 ### DI asistentai
 
-README faile nurodyti dar du komandos nariai: Klaudija Antropikienė ir Gėpėtė Openaitytė. Taip komanda pavadino Claude (Anthropic) ir ChatGPT (OpenAI). Tai buvo įrankiai, ne nariai.
+Kodui rašyti ir peržiūrėti komanda naudojo DI asistentus.
 
 - **Claude Code** rašė ir keitė kodą pagal Jira užduotį. Keli agentai galėjo dirbti vienu metu, kiekvienas savo Git worktree ir savo šakoje, todėl jų pakeitimai nesimaišė. Taip parengtas ir šios knygos juodraštis – po vieną skyrių kiekvienam agentui.
 - **Kodo peržiūra GitHub** – taip pat Claude (žr. aukščiau): jis perskaito kiekvieną pull request ir jį pakomentuoja.
