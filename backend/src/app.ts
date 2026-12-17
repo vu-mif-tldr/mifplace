@@ -269,11 +269,13 @@ export function createApp({
   // The history of the canvas, page by page, for its replay on the page (MP-111, FR-20; docs/api.md,
   // "History: GET /api/history"). A full page is a closed part of the log, so the browser keeps it
   // for an hour: opening the History mode again does not read the log again. The last page goes
-  // on growing and is never kept.
+  // on growing and is never kept. With accounts it is for administrators only: the others get
+  // 403 forbidden and the page does not show them the History mode.
   if (getHistory) {
     app.get(
       '/api/history',
       perClient({ name: 'RATE_LIMIT_HISTORY_PER_MINUTE', limit: limits.historyPerMinute }),
+      ...(auth ? [requireAdmin()] : []),
       (req, res: Response<string | ErrorResponse | HistoryChangedResponse>) => {
         const query = new URL(req.originalUrl, 'http://localhost').searchParams;
         const request = parseResumeRequest(query);

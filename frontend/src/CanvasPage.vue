@@ -146,7 +146,8 @@ const { summary: activity, record: recordActivity } = useActivity();
 // the player instead of the palette. Nothing is placed meanwhile and the live pixels are drawn
 // out of sight, without blooms, lights or the ticker; leaving it shows the live canvas at once.
 // The log read stays with the page, so opening the mode again reads only what is new, and a
-// copy of it stays in the browser (IndexedDB), so after a reload too.
+// copy of it stays in the browser (IndexedDB), so after a reload too. It is for administrators
+// only: the server answers GET /api/history to nobody else, so the others have no button.
 const historyOpen = ref(false);
 const historyLog = new HistoryLog();
 const historyCache = new HistoryCache(
@@ -429,6 +430,7 @@ const placeLabel = computed(() => {
       :can-place="selectedCell !== null && !placing && !cooldown.waiting.value"
       :cooldown="cooldown.run.value"
       :announcement="cooldownAnnouncement"
+      :can-open-history="user.role === 'admin'"
       @select="selectedColor = $event"
       @place="place"
       @history="openHistory"

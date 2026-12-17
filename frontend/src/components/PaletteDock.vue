@@ -10,8 +10,8 @@ import ConfirmButton from './ConfirmButton.vue';
 // cell first, place it at x, y, or how long until the next pixel) and fills up while the
 // cooldown runs; screen readers hear only its start and end. A refusal of the last pixel is
 // said over the canvas (CanvasNotice), not here. On a narrow screen the palette wraps into two
-// rows and the button goes under it. Beside the button, a small one opens the History mode
-// (MP-49): the timelapse of the canvas.
+// rows and the button goes under it. Beside the button, for administrators only, a small one
+// opens the History mode (MP-49): the timelapse of the canvas.
 defineProps<{
   palette: PaletteColor[];
   selectedId: number | undefined;
@@ -21,6 +21,8 @@ defineProps<{
   cooldown: CooldownRun | null;
   // Said to screen readers: the cooldown started or ended
   announcement: string;
+  // The History mode is for administrators: without it there is no button
+  canOpenHistory?: boolean;
 }>();
 
 defineEmits<{ select: [color: PaletteColor]; place: []; history: [] }>();
@@ -66,6 +68,7 @@ defineEmits<{ select: [color: PaletteColor]; place: []; history: [] }>();
             @press="$emit('place')"
           />
           <button
+            v-if="canOpenHistory"
             type="button"
             class="history"
             :aria-label="texts.openHistory"
