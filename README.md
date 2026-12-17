@@ -34,5 +34,3 @@ Or open it in GitHub Codespaces without installing anything.
 - Renatas Podberiozko
 - Lukas Petkevicius
 - Titas Mockevicius
-- Klaudija Antropikienė
-- Gėpėtė Openaitytė
