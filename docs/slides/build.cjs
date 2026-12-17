@@ -411,7 +411,7 @@ pres.addSection({ title: 'Įžanga' });
     'Titas Mockevičius',
     20,
     [
-      'Mūsų – šeši, ir šiandien kalbės kiekvienas.',
+      'Mūsų – šeši, o šiandien pristatysime dviese: aš ir Dmitrij.',
       'Aš, Titas, – Product Owner: atsakiau už reikalavimus. Renatas jungė frontend su backend. Lukas Vielius ir Rokas kūrė backend, Lukas Petkevičius – dokumentaciją. Dmitrij koordinavo komandą ir prižiūrėjo infrastruktūrą.',
     ],
     'Titas Mockevičius, skaidrė 3'
@@ -562,14 +562,14 @@ pres.addSection({ title: 'Produktas' });
       'Pradžioje užrašėme 26 funkcinius reikalavimus. 16 įgyvendinome, 2 – iš dalies, 2 neįgyvendinome, o 6 sąmoningai atšaukėme.',
       'Iš tų šešių atšauktų tik vienas buvo būtinas – prisijungimas per VU paskyrą. VU IT studentų projektų prie jos nejungia, todėl prisijungiama per Clerk, bet tik su patvirtintu vu.lt adresu. Visi kiti 11 būtinų reikalavimų įgyvendinti.',
       'Timelapse vaizdo įrašą pakeitė režimas „Istorija“ – jį pamatysite pabaigoje.',
-      'O dabar – Renatas ir demonstracija.',
+      'O dabar – demonstracija.',
     ],
-    'Renatas Podberiozko, skaidrė 5 (demonstracija)'
+    'Titas Mockevičius, skaidrė 5 (demonstracija)'
   );
 }
 
 // =====================================================================
-// 5. Demo — Renatas
+// 5. Demo — Titas
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Tamsi', sectionTitle: 'Produktas' });
@@ -617,7 +617,7 @@ pres.addSection({ title: 'Produktas' });
   qrCard(s, 9.2, 1.7, 3.4, 'vu.place');
   talk(
     s,
-    'Renatas Podberiozko',
+    'Titas Mockevičius',
     75,
     [
       '[Veiksmas: perjungti į naršyklę su vu.place.]',
@@ -625,15 +625,15 @@ pres.addSection({ title: 'Produktas' });
       'Pasirenku langelį, tada spalvą ir spaudžiu „Dėti pikselį“. Pikselis iškart atsiranda ir jūsų telefonuose. Įprastai po pikselio tenka palaukti, bet šiandien pauzę išjungėme – pieškite kiek norite.',
       'Drobę galima priartinti ir slinkti: kompiuteryje – pele, telefone – dviem pirštais.',
       '[Veiksmas: apie 20 s leisti salei piešti ir rodyti, kaip atsiranda pikseliai.]',
-      'Pieškite toliau – pabaigoje parodysime, ką nupiešėte. O dabar Dmitrij papasakos, kaip dirbome.',
+      'Pieškite toliau – pabaigoje parodysime, ką nupiešėte. O dabar – kaip dirbome.',
       '[Jei internetas neveikia: paleisti iš anksto įrašytą vaizdo įrašą.]',
     ],
-    'Dmitrij Kosmakov, skaidrė 6'
+    'Titas Mockevičius, skaidrė 6'
   );
 }
 
 // =====================================================================
-// 6. How we worked — Dmitrij
+// 6. How we worked — Titas
 // =====================================================================
 pres.addSection({ title: 'Kaip dirbome' });
 {
@@ -642,7 +642,7 @@ pres.addSection({ title: 'Kaip dirbome' });
   const flow = [
     ['Jira užduotis', 'MP-nn, naudotojo istorija su priėmimo kriterijais', PAL.red],
     ['Pull request', 'Viena šaka vienai užduočiai', PAL.orange],
-    ['Patikros', 'CI: tipai, lint, testai, CodeQL; Claude peržiūra; komandos narys', PAL.blue],
+    ['Patikros', 'CI: tipai, lint, testai, CodeQL; komandos nario peržiūra', PAL.blue],
     ['main', 'Apsaugota šaka, tiesiogiai rašyti negalima', PAL.purple],
     ['vu.place', 'Docker atvaizdas → VPS serveris', PAL.green],
   ];
@@ -650,11 +650,11 @@ pres.addSection({ title: 'Kaip dirbome' });
     bg = 0.28;
   flow.forEach(([h, d, color], i) => {
     const x = M + i * (bw + bg);
-    box(s, { x, y: 1.6, w: bw, h: 2.15, fill: { color: C.background2 } });
-    pixel(s, x + 0.2, 1.8, 0.3, color);
-    text(s, h, { x: x + 0.2, y: 2.22, w: bw - 0.4, h: 0.4, fontSize: 17, bold: true });
-    text(s, d, { x: x + 0.2, y: 2.65, w: bw - 0.4, h: 0.9, fontSize: 13 });
-    if (i < flow.length - 1) arrow(s, x + bw + 0.03, 2.6, x + bw + bg - 0.03, 2.6);
+    box(s, { x, y: 2.2, w: bw, h: 2.15, fill: { color: C.background2 } });
+    pixel(s, x + 0.2, 2.4, 0.3, color);
+    text(s, h, { x: x + 0.2, y: 2.82, w: bw - 0.4, h: 0.4, fontSize: 17, bold: true });
+    text(s, d, { x: x + 0.2, y: 3.25, w: bw - 0.4, h: 0.9, fontSize: 13 });
+    if (i < flow.length - 1) arrow(s, x + bw + 0.03, 3.2, x + bw + bg - 0.03, 3.2);
   });
   const stats = [
     ['158', 'Jira užduotys'],
@@ -665,36 +665,23 @@ pres.addSection({ title: 'Kaip dirbome' });
   ];
   stats.forEach(([num, label], i) => {
     const x = M + i * (bw + bg);
-    text(s, num, { x, y: 3.95, w: bw, h: 0.7, fontSize: 40, bold: true, color: C.accent1 });
-    text(s, label, { x, y: 4.65, w: bw, h: 0.6, fontSize: 14 });
+    text(s, num, { x, y: 4.75, w: bw, h: 0.7, fontSize: 40, bold: true, color: C.accent1 });
+    text(s, label, { x, y: 5.45, w: bw, h: 0.6, fontSize: 14 });
   });
-  box(s, { x: M, y: 5.45, w: W - 2 * M, h: 1.15, fill: { color: C.background2 } });
-  pixel(s, M + 0.3, 5.75, 0.5, PAL.gold);
-  text(
-    s,
-    [
-      { text: 'Dar du „komandos nariai“ README faile: ', options: { bold: true } },
-      {
-        text: 'Klaudija Antropikienė ir Gėpėtė Openaitytė – tai Claude ir ChatGPT. Įrankiai, ne nariai: viskas, ką jie parašė, ėjo per tą pačią peržiūrą ir CI.',
-      },
-    ],
-    { x: M + 1.1, y: 5.45, w: W - 2 * M - 1.4, h: 1.15, fontSize: 15, valign: 'middle' }
-  );
   talk(
     s,
-    'Dmitrij Kosmakov',
+    'Titas Mockevičius',
     45,
     [
       'Kiekvienas pakeitimas ėjo tuo pačiu keliu: Jira užduotis, atskira šaka ir pull request.',
-      'Prieš sujungiant – automatinės patikros, Claude kodo peržiūra ir bent vienas komandos narys. Į main tiesiogiai rašyti negalima. Iš main sukuriamas Docker atvaizdas, ir jį įdiegiame serveryje. Taip per penkis sprintus sujungėme 122 pull request.',
-      'README rasite dar dvi „nares“ – Klaudiją Antropikienę ir Gėpėtę Openaitytę. Tai Claude ir ChatGPT. Jie daug padėjo, bet jų kodas ėjo per tas pačias patikras kaip ir mūsų.',
+      'Prieš sujungiant – automatinės patikros ir bent vieno komandos nario peržiūra. Į main tiesiogiai rašyti negalima. Iš main sukuriamas Docker atvaizdas, ir jį įdiegiame serveryje. Taip per penkis sprintus sujungėme 122 pull request.',
     ],
-    'Dmitrij Kosmakov, skaidrė 7'
+    'Titas Mockevičius, skaidrė 7'
   );
 }
 
 // =====================================================================
-// 7. Plan vs reality — Dmitrij
+// 7. Plan vs reality — Titas
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Turinys', sectionTitle: 'Kaip dirbome' });
@@ -774,20 +761,21 @@ pres.addSection({ title: 'Kaip dirbome' });
   });
   talk(
     s,
-    'Dmitrij Kosmakov',
+    'Titas Mockevičius',
     45,
     [
       'Sprintai turėjo trukti po savaitę, ir pirmieji trys tilpo į planą.',
       'Sprintas 3 – tiesioginiai atnaujinimai – vietoj savaitės truko 37 dienas. Tai buvo ne vienas darbas, o keturi, be to, projektą teko sustabdyti dėl kitų studijų darbų.',
       'Taip praradome tempą: po jo pradėjome tik dar vieną sprintą, o viešas paleidimas nusikėlė maždaug keturiomis savaitėmis – iš lapkričio vidurio į gruodžio 12-ąją, beveik į semestro pabaigą, kai piešti laiko lieka mažiau.',
       'Vis dėlto prototipas ir MVP buvo laiku, o vu.place paleidome 10 dienų iki galutinio termino.',
+      'Toliau apie inžineriją papasakos Dmitrij.',
     ],
-    'Lukas Vielius, skaidrė 8'
+    'Dmitrij Kosmakov, skaidrė 8'
   );
 }
 
 // =====================================================================
-// 8. Architecture — Lukas V.
+// 8. Architecture — Dmitrij
 // =====================================================================
 pres.addSection({ title: 'Inžinerija' });
 {
@@ -876,19 +864,19 @@ pres.addSection({ title: 'Inžinerija' });
   });
   talk(
     s,
-    'Lukas Vielius',
+    'Dmitrij Kosmakov',
     45,
     [
       'Architektūra paprasta. Naršyklėje veikia Vue programa. Jos užklausos per Cloudflare ir Caddy pasiekia vieną Node procesą. Jis visą drobę laiko atmintyje, o kiekvieną pikselį įrašo į SQLite žurnalą.',
       'Vienas procesas reiškia vieną rašytoją: pauzė, užraktai ir paletė tikrinami vienoje vietoje, nieko nereikia sinchronizuoti.',
       'Pakeitimai kas 100 milisekundžių paketais per WebSocket išsiunčiami visiems atvertiems puslapiams. Paskyras ir el. laiškus tvarko Clerk.',
     ],
-    'Lukas Vielius, skaidrė 9'
+    'Dmitrij Kosmakov, skaidrė 9'
   );
 }
 
 // =====================================================================
-// 9. Researched before choosing — Lukas V.
+// 9. Researched before choosing — Dmitrij
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Turinys', sectionTitle: 'Inžinerija' });
@@ -972,19 +960,19 @@ pres.addSection({ title: 'Inžinerija' });
   });
   talk(
     s,
-    'Lukas Vielius',
+    'Dmitrij Kosmakov',
     35,
     [
       'Svarbiausius sprendimus priėmėme ne iš akies.',
       'Duomenų perdavimui sukūrėme keturis prototipus – WebSocket, SSE, long polling ir short polling – su tuo pačiu protokolu ir kiekvieną apkrovėme iki 2000 žiūrovų. Tik tada pasirinkome WebSocket.',
       'Frontend karkasą rinkomės iš penkių variantų: Vue lengviausia pradėti komandai, kurios dauguma tik pradeda programuoti. Tris backend serverio variantus išbandėme lygiagrečiai.',
     ],
-    'Rokas Petronis, skaidrė 10'
+    'Dmitrij Kosmakov, skaidrė 10'
   );
 }
 
 // =====================================================================
-// 10. Measured — Rokas
+// 10. Measured — Dmitrij
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Turinys', sectionTitle: 'Inžinerija' });
@@ -1097,19 +1085,19 @@ pres.addSection({ title: 'Inžinerija' });
   );
   talk(
     s,
-    'Rokas Petronis',
+    'Dmitrij Kosmakov',
     60,
     [
       'Reikalavimas buvo atlaikyti visą universiteto auditoriją, todėl apkrovą išmatavome: 2000 naudotojų, kiekvienas deda pikselį kas minutę. Produkciniame serveryje 95 % pikselio užklausų trunka iki 48 ms – tikslas buvo 100. Atsarga – maždaug šimtą kartų.',
       'Netikėtumas išlindo tik per Cloudflare. Iš vieno IP adreso jis priima tik apie 1300–1480 WebSocket jungčių, ir tai niekur nedokumentuota. O universiteto tinklas visus studentus gali rodyti vienu adresu.',
       'Todėl tie, kurie į šią ribą netelpa, automatiškai pereina prie apklausos: puslapis kas kelias sekundes pats paklausia serverio, kas pasikeitė. Išbandėme iš eduroam MIF: 1400 naudotojų gavo atnaujinimus per WebSocket, likę 600 – apklausa. Aptarnauti visi 2000, ir nė vienas pikselis nepraleistas.',
     ],
-    'Rokas Petronis, skaidrė 11'
+    'Dmitrij Kosmakov, skaidrė 11'
   );
 }
 
 // =====================================================================
-// 11. Event log — Rokas
+// 11. Event log — Dmitrij
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Turinys', sectionTitle: 'Inžinerija' });
@@ -1175,18 +1163,18 @@ pres.addSection({ title: 'Inžinerija' });
   });
   talk(
     s,
-    'Rokas Petronis',
+    'Dmitrij Kosmakov',
     35,
     [
       'Dar vienas sprendimas, kuris atsipirko. Dar spalį nusprendėme: pikselis niekada neperrašomas, o tik pridedamas į žurnalą.',
       'Iš to vėliau gavome tris funkcijas be jokios naujos saugyklos: praleistų įvykių atsiuntimą nutrūkus ryšiui, sugadintos srities atkūrimą į bet kurią praeities akimirką ir režimą „Istorija“, kurį pamatysite pabaigoje.',
     ],
-    'Lukas Petkevičius, skaidrė 12'
+    'Dmitrij Kosmakov, skaidrė 12'
   );
 }
 
 // =====================================================================
-// 12. Clerk — Lukas P.
+// 12. Clerk — Dmitrij
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Turinys', sectionTitle: 'Inžinerija' });
@@ -1233,19 +1221,19 @@ pres.addSection({ title: 'Inžinerija' });
   );
   talk(
     s,
-    'Lukas Petkevičius',
+    'Dmitrij Kosmakov',
     40,
     [
       'Brangiausiai kainavusi pamoka. Kai VU IT atsisakė prijungti universiteto prisijungimą, 17 dienų kūrėme savo: slaptažodžius, sesijas, slaptažodžio atkūrimą, pašto serverį ir laukiančiųjų sąrašą.',
       'Gruodžio 12-ąją visa tai pakeitėme Clerk, ir kodo sumažėjo dviem tūkstančiais eilučių. Kartu gavome el. laiškus ir paskyros ištrynimą.',
       'Kaina – studentų adresai patenka dar vienai įmonei, todėl tai aiškiai parašėme privatumo politikoje.',
     ],
-    'Lukas Petkevičius, skaidrė 13'
+    'Dmitrij Kosmakov, skaidrė 13'
   );
 }
 
 // =====================================================================
-// 13. Numbers — Lukas P.
+// 13. Numbers — Dmitrij
 // =====================================================================
 pres.addSection({ title: 'Pabaiga' });
 {
@@ -1289,18 +1277,18 @@ pres.addSection({ title: 'Pabaiga' });
   });
   talk(
     s,
-    'Lukas Petkevičius',
+    'Dmitrij Kosmakov',
     25,
     [
       'Keli skaičiai. Nuo pirmojo commit iki atidavimo – 76 dienos. 886 automatiniai testai, visi sėkmingi, o testų kodo turime beveik tiek pat, kiek paties programos kodo.',
-      'Renatai, parodyk, ką nupiešė salė.',
+      'O dabar pažiūrėkime, ką nupiešė salė.',
     ],
-    'Renatas Podberiozko, skaidrė 14'
+    'Dmitrij Kosmakov, skaidrė 14'
   );
 }
 
 // =====================================================================
-// 14. Finale — Renatas
+// 14. Finale — Dmitrij
 // =====================================================================
 {
   const s = pres.addSlide({ masterName: 'Tamsi', sectionTitle: 'Pabaiga' });
@@ -1345,11 +1333,11 @@ pres.addSection({ title: 'Pabaiga' });
   qrCard(s, 9.4, 1.7, 3.15, 'vu.place');
   talk(
     s,
-    'Renatas Podberiozko',
+    'Dmitrij Kosmakov',
     45,
     [
       '[Veiksmas: perjungti į naršyklę ir įjungti režimą „Istorija“ nuo pristatymo pradžios.]',
-      'Ir pagaliau – ką nupiešėte. Drobė atkuriama naršyklėje iš to paties žurnalo, apie kurį pasakojo Rokas: matote, kaip atsirado kiekvienas jūsų pikselis.',
+      'Ir pagaliau – ką nupiešėte. Drobė atkuriama naršyklėje iš to paties žurnalo, apie kurį jau pasakojau: matote, kaip atsirado kiekvienas jūsų pikselis.',
       '[Veiksmas: leisti atkūrimą apie 15 s.]',
       'Ačiū už dėmesį! vu.place veikia ir toliau – pieškite. Mielai atsakysime į klausimus.',
     ],
