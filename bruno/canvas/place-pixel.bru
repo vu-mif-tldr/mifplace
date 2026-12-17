@@ -1,0 +1,23 @@
+meta {
+  name: Place pixel
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/pixels
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "pos": 0,
+    "colorIndex": 1
+  }
+}
+
+docs {
+  Places a real pixel. `pos` is y * width + x (Canvas size), `colorIndex` a palette id
+  (Palette), not an index. An administrator has no cooldown.
+}

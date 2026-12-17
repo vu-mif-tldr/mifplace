@@ -1,0 +1,25 @@
+meta {
+  name: Block user
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/admin/users/:id/block
+  body: json
+  auth: inherit
+}
+
+params:path {
+  id: 0
+}
+
+body:json {
+  {
+    "reason": "Vandalism"
+  }
+}
+
+docs {
+  `id` is the account id from Find users.
+}

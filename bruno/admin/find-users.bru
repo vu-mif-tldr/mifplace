@@ -1,0 +1,19 @@
+meta {
+  name: Find users
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/admin/users?query=vu.lt
+  body: none
+  auth: inherit
+}
+
+params:query {
+  query: vu.lt
+}
+
+docs {
+  Up to 20 accounts whose address contains the text; a number also finds that user id.
+}

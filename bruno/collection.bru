@@ -1,0 +1,12 @@
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Every /api route but /api/auth/config needs the Clerk session token of a signed-in user in the
+  environment variable `token`. The token lives 60 seconds. See bruno/README.md.
+}

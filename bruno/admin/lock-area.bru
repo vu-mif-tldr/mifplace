@@ -1,0 +1,21 @@
+meta {
+  name: Lock area
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/admin/locks
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "area": { "x0": 0, "y0": 0, "x1": 9, "y1": 9 }
+  }
+}
+
+docs {
+  Cells x0..x1 and y0..y1, both ends included.
+}
