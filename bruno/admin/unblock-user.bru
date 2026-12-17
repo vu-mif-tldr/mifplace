@@ -1,0 +1,15 @@
+meta {
+  name: Unblock user
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/admin/users/:id/unblock
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 0
+}

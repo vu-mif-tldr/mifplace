@@ -1,0 +1,22 @@
+meta {
+  name: Set cooldown
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/admin/cooldown
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "cooldownMs": 30000
+  }
+}
+
+docs {
+  Milliseconds, from 0 (off) to 86400000 (a day). Stored in the database: it outlives a
+  restart and wins over PIXEL_COOLDOWN_SECONDS until reset.
+}

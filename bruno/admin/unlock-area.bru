@@ -1,0 +1,19 @@
+meta {
+  name: Unlock area
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/api/admin/locks/:id
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 0
+}
+
+docs {
+  `id` is the lock id from Get locks.
+}

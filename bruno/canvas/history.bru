@@ -1,0 +1,21 @@
+meta {
+  name: History
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/history?afterEventId=0&afterTimestamp=0
+  body: none
+  auth: inherit
+}
+
+params:query {
+  afterEventId: 0
+  afterTimestamp: 0
+}
+
+docs {
+  Administrators only for now. Up to 50 000 events after the checkpoint; 0/0 is the start of
+  the log. The next page starts at the `eventId` and `timestamp` of the answer.
+}

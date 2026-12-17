@@ -1,0 +1,25 @@
+meta {
+  name: Restore area
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/admin/restore
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "area": { "x0": 0, "y0": 0, "x1": 9, "y1": 9 },
+    "eventId": 0,
+    "dryRun": true
+  }
+}
+
+docs {
+  Starts as a dry run, which writes nothing. Exactly one moment: `eventId` (0 is the empty
+  canvas) or `at` (Unix ms). Set "dryRun": false to write. At most 4096 cells. See docs/api.md,
+  "Restoring an area".
+}

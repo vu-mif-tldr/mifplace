@@ -1,0 +1,19 @@
+meta {
+  name: End sessions
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/admin/users/:id/sessions/end
+  body: none
+  auth: inherit
+}
+
+params:path {
+  id: 0
+}
+
+docs {
+  Signs every browser of the account out; its owner can sign in again.
+}
