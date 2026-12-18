@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import type { CooldownRun } from '../useCooldown';
 
-// The button that places the pixel: a wide white button with the label and an arrow. Dimmed
+// The button that places the pixel: a wide white button with the label and an arrow (none while
+// no cell is picked: "Pirma pasirink langelį" is a hint, not an action). Dimmed
 // while there is nothing to place or the cooldown runs; then the label counts down and the
 // button fills from the left, from where the cooldown is to the end by itself (a CSS
 // animation, restarted with every new run: a new key).
-withDefaults(defineProps<{ label: string; disabled: boolean; progress?: CooldownRun | null }>(), {
-  progress: null,
-});
+withDefaults(
+  defineProps<{
+    label: string;
+    disabled: boolean;
+    progress?: CooldownRun | null;
+    arrow?: boolean;
+  }>(),
+  { progress: null, arrow: true }
+);
 defineEmits<{ press: [] }>();
 </script>
 
@@ -25,6 +32,7 @@ defineEmits<{ press: [] }>();
     ></span>
     <span class="label">{{ label }}</span>
     <svg
+      v-if="arrow"
       width="18"
       height="18"
       viewBox="0 0 24 24"

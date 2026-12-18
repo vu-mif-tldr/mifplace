@@ -428,6 +428,7 @@ const placeLabel = computed(() => {
       :selected-id="selectedColor?.id"
       :place-label="placeLabel"
       :can-place="selectedCell !== null && !placing && !cooldown.waiting.value"
+      :cell-selected="selectedCell !== null"
       :cooldown="cooldown.run.value"
       :announcement="cooldownAnnouncement"
       :can-open-history="user.role === 'admin'"
