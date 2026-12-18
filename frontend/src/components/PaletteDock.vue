@@ -12,18 +12,23 @@ import ConfirmButton from './ConfirmButton.vue';
 // said over the canvas (CanvasNotice), not here. On a narrow screen the palette wraps into two
 // rows and the button goes under it. Beside the button, for administrators only, a small one
 // opens the History mode (MP-49): the timelapse of the canvas.
-defineProps<{
-  palette: PaletteColor[];
-  selectedId: number | undefined;
-  placeLabel: string;
-  canPlace: boolean;
-  // The cooldown running now, or null
-  cooldown: CooldownRun | null;
-  // Said to screen readers: the cooldown started or ended
-  announcement: string;
-  // The History mode is for administrators: without it there is no button
-  canOpenHistory?: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    palette: PaletteColor[];
+    selectedId: number | undefined;
+    placeLabel: string;
+    canPlace: boolean;
+    // A cell is picked; without one the button only says to pick one, with no arrow
+    cellSelected?: boolean;
+    // The cooldown running now, or null
+    cooldown: CooldownRun | null;
+    // Said to screen readers: the cooldown started or ended
+    announcement: string;
+    // The History mode is for administrators: without it there is no button
+    canOpenHistory?: boolean;
+  }>(),
+  { cellSelected: true }
+);
 
 defineEmits<{ select: [color: PaletteColor]; place: []; history: [] }>();
 </script>
@@ -64,6 +69,7 @@ defineEmits<{ select: [color: PaletteColor]; place: []; history: [] }>();
             class="place"
             :label="placeLabel"
             :disabled="!canPlace"
+            :arrow="cellSelected"
             :progress="cooldown"
             @press="$emit('place')"
           />

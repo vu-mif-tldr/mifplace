@@ -50,11 +50,19 @@ describe('PaletteDock', () => {
       label: 'Place',
       disabled: true,
       progress: null,
+      arrow: true,
     });
 
     const enabled = dock();
     await enabled.getComponent(ConfirmButton).trigger('click');
     expect(enabled.emitted('place')).toHaveLength(1);
+  });
+
+  it('shows the arrow on the button only once a cell is picked', () => {
+    expect(dock().find('.confirm .arrow').exists()).toBe(true);
+    expect(dock({ cellSelected: false, canPlace: false }).find('.confirm .arrow').exists()).toBe(
+      false
+    );
   });
 
   it('fills the button from where the cooldown is, and leaves it empty without one', async () => {
