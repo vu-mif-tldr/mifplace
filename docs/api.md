@@ -257,7 +257,7 @@ Both parameters are required and form a checkpoint, as for [`/api/ws`](#connecti
 
 ### Accounts: `/api/auth/*`
 
-The accounts are Clerk's: signing up (Clerk's waitlist in production), signing in, passwords and email codes, sessions and every email. The server has no routes for them. It keeps one row per person in its own database (`users`) for the pixels, the role and the block, and answers two routes:
+The accounts are Clerk's: signing up (open in production since 2026-12-18; the sign-up mode of the Clerk instance decides), signing in, passwords and email codes, sessions and every email. The server has no routes for them. It keeps one row per person in its own database (`users`) for the pixels, the role and the block, and answers two routes:
 
 | Route                  | Success                                                                           |
 | ---------------------- | --------------------------------------------------------------------------------- |

@@ -9,6 +9,11 @@ const attemptVerification = vi.fn();
 const createEmailAddress = vi.fn();
 const reload = vi.fn();
 const openWaitlist = vi.fn();
+// What Clerk loaded: the sign-up mode of the instance
+const clerk = ref<Record<string, unknown> | null>(null);
+function signUpMode(mode: string, key = '__internal_environment') {
+  clerk.value = { openWaitlist, [key]: { userSettings: { signUp: { mode } } } };
+}
 
 const clerkUser = ref<{
   emailAddresses: Array<{
@@ -23,12 +28,13 @@ const clerkUser = ref<{
 
 vi.mock('@clerk/vue', () => ({
   useUser: () => ({ user: clerkUser }),
-  useClerk: () => ref({ openWaitlist }),
+  useClerk: () => clerk,
   Show: {
     props: ['when'],
     template: '<div :data-show="when"><slot /></div>',
   },
   SignInButton: { template: '<div class="clerk-sign-in"><slot /></div>' },
+  SignUpButton: { template: '<div class="clerk-sign-up-button"><slot /></div>' },
   UserButton: { template: '<div class="clerk-user-button" />' },
 }));
 
@@ -43,6 +49,7 @@ beforeEach(() => {
     prepareVerification,
     attemptVerification,
   }));
+  clerk.value = { openWaitlist };
   clerkUser.value = {
     emailAddresses: [],
     createEmailAddress,
@@ -51,7 +58,7 @@ beforeEach(() => {
 });
 
 describe('AuthScreen', () => {
-  it('renders branding, the Clerk sign-in trigger and Join the waitlist when signed out', async () => {
+  it('renders branding, the Clerk sign-in and sign-up triggers when signed out', async () => {
     const wrapper = mount(AuthScreen);
     expect(wrapper.text()).toContain('VU/place');
     expect(wrapper.text()).toContain(t.about);
@@ -69,11 +76,37 @@ describe('AuthScreen', () => {
       [legalTexts.privacy, '/privacy'],
     ]);
 
-    // Sign-ups are in Clerk's waitlist mode: the second button opens Clerk's waitlist
-    const join = wrapper.get('button.secondary');
-    expect(join.text()).toBe(t.joinWaitlist);
-    await join.trigger('click');
-    expect(openWaitlist).toHaveBeenCalledOnce();
+    // The sign-up mode is unknown here: Clerk's sign-up form, which follows the mode itself
+    expect(wrapper.get('.clerk-sign-up-button button.secondary').text()).toBe(t.signUp);
+  });
+
+  describe('the second button follows the sign-up mode of the Clerk instance', () => {
+    it("Open: Sign up opens Clerk's sign-up form", () => {
+      signUpMode('public');
+      const wrapper = mount(AuthScreen);
+      expect(wrapper.get('.clerk-sign-up-button button.secondary').text()).toBe(t.signUp);
+      expect(wrapper.findAll('button.secondary')).toHaveLength(1);
+    });
+
+    it.each(['__internal_environment', '__unstable__environment'])(
+      "Waitlist (%s): Join the waitlist opens Clerk's waitlist",
+      async (key) => {
+        signUpMode('waitlist', key);
+        const wrapper = mount(AuthScreen);
+        expect(wrapper.find('.clerk-sign-up-button').exists()).toBe(false);
+        const join = wrapper.get('button.secondary');
+        expect(join.text()).toBe(t.joinWaitlist);
+        await join.trigger('click');
+        expect(openWaitlist).toHaveBeenCalledOnce();
+      }
+    );
+
+    it('Invite-only: no second button, an invitation leads to /sign-up', () => {
+      signUpMode('restricted');
+      const wrapper = mount(AuthScreen);
+      expect(wrapper.find('button.secondary').exists()).toBe(false);
+      expect(wrapper.get('.clerk-sign-in').text()).toBe(t.signIn);
+    });
   });
 
   it('renders a denial message and Clerk UserButton when banned', () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Show, SignInButton, UserButton, useClerk, useUser } from '@clerk/vue';
+import { Show, SignInButton, SignUpButton, UserButton, useClerk, useUser } from '@clerk/vue';
 import {
   AccountEmailSchema,
   CONTACT_EMAIL,
@@ -14,8 +14,9 @@ import LegalLinks from './LegalLinks.vue';
 import PixelField from './PixelField.vue';
 
 // What a visitor sees instead of the canvas:
-// 1. Signed out: Clerk Sign In (modal flow) and Join the waitlist: sign-ups are in Clerk's
-//    waitlist mode, so a newcomer asks to join and signs up once approved.
+// 1. Signed out: Clerk Sign In (modal flow) and, next to it, the button of the instance's
+//    sign-up mode (Clerk Dashboard → Configure → Restrictions): Sign up in Open mode, Join the
+//    waitlist in Waitlist mode, none in Invite-only mode (an invitation leads to /sign-up).
 // 2. Signed in without a verified @vu.lt / @*.vu.lt email: an inline VU email verification
 //    gate backed by Clerk's EmailAddress OTP flow.
 // 3. Denied for another reason (e.g. banned): refusal notice + Clerk UserButton. A blocked
@@ -30,6 +31,22 @@ const emit = defineEmits<{
 
 const { user } = useUser();
 const clerk = useClerk();
+
+// The sign-up mode of the instance, from the environment Clerk loaded before this screen shows.
+// Clerk has no public getter for it: clerk-js 6 keeps it in __internal_environment (formerly
+// __unstable__environment), and clerk-js is loaded from the CDN by its major version, so it may
+// move. Then the mode is unknown and the Sign up button stays: Clerk's sign-up form follows the
+// mode itself (in Waitlist mode it offers the waitlist).
+type SignUpMode = 'public' | 'restricted' | 'waitlist';
+type ClerkEnvironment = { userSettings?: { signUp?: { mode?: SignUpMode } } } | null;
+const signUpMode = computed(() => {
+  const loaded = clerk.value as unknown as {
+    __internal_environment?: ClerkEnvironment;
+    __unstable__environment?: ClerkEnvironment;
+  } | null;
+  const environment = loaded?.__internal_environment ?? loaded?.__unstable__environment;
+  return environment?.userSettings?.signUp?.mode;
+});
 
 const needsVuEmail = computed(
   () => props.deniedCode === 'email_not_allowed' || props.deniedCode === 'email_not_verified'
@@ -236,9 +253,17 @@ function resetEmailStep() {
           <SignInButton mode="modal">
             <button type="button" class="submit">{{ t.signIn }}</button>
           </SignInButton>
-          <button type="button" class="secondary" @click="clerk?.openWaitlist()">
+          <button
+            v-if="signUpMode === 'waitlist'"
+            type="button"
+            class="secondary"
+            @click="clerk?.openWaitlist()"
+          >
             {{ t.joinWaitlist }}
           </button>
+          <SignUpButton v-else-if="signUpMode !== 'restricted'" mode="modal">
+            <button type="button" class="secondary">{{ t.signUp }}</button>
+          </SignUpButton>
           <p class="audience">{{ t.audience }}</p>
         </div>
       </Show>

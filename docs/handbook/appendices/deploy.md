@@ -1,8 +1,8 @@
 # Diegimo instrukcija
 
 Programa veikia adresu <https://vu.place> komandos VPS (netcup). Lankytojai pirmiausia mato Clerk
-prisijungimą; Clerk veikia laukiančiųjų sąrašo režimu, todėl paskyrą gauna tik Clerk Dashboard
-patvirtinti asmenys.
+prisijungimą. Užsiregistruoti gali bet kas (registracijos režimas Open nuo 2026-12-18; nuo
+paleidimo 2026-12-12 jis buvo Waitlist), tačiau drobę atveria tik patvirtintas VU adresas.
 
 ```text
 naršyklė
@@ -50,7 +50,9 @@ Reikia SSH prieigos prie serverio su `sudo`.
 
 2. **Clerk.** Clerk Dashboard, programos produkciniame egzemplioriuje: pridėkite domeną
    `vu.place` ir jo DNS įrašus Cloudflare, **DNS only** (pilkas debesėlis), kol Clerk parodys juos
-   patvirtintus. Configure → Restrictions → Sign-up mode **Waitlist**. Keliai (Paths), visi
+   patvirtintus. Configure → Restrictions → Sign-up mode **Open** arba **Waitlist**, jei žmones
+   norima įleisti rankiniu būdu: mygtukas po prisijungimu paklūsta režimui, kodas nesikeičia.
+   Keliai (Paths), visi
    programos domene: Sign-up `/sign-up`, Sign-in `/`, Waitlist `/`, After sign-out of all
    sessions `/` (egzemplioriaus konfigūracijos `paths`: `sign_up`, `sign_in`, `waitlist`,
    `after_sign_out_all`). Tada Clerk nuorodos (kvietimai, laukiančiųjų sąrašas, atsijungimas) veda į
@@ -103,10 +105,11 @@ Reikia SSH prieigos prie serverio su `sudo`.
    sudo systemctl reload caddy
    ```
 
-7. **Patikra.** <https://vu.place> rodo prisijungimo ekraną; **Užsirašyti į laukimo sąrašą** prideda adresą
-   į laukiančiųjų sąrašą Clerk Dashboard (Waitlist), kur jį galima patvirtinti: tada Clerk išsiunčia
-   kvietimą, kurio nuoroda atveria `https://vu.place/sign-up?__clerk_ticket=…` su lietuviška registracijos
-   forma. Patvirtintas asmuo, prisijungęs VU adresu, mato drobę. Jei puslapis
+7. **Patikra.** <https://vu.place> rodo prisijungimo ekraną; **Registruotis** atveria lietuvišką Clerk
+   registracijos formą, o VU adresu užsiregistravęs asmuo mato drobę. Waitlist režimu mygtukas
+   vadinasi **Užsirašyti į laukimo sąrašą** ir prideda adresą į laukiančiųjų sąrašą Clerk Dashboard
+   (Waitlist), kur jį galima patvirtinti: tada Clerk išsiunčia kvietimą, kurio nuoroda atveria
+   `https://vu.place/sign-up?__clerk_ticket=…` su lietuviška registracijos forma. Jei puslapis
    neatsidaro, `sudo journalctl -u caddy -n 50` parodo, ar sertifikatas buvo išduotas. Taip pat žr.
    patikras skyriuje [Cloudflare proxy](#cloudflare-proxy).
 

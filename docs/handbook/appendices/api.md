@@ -255,7 +255,7 @@ Abu parametrai privalomi ir sudaro kontrolinį tašką, kaip ir [`/api/ws`](#pri
 
 ### Paskyros: `/api/auth/*`
 
-Paskyras tvarko Clerk: registraciją (produkcinėje aplinkoje — per Clerk laukiančiųjų sąrašą), prisijungimą, slaptažodžius ir el. pašto kodus, sesijas ir visus el. laiškus. Serveris neturi jiems skirtų maršrutų. Savo duomenų bazėje (`users`) jis laiko po vieną eilutę kiekvienam asmeniui — pikseliams, vaidmeniui ir blokavimui — ir atsako į du maršrutus:
+Paskyras tvarko Clerk: registraciją (produkcinėje aplinkoje atvira nuo 2026-12-18; lemia Clerk egzemplioriaus registracijos režimas), prisijungimą, slaptažodžius ir el. pašto kodus, sesijas ir visus el. laiškus. Serveris neturi jiems skirtų maršrutų. Savo duomenų bazėje (`users`) jis laiko po vieną eilutę kiekvienam asmeniui — pikseliams, vaidmeniui ir blokavimui — ir atsako į du maršrutus:
 
 | Maršrutas              | Sėkmė                                                                      |
 | ---------------------- | -------------------------------------------------------------------------- |
