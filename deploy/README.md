@@ -1,7 +1,8 @@
 # Deployment
 
 The app runs at <https://vu.place> on the team VPS (netcup). Visitors first see the sign-in of
-Clerk; Clerk is in waitlist mode, so only people approved in the Clerk Dashboard get an account.
+Clerk. Anybody may sign up (sign-up mode Open since 2026-12-18; from the launch on 2026-12-12 it
+was Waitlist), but only a verified VU address opens the canvas.
 
 ```text
 browser ── HTTPS ──> Cloudflare ──> Caddy on the host ── 127.0.0.1:3002 ──> container "app" ──> SQLite in volume "data"
@@ -40,7 +41,8 @@ Needs SSH access to the server with `sudo`.
 
 2. **Clerk.** In the Clerk Dashboard, the production instance of the application: add the domain
    `vu.place` and its DNS records in Cloudflare, **DNS only** (grey cloud), until Clerk shows them
-   verified. Configure → Restrictions → Sign-up mode **Waitlist**. Paths, all on the
+   verified. Configure → Restrictions → Sign-up mode **Open**, or **Waitlist** to let people in
+   by hand: the button under Sign in follows the mode, the code does not change. Paths, all on the
    application domain: Sign-up `/sign-up`, Sign-in `/`, Waitlist `/`, After sign-out of all
    sessions `/` (`paths` of the instance config: `sign_up`, `sign_in`, `waitlist`,
    `after_sign_out_all`). Clerk's links (invitations, the waitlist, signing out) then lead to the
@@ -93,10 +95,11 @@ Needs SSH access to the server with `sudo`.
    sudo systemctl reload caddy
    ```
 
-7. **Check.** <https://vu.place> shows the sign-in screen; "Join the waitlist" adds an address to
-   the waitlist in the Clerk Dashboard (Waitlist), where it can be approved: Clerk then emails an
-   invitation, whose link opens `https://vu.place/sign-up?__clerk_ticket=…` with the sign-up form
-   in Lithuanian. An approved person who signs in with a VU address sees the canvas. If the page
+7. **Check.** <https://vu.place> shows the sign-in screen; "Registruotis" opens Clerk's sign-up
+   form in Lithuanian, and a person who signs up with a VU address sees the canvas. In Waitlist
+   mode the button is "Užsirašyti į laukimo sąrašą" and adds an address to the waitlist in the
+   Clerk Dashboard (Waitlist), where it can be approved: Clerk then emails an invitation, whose
+   link opens `https://vu.place/sign-up?__clerk_ticket=…` with the sign-up form in Lithuanian. If the page
    does not open, `sudo journalctl -u caddy -n 50` shows whether the certificate was issued. See
    also the checks in [Cloudflare proxy](#cloudflare-proxy).
 

@@ -101,6 +101,7 @@ export const authTexts = {
   email: 'VU el. paštas',
   emailExample: 'vardas.pavarde@mif.stud.vu.lt',
   signIn: 'Prisijungti',
+  signUp: 'Registruotis',
   joinWaitlist: 'Užsirašyti į laukimo sąrašą',
   audience: 'Skirta VU bendruomenei: reikės @vu.lt el. pašto.',
   // Under the refusal of a blocked account, before the contact address: the same promise as

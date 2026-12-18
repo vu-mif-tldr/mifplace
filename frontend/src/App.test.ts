@@ -21,6 +21,7 @@ vi.mock('@clerk/vue', () => ({
     template: '<slot />',
   },
   SignInButton: { template: '<div class="clerk-sign-in"><slot /></div>' },
+  SignUpButton: { template: '<div class="clerk-sign-up-button"><slot /></div>' },
   UserButton: { template: '<div class="clerk-user-button" />' },
   SignUp: { template: '<div class="clerk-sign-up" />' },
 }));
