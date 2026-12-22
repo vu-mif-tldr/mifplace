@@ -7,6 +7,7 @@ auth:bearer {
 }
 
 docs {
-  Every /api route but /api/auth/config needs the Clerk session token of a signed-in user in the
-  environment variable `token`. The token lives 60 seconds. See bruno/README.md.
+  Every /api route but /api/auth/config needs a token in the environment variable `token`: the
+  Clerk session token of a signed-in user, which lives 60 seconds, or the Clerk API key (ak_...)
+  of an administrator, which lasts. See bruno/README.md.
 }

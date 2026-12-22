@@ -152,6 +152,43 @@ per request) and marks the accounts of the deleted ones: `sudo docker compose lo
 'Clerk accounts'`. If Clerk cannot be asked, that line says so and the app starts anyway. If not a
 single user is found (the keys of another Clerk instance in `app.env`), nothing is changed.
 
+## API keys for administrators
+
+A session token from the browser lives a minute. For `curl` and [Bruno](../bruno/README.md) an
+administrator can have a Clerk API key instead (`ak_...`), sent the same way, as `Authorization:
+Bearer`. The app takes a key only while its owner is an administrator (`ADMIN_EMAILS`).
+
+Once: Clerk Dashboard → the production instance → Configure → **API keys** → **Enable API keys**.
+Leave **User API keys** and **Organization API keys** off: with them everybody would get an "API
+keys" tab in their profile, and the keys made there would be refused.
+
+1. Clerk Dashboard → **Users** → the administrator: copy the User ID (`user_...`).
+2. On the server, make a key for 30 days (without `seconds_until_expiration` it never expires):
+
+   ```sh
+   cd /srv/mifplace-prod
+   SK=$(sudo grep '^CLERK_SECRET_KEY=' app.env | cut -d= -f2-)
+   curl -s https://api.clerk.com/v1/api_keys \
+     -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' \
+     -d '{"name":"bruno","subject":"user_...","seconds_until_expiration":2592000}'
+   ```
+
+   `secret` in the answer is the key. Clerk shows it only this once: put it into a password
+   manager. `id` is what revokes it.
+
+3. **Check.** `curl -s -H 'Authorization: Bearer ak_...' https://vu.place/api/admin/cooldown`
+   answers `"success":true`. `401`: the key is wrong, expired or revoked, or API keys are off in
+   Clerk. `403 forbidden`: the owner is not an administrator.
+
+A key does everything its owner can, so revoke one that is lost or no longer needed. It stops at
+once. Ending the owner's sessions does not revoke it:
+
+```sh
+curl -s "https://api.clerk.com/v1/api_keys?subject=user_..." -H "Authorization: Bearer $SK"   # the ids
+curl -s -X POST https://api.clerk.com/v1/api_keys/<id>/revoke \
+  -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' -d '{}'
+```
+
 ## Cloudflare proxy
 
 With the proxy on (orange cloud), browsers connect to Cloudflare and Cloudflare connects to

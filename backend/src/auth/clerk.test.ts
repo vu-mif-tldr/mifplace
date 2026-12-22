@@ -10,6 +10,8 @@ import { resolveSessionUser, type ClerkAuthProvider, type ClerkIdentity } from '
 export interface FakeClerk extends ClerkAuthProvider {
   // Creates (or reuses) a Clerk user for `email` and returns an active session token.
   signIn(email: string, clerkUserId?: string): string;
+  // Creates an API key for a Clerk user and returns its secret (no session).
+  createApiKey(clerkUserId: string): string;
   // Adds another verified email address to an existing Clerk user (e.g., attaching a VU email
   // after signing up with a personal social account).
   addVerifiedEmail(clerkUserId: string, email: string): void;
@@ -31,9 +33,11 @@ export interface FakeClerk extends ClerkAuthProvider {
 export function createFakeClerk(): FakeClerk {
   let nextUser = 1;
   let nextSession = 1;
+  let nextKey = 1;
   const emailsByUser = new Map<string, string[]>();
   const userByEmail = new Map<string, string>();
   const sessions = new Map<string, ClerkIdentity>();
+  const apiKeys = new Map<string, ClerkIdentity>();
   let broken: 'error' | 'hang' | false = false;
 
   // A Backend API call: fails or hangs while the API is broken
@@ -67,7 +71,7 @@ export function createFakeClerk(): FakeClerk {
 
     getIdentity(req) {
       const token = tokenFrom(req);
-      return token ? sessions.get(token) : undefined;
+      return token ? (sessions.get(token) ?? apiKeys.get(token)) : undefined;
     },
 
     async getVerifiedEmails(clerkUserId) {
@@ -102,6 +106,12 @@ export function createFakeClerk(): FakeClerk {
       const token = `tok_${sessionId}`;
       sessions.set(token, { userId, sessionId });
       return token;
+    },
+
+    createApiKey(clerkUserId) {
+      const secret = `ak_test_${nextKey++}`;
+      apiKeys.set(secret, { userId: clerkUserId, sessionId: null });
+      return secret;
     },
 
     addVerifiedEmail(clerkUserId, email) {

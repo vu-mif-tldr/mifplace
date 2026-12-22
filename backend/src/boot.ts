@@ -252,7 +252,8 @@ export async function startServer({ clerk: givenClerk }: BootOptions = {}): Prom
         const identity = await clerk.authenticateUpgrade?.(request);
         if (!identity) return undefined;
         const result = await resolveSessionUser(identity, resolvedAuthOptions);
-        if (!result.ok) return undefined;
+        // Without a session (an API key) there is nothing to end the connection by
+        if (!result.ok || result.user.sessionId === null) return undefined;
         return { userId: result.user.id, session: result.user.sessionId };
       },
     }

@@ -226,7 +226,7 @@ export const AuthErrorCodeSchema = z.enum([
   'banned',
   // 403: the request comes from another site
   'forbidden_origin',
-  // 403: the route is for administrators
+  // 403: the route is for administrators, or the request came with the API key of somebody else
   'forbidden',
   // 404: there is no such account (or lock, /api/admin/locks)
   'not_found',

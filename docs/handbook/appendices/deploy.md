@@ -162,6 +162,35 @@ per užklausą), ir pažymi ištrintųjų paskyras: `sudo docker compose logs ap
 'Clerk accounts'`. Jei Clerk paklausti nepavyksta, ta eilutė tai nurodo, o programa vis tiek pasileidžia. Jei
 nerandamas nė vienas naudotojas (`app.env` įrašyti kito Clerk egzemplioriaus raktai), niekas nekeičiama.
 
+## Administratorių API raktai
+
+Naršyklės sesijos žetonas galioja minutę. `curl` ir Bruno užklausoms administratorius vietoj jo gali turėti Clerk API raktą (`ak_...`), siunčiamą taip pat, kaip `Authorization: Bearer`. Programa raktą priima tik tol, kol jo savininkas yra administratorius (`ADMIN_EMAILS`).
+
+Vieną kartą: Clerk Dashboard → produkcinė aplinka → Configure → **API keys** → **Enable API keys**. **User API keys** ir **Organization API keys** palikite išjungtus: kitaip visi savo profilyje matytų kortelę „API keys“, o joje sukurti raktai būtų atmetami.
+
+1. Clerk Dashboard → **Users** → administratorius: nukopijuokite User ID (`user_...`).
+2. Serveryje sukurkite raktą 30 dienų (be `seconds_until_expiration` jis galioja neribotai):
+
+   ```sh
+   cd /srv/mifplace-prod
+   SK=$(sudo grep '^CLERK_SECRET_KEY=' app.env | cut -d= -f2-)
+   curl -s https://api.clerk.com/v1/api_keys \
+     -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' \
+     -d '{"name":"bruno","subject":"user_...","seconds_until_expiration":2592000}'
+   ```
+
+   Atsakymo laukas `secret` yra raktas. Clerk jį parodo tik šį kartą: įrašykite į slaptažodžių tvarkyklę. Pagal `id` raktas atšaukiamas.
+
+3. **Patikra.** `curl -s -H 'Authorization: Bearer ak_...' https://vu.place/api/admin/cooldown` atsako `"success":true`. `401`: raktas neteisingas, nebegalioja ar atšauktas, arba API raktai Clerk išjungti. `403 forbidden`: savininkas nėra administratorius.
+
+Raktas leidžia viską, ką gali jo savininkas, todėl pamestą ar nebereikalingą raktą atšaukite. Jis nustoja veikti iš karto. Savininko sesijų užbaigimas rakto neatšaukia:
+
+```sh
+curl -s "https://api.clerk.com/v1/api_keys?subject=user_..." -H "Authorization: Bearer $SK"   # the ids
+curl -s -X POST https://api.clerk.com/v1/api_keys/<id>/revoke \
+  -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' -d '{}'
+```
+
 ## Cloudflare proxy
 
 Įjungus proxy (oranžinis debesėlis), naršyklės jungiasi prie Cloudflare, o Cloudflare – prie

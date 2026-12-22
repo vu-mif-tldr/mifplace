@@ -276,6 +276,7 @@ The accounts are Clerk's: signing up (open in production since 2026-12-18; the s
 - **The local account** is made on the first request of a person, with the verified addresses the server gets from the Clerk Backend API. An account of the earlier password sign-in with the same address is linked to the Clerk account instead, so its pixels stay its own.
 - **Roles:** `user`, or `admin` for the verified accounts whose addresses are in `ADMIN_EMAILS`. The server applies the list at every start and when such an address first signs in; an address taken out of the list loses the role at the next start.
 - **Blocked accounts** (`POST /api/admin/users/:id/block`) are refused by every route, Clerk sessions or not.
+- **API keys** are for administrators, for `curl` and Bruno: a [Clerk API key](https://clerk.com/docs/guides/development/machine-auth/api-keys) of the account, sent as `Authorization: Bearer ak_…`, works on every `/api` route like a session of its owner, and does not end after a minute. The key of anybody else, or of an administrator who lost the role, is answered `403 forbidden`. The WebSocket takes sessions only. The server asks Clerk about the key on every request, so a revoked key stops at once; `sessions/end` does not revoke keys. How to make and revoke one: [deploy/README.md](../deploy/README.md#api-keys-for-administrators).
 - **Deleting an account** happens in Clerk: the person deletes it in their Clerk profile, or an administrator in the Clerk Dashboard. Clerk tells the server with the [webhook](#clerk-webhook-post-apiwebhooksclerk), and the server marks the local account deleted (`deletedAt`) and closes its live connections. Nothing in it is erased: the address, the link to the Clerk user, the role, a block and the pixels stay. Signing up again in Clerk with the same address brings the person back to this account, active again, with its pixels and with its block, if it has one. A deletion whose webhook never arrived (the server was down, the endpoint not set up) is found at the next start: the server asks Clerk which of its linked users still exist and marks the rest the same way.
 - **Same site only:** a request other than `GET` with an `Origin` header of another site is refused (`403 forbidden_origin`). The page's own host is allowed, `WS_ALLOWED_ORIGINS` adds others.
 
@@ -295,6 +296,7 @@ The accounts are Clerk's: signing up (open in production since 2026-12-18; the s
 | `403`  | `email_not_verified` | Signed in to Clerk, but the account has no verified address             |
 | `403`  | `email_not_allowed`  | No verified address is allowed: another domain, or an address with `+`  |
 | `403`  | `banned`             | The account is blocked                                                  |
+| `403`  | `forbidden`          | An API key whose owner is not an administrator                          |
 | `429`  | none                 | Per-IP limit reached (see rate limits above)                            |
 | `503`  | `internal`           | `config`: the server has no `CLERK_PUBLISHABLE_KEY`                     |
 | `500`  | `internal`           | Anything else, such as the Clerk Backend API failing on a first sign-in |
@@ -426,7 +428,7 @@ Times are Unix milliseconds, sizes bytes. Beyond `GET /health`:
 
 ### Administrators: `/api/admin/*`
 
-What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the Clerk session of an administrator, for example from the browser console of the page, where the browser sends Clerk's `__session` cookie by itself. Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
+What an administrator can do to accounts (FR-13), to the cooldown (FR-16) and to the canvas (FR-15, FR-17). There are no admin screens yet: the routes are called with the Clerk session of an administrator, for example from the browser console of the page, where the browser sends Clerk's `__session` cookie by itself, or with an administrator's API key ([Accounts](#accounts-apiauth)). Every action is written to the table `admin_log` (who, what, to whom, when; a change of the cooldown with its new value, a canvas action with its details as JSON).
 
 | Route                                    | Body               | Does                                                                                               |
 | ---------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------- |
