@@ -44,7 +44,7 @@ Pakviestas žmogus su ne VU adresu gauna paskyrą, tačiau drobė pirmiausia pap
 
 ## API kvietimas
 
-Kiekvienam kvietimui reikia administratoriaus Clerk sesijos žetono. Žetonas galioja vieną minutę.
+Kiekvienam kvietimui reikia administratoriaus Clerk sesijos žetono, galiojančio vieną minutę, arba [API rakto](#api-raktas), kuris galioja ilgai.
 
 1. Atidarykite https://vu.place ir prisijunkite savo administratoriaus paskyra.
 2. Atidarykite naršyklės kūrėjo įrankius (F12 arba Cmd+Option+I „Mac“ kompiuteryje), kortelę **Console**.
@@ -66,6 +66,14 @@ Jei kvietimas atsako `401` su `"code":"unauthenticated"`, žetonas nebegalioja: 
 Užklausoms su turiniu dar reikia `-H 'Content-Type: application/json'`. Užklausa su kitos svetainės `Origin` antrašte atmetama (`403 forbidden_origin`); `curl` šios antraštės nesiunčia.
 
 Kai reikia kelių žingsnių iš eilės, patogiau API kviesti iš to paties puslapio konsolės: naršyklė sesiją siunčia pati, ir joks žetonas pakeliui nepasibaigia. [API apraše](../appendices/api.md#administratoriaus-sesija-žingsnis-po-žingsnio) yra paruošta pagalbinė funkcija ir visa taisymo sesija.
+
+### API raktas
+
+Kas API kviečia dažnai (su `curl` ar Bruno), vietoj žetono gali naudoti Clerk API raktą `ak_…`. Jis siunčiamas taip pat: `TOKEN='ak_…'`. Raktą sukuria ir atšaukia Clerk programos savininkas ([diegimo aprašas](../appendices/deploy.md#administratorių-api-raktai)).
+
+- Raktas veikia tik tol, kol jo savininkas yra administratorius; kitų žmonių raktai atmetami (`403 forbidden`).
+- Raktas leidžia viską, ką gali jo savininkas. Laikykite jį slaptažodžių tvarkyklėje, o pametę iš karto paprašykite atšaukti.
+- Sesijų užbaigimas (`sessions/end`) rakto neatšaukia.
 
 ### Atsakymai
 

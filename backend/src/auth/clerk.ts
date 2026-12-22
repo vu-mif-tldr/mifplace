@@ -35,14 +35,17 @@ export interface SessionUser {
   clerkUserId: string;
   email: string;
   role: UserRole;
-  // Identifies the Clerk session of this request, for live connection ownership
-  sessionId: string;
+  // Identifies the Clerk session of this request, for live connection ownership; null when the
+  // request came with an API key, which has no session
+  sessionId: string | null;
 }
 
-// Verified Clerk identity extracted from a request JWT/cookie before local user resolution.
+// Verified Clerk identity extracted from a request JWT/cookie, or from a Clerk API key
+// (Authorization: Bearer ak_...), before local user resolution. sessionId is null for an API
+// key: those are for administrators only (resolveSessionUser).
 export interface ClerkIdentity {
   userId: string;
-  sessionId: string;
+  sessionId: string | null;
 }
 
 // What Clerk auth needs from the database (MifDb implements it).
@@ -168,9 +171,11 @@ export function createClerkProvider(
     middleware,
 
     getIdentity(req) {
-      const auth = getAuth(req);
-      if (!auth.isAuthenticated || !auth.userId || !auth.sessionId) return undefined;
-      return { userId: auth.userId, sessionId: auth.sessionId };
+      const auth = getAuth(req, { acceptsToken: ['session_token', 'api_key'] });
+      // No userId: signed out, or the API key of an organization, which is nobody here
+      if (!auth.isAuthenticated || !auth.userId) return undefined;
+      if (auth.tokenType === 'api_key') return { userId: auth.userId, sessionId: null };
+      return auth.sessionId ? { userId: auth.userId, sessionId: auth.sessionId } : undefined;
     },
 
     async getVerifiedEmails(clerkUserId) {
@@ -178,6 +183,7 @@ export function createClerkProvider(
       return verifiedEmailsOf(user);
     },
 
+    // Sessions only: authenticateRequest refuses an API key unless told to accept it
     async authenticateUpgrade(req) {
       const state = await client.authenticateRequest(upgradeToWebRequest(req), {
         authorizedParties: options.authorizedParties,
@@ -245,7 +251,7 @@ function isEligibleEmail(email: string, emailDomains: readonly string[]): boolea
 
 // Resolves a verified Clerk identity into a local SQLite user row, provisioning on first
 // sign-in (or upgrading a pre-restriction row once a verified VU email is attached) and
-// enforcing verified email domain, admin role, and ban status.
+// enforcing verified email domain, admin role, ban status, and API keys for administrators only.
 export async function resolveSessionUser(
   identity: ClerkIdentity,
   {
@@ -299,6 +305,15 @@ export async function resolveSessionUser(
   }
   if (row.banned_at !== null) {
     return { ok: false, status: 403, code: 'banned', error: 'This account is blocked.' };
+  }
+  // The role is read on every request, so a key stops working with the role of its owner
+  if (identity.sessionId === null && row.role !== 'admin') {
+    return {
+      ok: false,
+      status: 403,
+      code: 'forbidden',
+      error: 'API keys are for administrators.',
+    };
   }
   return {
     ok: true,
